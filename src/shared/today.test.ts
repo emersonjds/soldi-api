@@ -7,7 +7,14 @@ describe("todaySaoPaulo", () => {
     vi.unstubAllEnvs();
   });
 
+  it("SOLDI_TODAY is ignored without SOLDI_TEST_CLOCK", () => {
+    vi.stubEnv("SOLDI_TODAY", "2000-01-01");
+
+    expect(todaySaoPaulo()).toBe(saoPauloDate(new Date()));
+  });
+
   it("SOLDI_TODAY fakes the day only when it is a valid date", () => {
+    vi.stubEnv("SOLDI_TEST_CLOCK", "1");
     vi.stubEnv("SOLDI_TODAY", "2026-11-16");
     expect(todaySaoPaulo()).toBe("2026-11-16");
 
