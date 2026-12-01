@@ -3,9 +3,9 @@ import { eq, getTableName, is, type SQL, sql } from "drizzle-orm";
 import { PgDialect, PgTable } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from "vitest";
 
-import { createTestDatabase } from "../../../test/database.ts";
-import type { Database } from "./client.ts";
-import * as schema from "./schema.ts";
+import { createTestDatabase } from "../../../../../test/database.ts";
+import type { Database } from "../../client.ts";
+import * as schema from "../../schema.ts";
 
 const tables = Object.values(schema).filter((value) => is(value, PgTable));
 const dialect = new PgDialect();
