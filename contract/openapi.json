@@ -1,0 +1,5036 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "soldi",
+    "description": "Personal-finance thermometer API. Authenticate with the `__Host-soldi_session` cookie (`soldi_session` over plain HTTP). Money is a decimal string. Errors are RFC 9457 `application/problem+json`.",
+    "license": {
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
+    },
+    "version": "0.81.0"
+  },
+  "paths": {
+    "/api/auth/email-verification/confirm": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "confirm_email_verification",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmEmailVerification"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "E-mail verified; every pending verification link of the user ends. Signs nobody in"
+          },
+          "422": {
+            "description": "`invalid-verification-link` for an unknown, expired or used token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password-reset": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "request_password_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestPasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted whether or not an account has this e-mail; when one has, a reset link valid for 1 hour is e-mailed to it and older links stop working, unless a link went out in the last 15 minutes: then nothing is sent and that link stays valid"
+          },
+          "422": {
+            "description": "Field `email` over 254 bytes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password-reset/confirm": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "confirm_password_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password set; every session and every pending reset link of the user end"
+          },
+          "422": {
+            "description": "`invalid-reset-link` for an unknown, expired or used token; field `password` when the new one has not 8 to 128 characters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-in": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; sets the session cookie and, unless the request carried one of this account, a trusted-device cookie that later skips the per-e-mail attempt ceiling",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid-credentials`, the same for an unknown email and a wrong password",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-out": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "sign_out",
+        "responses": {
+          "204": {
+            "description": "Session revoked; cookie cleared"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-out-everywhere": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "sign_out_everywhere",
+        "responses": {
+          "204": {
+            "description": "Every session and trusted device of the caller revoked, this one included; cookie cleared"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-up": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "sign_up",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUp"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Signed up and signed in; sets the session cookie. Settings and default categories are created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`email-taken`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills": {
+      "get": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "list_bills",
+        "parameters": [
+          {
+            "name": "include_inactive",
+            "in": "query",
+            "description": "Also list bills with `active: false`",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unarchived recurring bills by due day, then name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Bill"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`include_inactive` is not a boolean",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "create_bill",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "query",
+            "description": "A `bill` entry that becomes this bill's payment. A standalone one moves to the bill's category; a member of a monthly series brings the series: members dated through the end of this month (São Paulo) become payments, keeping their categories, and later ones are deleted",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`transaction_id` is not a UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The `transaction_id` entry is missing or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Name not 1 to 100 characters, amount not above zero or with more than two places, missing on a conta fixa or present on a card (`amount`), `closing_day` not 1 to 31, due day not 1 to 31, `category_id` missing on a conta fixa, not one of the caller's active bill categories or, on a card, `Economia` or a cofrinho, `installments` not 2 to 60, missing with `last_month` or on a card, `last_month` missing with `installments`, not a month's first day or not from this month to `installments` months ahead, `variable` on a card, `series-shared-month` when two members through this month share a month, or `cannot-become-bill` when the entry is not a `bill` entry, already a bill's payment, a resgate, or a member of a weekly or yearly series or of one holding a non-`bill` entry, or a member of a series a concurrent conversion already took; `category_id` when a card has none and a subcategory or cofrinho holds the name `Cartão`, or the card group sits under `Economia`; `palette-full` when a card needs a new card group and all 24 bill colors are taken; `insufficient-cofrinho` when the standalone entry was a deposit a later resgate spent (D58), nothing changes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills/{id}": {
+      "delete": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "archive_bill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bill id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Archived: out of every list and month; its payments stay"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, already archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "update_bill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bill id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The bill after the change; absent fields stay as they are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Same rules as create, on the bill after the change; `closing_day` on a conta fixa, `active: false` on a card, `active` on a parcelado bill or with `installments`/`last_month`; `installments` or `last_month` on a card, sent apart or as a value with a `null`, or `last_month` before the latest paid month; both `null` on a bill without parcelas (`installments`); `variable` on a card; `fatura-paid` when a card's `closing_day` changes while a fatura from this month on is paid (D30b)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills/{id}/months/{month}": {
+      "put": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "set_bill_month",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bill id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "path",
+            "description": "The month, `YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-12"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBillMonth"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The month's own amount or skip is stored (D56); every other month keeps the bill's"
+          },
+          "400": {
+            "description": "`id` is not a UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The month is already paid (`bill-already-paid`): edit its payment",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` not `YYYY-MM` from 2000 to 2100, `amount` missing while `skipped` is false, not above zero or with more than two places (`validation`); `card-month` on a card; `month-outside-bill` before `active_since`'s month or outside the bill's run (D35)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "restore_bill_month",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bill id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "path",
+            "description": "The month, `YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-12"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The month follows the bill again, also when it had nothing of its own"
+          },
+          "400": {
+            "description": "`id` is not a UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` is not `YYYY-MM`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bills/{id}/pay": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "pay_bill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bill id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "description": "The month being paid, `YYYY-MM`; `date` must fall in it",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayBill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The `bill` entry, linked by `recurring_bill_id`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, archived (a card stays payable) or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already paid in the date's month (`bill-already-paid`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`date` outside `month`, `month` not `YYYY-MM`, `amount` missing on a card, amount not above zero or with more than two places, or a date before the opening date (`before-opening-date`); `bill-ended` for a month after the bill's `last_month`; `quota` past the account's 50,000 entries (SOL-137)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bills"
+        ],
+        "operationId": "unpay_bill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bill id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "description": "The month, `YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The month's payment entry is deleted"
+          },
+          "400": {
+            "description": "No `month`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not paid that month, or another user's bill",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` is not `YYYY-MM`; `insufficient-cofrinho` when the payment filled a cofrinho a later resgate spent (D58), nothing is deleted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": [
+          "categories"
+        ],
+        "operationId": "list_categories",
+        "parameters": [
+          {
+            "name": "include_system",
+            "in": "query",
+            "description": "Also list `Resgate`, the income category of withdrawals from a cofrinho",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active categories, flat: income, bills, then daily; within a kind by parent name, each parent followed by its subcategories by name; a subcategory of another kind than its parent sits in its own kind's section",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Category"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`include_system` is not a boolean",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "operationId": "create_category",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`parent_id` is missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An active category of the same kind has this name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A bad field, a parent on the other side (income vs outflow) or a non-bill under `Economia`, `nested-subcategory` when the parent is a subcategory, `savings-category` under `Resgate`, `not-a-cofrinho` for a target or deadline outside `Economia`, `color-taken` when the color is taken in any kind the group shows in, or `palette-full` when no color is given and all 24 are taken in the kind",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/pins": {
+      "get": {
+        "tags": [
+          "categories"
+        ],
+        "operationId": "category_pins",
+        "responses": {
+          "200": {
+            "description": "The caller's active top-level categories with a pin, in pinned order; an archived or re-parented one leaves the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryPins"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "categories"
+        ],
+        "operationId": "set_category_pins",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryPins"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new pinned order, replacing the whole previous one; `[]` clears it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryPins"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`category_ids` has more than 24 ids, repeats one, or lists one that is not the caller's active top-level category or is `Resgate`; nothing changes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/{id}": {
+      "delete": {
+        "tags": [
+          "categories"
+        ],
+        "operationId": "archive_category",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Category id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Archived with its subcategories: they leave the list, their entries keep them; a cofrinho's deposits and resgates are erased (D57)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`savings-category` for `Economia` or `Resgate`, `cofrinho-not-empty` for a cofrinho holding money, `cofrinho-has-bill` for a cofrinho an active conta fixa saves into",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "categories"
+        ],
+        "operationId": "update_category",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Category id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The category after the change; absent fields stay as they are; a new `kind` moves this category and its own entries; its subcategories keep theirs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The category or `parent_id` is missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An active category of the same kind has this name; `duplicate-name` when the new `kind` already holds this category's name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A bad field, `kind-locked` for a `kind` on `Economia`, a cofrinho, `Resgate` or an income category or a `kind` of `income`, `category-has-bills` when moving to `daily` a category an unarchived conta fixa (active or paused) uses, `category-has-card-entries` when moving to `bill` a category with entries on a card, a parent on the other side (income vs outflow), a non-bill under `Economia`, itself or any parent for the card group, `nested-subcategory` when the parent is a subcategory or this category has subcategories, `savings-category` when moving `Economia` or `Resgate` or under `Resgate`, `cofrinho-stays` when moving a cofrinho out of `Economia`, `category-has-entries` when moving a category with entries under `Economia`, `not-a-cofrinho` for a target or deadline outside `Economia`, `color-taken` when the color is taken in any kind the group shows in, or `palette-full` when moving to top-level without a color, or changing a top-level's `kind`, and all 24 are taken in the kind",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cofrinhos": {
+      "get": {
+        "tags": [
+          "cofrinhos"
+        ],
+        "operationId": "list_cofrinhos",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "The month of `saved_this_month`, `YYYY-MM`; this month in São Paulo when absent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every cofrinho with its balance, goal and next repeated deposit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cofrinhos"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` is not `YYYY-MM`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cofrinhos/{category_id}/movements": {
+      "get": {
+        "tags": [
+          "cofrinhos"
+        ],
+        "operationId": "list_movements",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "description": "`Economia` or one of its subcategories",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 200; 50 when absent",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its entries and resgates, `Economia`'s with its subcategories', newest date first, then newest entry first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Transaction"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`limit` is not a number",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`limit` out of range, or `not-a-cofrinho`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cofrinhos/{category_id}/withdraw": {
+      "post": {
+        "tags": [
+          "cofrinhos"
+        ],
+        "operationId": "withdraw",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "description": "`Economia` or one of its subcategories",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Withdraw"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The resgate: an income entry in `Resgate` with `cofrinho_id`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A bad field, `insufficient-cofrinho` when the cofrinho would fall below zero on the resgate's day or any day up to today (D58), `future-resgate` for a date after today, `before-opening-date`, `not-a-cofrinho`, or `quota` past the account's 50,000 entries (SOL-137)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forecast": {
+      "get": {
+        "tags": [
+          "months"
+        ],
+        "operationId": "get_forecast",
+        "responses": {
+          "200": {
+            "description": "Every day from today (the opening date, when later) to the end of the 11th month after today's, with every unpaid bill landed (D16, D17)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "delete_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Account and every row of it deleted; cookie cleared. The e-mail can sign up again"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`wrong-password`; nothing deleted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the password-change budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "update_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name` blank, over 60 characters or with NUL",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/email-verification": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "request_email_verification",
+        "responses": {
+          "202": {
+            "description": "A verification link valid for 24 hours is e-mailed to the caller; older links stop working"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`email-already-verified`; nothing is sent",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed; every other session of the caller is revoked, this one stays"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`wrong-password` for a wrong current password; field `password` when the new one has not 8 to 128 characters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the password-change budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/tour-seen": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "tour_seen",
+        "responses": {
+          "204": {
+            "description": "`tour_seen` is true from now on; calling again changes nothing"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/months/{month}": {
+      "get": {
+        "tags": [
+          "months"
+        ],
+        "operationId": "get_month",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "description": "The month, `YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every calendar day with its balance and tier, carried from the opening balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` is not `YYYY-MM` from 2000 to 2100 (`validation`), or is before the opening date's month (`month-before-opening`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/months/{month}/faturas/{card_id}": {
+      "get": {
+        "tags": [
+          "months"
+        ],
+        "operationId": "get_fatura",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "description": "The fatura's due month, `YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "One of the caller's cards (archived included)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card's fatura due that month: its spends, the D30a carry, its payments, and the next six months' committed totals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardFatura"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`card_id` is not a UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No card of the caller with that id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` is not `YYYY-MM` from 2000 to 2100 (`validation`), or is before the opening date's month (`month-before-opening`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/months/{month}/note": {
+      "put": {
+        "tags": [
+          "months"
+        ],
+        "operationId": "put_month_note",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "description": "The month, `YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-06"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMonthNote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The month's note is stored or replaced; a blank note deletes it"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` is not `YYYY-MM` from 2000 to 2100, or `note` has more than 140 characters (`validation`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/onboarding": {
+      "post": {
+        "tags": [
+          "onboarding"
+        ],
+        "operationId": "complete_onboarding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Onboarding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Opening balance saved, bills created, `onboarded` is true",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already-onboarded`; nothing changes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fields named like `bills[0].amount`; nothing is saved",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/categories": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "category_report",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "The month, `YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month's Gastos and income by category from the opening date, each against the previous month, and its Guardado apart; resgates are not income, deposits and fatura payments are not Gastos (D54)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No `month`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` is not `YYYY-MM`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/savings": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "savings_year",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "description": "The year, `YYYY` from 2000 to 2100",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each month's income and savings, as the month view, from the opening month to December, newest first; months after today's are a `forecast` of their entries, out of the totals; empty before the opening or after today's year",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsYear"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No `year`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`year` is not a year from 2000 to 2100",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/year": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "year_report",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "description": "The year, `YYYY` from 2000 to 2100",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The year's Entradas and Gastos by purchase date (D31), from the opening month or January to today's month or December; empty before the opening or after today's year",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No `year`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`year` is not a year from 2000 to 2100",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "get_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "update_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings after the change; absent fields stay as they are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Money with more than two places, tiers out of order (names the upper tier of the first pair), a daily_estimate outside 0.01..10000.00, daily_estimate_on true without a value, an unknown field; `insufficient-cofrinho` when a later `opening_date` leaves a cofrinho below zero on a day (D58), nothing changes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/daily-estimate-suggestion": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "get_suggestion",
+        "responses": {
+          "200": {
+            "description": "The last 3 complete months' cash Diário per day, from the opening date; null under 28 days of history, no cash Diário, or an amount that could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DailyEstimateSuggestion"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions": {
+      "get": {
+        "tags": [
+          "transactions"
+        ],
+        "operationId": "list_transactions",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "The month, `YYYY-MM`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "description": "Only this category's entries; another user's category lists nothing",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month's entries: newest date first, then newest entry first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Transaction"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No `month`, or `category_id` is not a UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`month` is not `YYYY-MM`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "transactions"
+        ],
+        "operationId": "create_transaction",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransaction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The entry; with `repeat_months` or `installments`, the first of its series (parcela `first_installment`, 1 when absent), the rest written in the same database transaction; with `open_ended`, the members through the forecast horizon (or the entry's month, when later), more as months are read (D36)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The category is missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Amount not above zero or with more than two places, note over 500 characters, `card_id` on a non-`daily` entry or not one of the caller's unarchived cards, a kind other than the category's (`category_id`), `repeat_months` not 2 to 60, `installments` not 2 to 60, with `repeat_months`, or leaving a parcela at zero, `first_installment` without `installments` (`needs installments`) or outside 1 to `installments`, `open_ended` with `repeat_months` or `installments` or on a `bill` entry, `repeat_every` without `repeat_months` or `open_ended` (`needs repeat_months`) or other than `month` with `installments` (`installments are monthly`), a date outside 2000 to 2100 or a series passing 2100 (`must keep every entry up to 2100`), a date before the opening date (`before-opening-date`), `fatura-paid` when a spend on a card lands in an already paid fatura (D30b), or `quota` when the entries would take the account past the account's 50,000 entries (SOL-137)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "transactions"
+        ],
+        "operationId": "delete_transactions",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "description": "`YYYY-MM` or `YYYY` (years 2000 to 2100), or `all`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted the caller's entries dated in the period, bill payments and resgates included; nothing else changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedTransactions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No `period`, or not `YYYY-MM`, `YYYY` or `all`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`insufficient-cofrinho` when the wipe would leave a cofrinho below zero on any day up to today, as a deposit a later resgate spent (D58); nothing is deleted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions/count": {
+      "get": {
+        "tags": [
+          "transactions"
+        ],
+        "operationId": "count_transactions",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "description": "`YYYY-MM` or `YYYY` (years 2000 to 2100), or `all`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's entries dated in the period, bill payments and resgates included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionCount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No `period`, or not `YYYY-MM`, `YYYY` or `all`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions/{id}": {
+      "delete": {
+        "tags": [
+          "transactions"
+        ],
+        "operationId": "delete_transaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Transaction id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "`following` also deletes the series' members dated after this one and closes an open series (D36); `all` deletes every member (D33)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Scope"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "`scope` is not `this`, `following` or `all`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`archived-cofrinho`: the entry, or with `following` a later (with `all` any) series member, is a deposit into or a resgate from a deleted cofrinho; `fatura-paid`: the entry, or with `following` a later (with `all` any) series member, is a card spend of a paid fatura on its own card (D30b); `insufficient-cofrinho`: the deletion leaves a cofrinho below zero on any day up to today, as a deposit a later resgate spent (D58); nothing is deleted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "transactions"
+        ],
+        "operationId": "update_transaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Transaction id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "`following` also writes the amount, kind, category and note onto the series' later members, the card only when the change sets a new card or kind (each member keeps its own otherwise), and a new day onto this and every later member, each in its own period; the period never spreads. `all` does the same for every member, earlier ones included (D33)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Scope"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTransaction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The entry after the change, with the series' new total; absent fields stay as they are. `open_ended: true` opens the series (a standalone entry becomes its first member), grown on the next read; `open_ended: false` on an open member deletes the members after it and closes the series (D36); on a card, each grown member lands in the fatura of its own date and a series on an archived card stops growing (D28)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`scope` is not `this`, `following` or `all`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The entry is missing or another user's, or the new category is missing, archived or another user's",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Same rules as create, on the entry after the change, `before-opening-date` included (an archived card it already carries stays allowed); with `repeat_months` or `open_ended`, `repeat-not-allowed-on-bill-payment` or `repeat-not-allowed-on-cofrinho-withdrawal` on an entry outside a series, `validation` on `repeat_months` outside 2..60, below this member's position or on a member of an open series (`an open series has no length; stop it instead`), on `date` when the series would pass 2100 (`must keep every entry up to 2100`); `validation` on `repeat_every` when it differs from a member's series step (`a series keeps its step`) or comes without `repeat_months` outside a series (`needs repeat_months`); with `following` or `all` on a series member, `before-opening-date` when the earliest moved member would land before the opening date, `validation` on `date` when the new date leaves this entry's month (`must stay in this entry's month when the series moves`), or on a weekly series its ISO week (`must stay in this entry's week when the series moves`), when two of the moved members share a month (`must not move a series with two entries in one month`) or a week (`must not move a series with two entries in one week`), or when a moved member would pass 2100 (`must keep every entry up to 2100`); `archived-cofrinho` when the entry, or with `following` a later (with `all` any) series member, is a deposit into or a resgate from a deleted cofrinho; `fatura-paid` when the amount, date or card changes on this entry or, with `following` a later (with `all` any) member, and its fatura on its own card is paid, or the change lands it in a paid fatura of the card it ends on, or `open_ended: false` would delete a later member of a paid fatura, or `open_ended: true` on a card would grow into a paid fatura (D30b); `validation` on `card_id` when `open_ended: true` meets an archived card; `quota` when `repeat_months` would take the account past the account's 50,000 entries (SOL-137); `future-resgate` when a resgate's date moves after today; `insufficient-cofrinho` when the change leaves a cofrinho, the old or the new category's, below zero on any day up to today (D58); nothing is written",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited with the account's write budget; wait `Retry-After` seconds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Bill": {
+        "type": "object",
+        "description": "A recurring bill, or with `closing_day` a credit card (D28). `due_day` 29 to 31 falls on the\nlast day of a shorter month.",
+        "required": [
+          "id",
+          "category_id",
+          "name",
+          "due_day",
+          "active",
+          "variable"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "False once Parar ended a bill without `installments`."
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Always set on a conta fixa, never on a card."
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "closing_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Set only on a card: a spend dated before it (clamped) closes this month's fatura."
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Set on a parcelado bill: `last_month` holds parcela `installments`."
+          },
+          "last_month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last month the bill owes (its first day); null: no end."
+          },
+          "name": {
+            "type": "string"
+          },
+          "variable": {
+            "type": "boolean",
+            "description": "The amount is an estimate that changes every month (D44); never on a card. D55: a\nfixed-amount conta fixa is paid on its due day with no tap; a variable one stays manual."
+          }
+        }
+      },
+      "BillOfMonth": {
+        "type": "object",
+        "description": "An active recurring bill in the month. `amount` is what was paid, or the bill's amount while\nunpaid; `due_date` clamps a late due day to the month's last day; `overdue` is unpaid with\n`due_date` before today in São Paulo. In the current month, a bill still unpaid in an earlier\nmonth is listed again first, with that month's `due_date`, `overdue` and `lands_on` today (D17).\nA card's row is its fatura (D28): unpaid, `amount` sums the spends due that month; a card\nmonth without spends or payment is not listed.",
+        "required": [
+          "bill_id",
+          "name",
+          "icon",
+          "color",
+          "amount",
+          "due_date",
+          "paid",
+          "overdue",
+          "is_card",
+          "variable",
+          "adjusted",
+          "skipped"
+        ],
+        "properties": {
+          "adjusted": {
+            "type": "boolean",
+            "description": "D56: this unpaid month has its own amount; `amount` is it."
+          },
+          "amount": {
+            "type": "string"
+          },
+          "bill_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "color": {
+            "type": "string",
+            "description": "The category's palette token."
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "icon": {
+            "type": "string",
+            "description": "The category's lucide icon."
+          },
+          "installment": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The parcela of a parcelado bill this row is, counted in the row's own month (D35)."
+          },
+          "installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The parcelado bill's number of parcelas."
+          },
+          "is_card": {
+            "type": "boolean",
+            "description": "A credit card's fatura (D28)."
+          },
+          "lands_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day an unpaid bill enters the projection: its due date, or today once due; null when\npaid or when that day falls after the month."
+          },
+          "name": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "paid": {
+            "type": "boolean",
+            "description": "D55: a fixed-amount conta fixa is paid on its due day with no tap; a variable one stays\nmanual."
+          },
+          "skipped": {
+            "type": "boolean",
+            "description": "D56: this month is skipped: no `lands_on`, never overdue or auto-paid, counted nowhere."
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "variable": {
+            "type": "boolean",
+            "description": "The conta fixa's amount is an estimate (D44); false on a card. D55: a fixed-amount conta\nfixa is paid on its due day with no tap; a variable one stays manual."
+          }
+        }
+      },
+      "CardFatura": {
+        "type": "object",
+        "description": "SOL-119: a card's fatura due in `month`, what fills it, and the next six months' committed totals.",
+        "required": [
+          "month",
+          "total",
+          "carried",
+          "paid",
+          "entries",
+          "ahead"
+        ],
+        "properties": {
+          "ahead": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FaturaAhead"
+            },
+            "description": "The next six months' faturas from rows already written (D16), zero included."
+          },
+          "carried": {
+            "type": "string",
+            "description": "Left over from last month's partial payment (D30a); 0 otherwise."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Transaction"
+            },
+            "description": "The fatura's spends, newest date first."
+          },
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`, the fatura's due month."
+          },
+          "paid": {
+            "type": "string",
+            "description": "The card's payments dated in `month`; 0 when unpaid."
+          },
+          "total": {
+            "type": "string",
+            "description": "Spends plus the D30a carry: what Contas a pagar shows unpaid."
+          }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "description": "`icon` is a lucide icon name; `color` a palette token, `cat-1` to `cat-24`, unique among the\nactive top-level categories showing in a kind (their own or a subcategory's) and the parent's on\na subcategory; `parent_id` the\ncategory this one is a subcategory of, null for a top-level one. `is_savings` marks the\nuser's `Economia` (bill) and `Resgate` (income); `target` and `deadline` belong only to\ncofrinhos, the subcategories of `Economia`. `is_card_group` marks the account's card group: a\ncard created without `category_id` lands in it (D43).",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "icon",
+          "color",
+          "is_savings",
+          "is_card_group"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_card_group": {
+            "type": "boolean"
+          },
+          "is_savings": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CategoryGroup": {
+        "type": "object",
+        "description": "A top-level category with its subcategories' amounts rolled in: `amount` and `previous_amount`\nadd its own entries and its subcategories'; `pct` is its share of the spending or income total.\n`children` are the subcategories with entries in the month, largest first; `kind` is the\ntop-level category's own, whatever its subcategories' kinds.",
+        "required": [
+          "category_id",
+          "name",
+          "icon",
+          "color",
+          "kind",
+          "amount",
+          "pct",
+          "previous_amount",
+          "children"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "color": {
+            "type": "string"
+          },
+          "delta_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "166.7"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pct": {
+            "type": "string",
+            "example": "40.0"
+          },
+          "previous_amount": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryKind": {
+        "type": "string",
+        "enum": [
+          "income",
+          "bill",
+          "daily"
+        ]
+      },
+      "CategoryPins": {
+        "type": "object",
+        "description": "The caller's pinned top-level categories, in the order the chip rows show them; at most 24,\nno repeat, never `Resgate`.",
+        "required": [
+          "category_ids"
+        ],
+        "properties": {
+          "category_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CategoryReport": {
+        "type": "object",
+        "description": "`spending` (Gastos do mês: Saídas and Diário from the opening date, card purchases on their\nown date, without Economia deposits and fatura payments, D54) and `income` (without resgates),\neach by amount, largest first; `groups` the same month by top-level category, spending groups\nthen income groups, each by amount, never Economia or a cofrinho. `saved` is Guardado no mês,\ndeposits minus resgates, negative when the resgates are larger; never part of `spent_total`.",
+        "required": [
+          "month",
+          "spent_total",
+          "income_total",
+          "saved",
+          "spending",
+          "income",
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryGroup"
+            }
+          },
+          "income": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryShare"
+            }
+          },
+          "income_total": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "saved": {
+            "type": "string"
+          },
+          "spending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryShare"
+            }
+          },
+          "spent_total": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryShare": {
+        "type": "object",
+        "description": "A category's spending or income in the month. `pct` is its share of the group's total and\n`delta_pct` its change against the previous month, both percentages with one decimal;\n`delta_pct` is null when the previous month had nothing. `parent_id` is the parent of a subcategory.",
+        "required": [
+          "category_id",
+          "name",
+          "icon",
+          "color",
+          "kind",
+          "amount",
+          "pct",
+          "previous_amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "color": {
+            "type": "string"
+          },
+          "delta_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "18.4"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "pct": {
+            "type": "string",
+            "example": "26.0"
+          },
+          "previous_amount": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangePassword": {
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string",
+            "description": "8 to 128 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Cofrinho": {
+        "type": "object",
+        "description": "A subcategory of `Economia`, or `Economia` itself as `Sem objetivo` (`parent`). `balance` is\nits entries minus its resgates since the opening date; `progress_pct` is `balance / target`\nwith one decimal, capped at 100, null without a target; `done` is a balance at or above the\ntarget; `monthly_suggestion` is what is left over the months to the deadline, this one\nincluded, null without a deadline or when done; `next_contribution` is the earliest member\ndated after today of a repeated entry into it, null without one; `note` is its description,\nnull without one and on `Sem objetivo`.",
+        "required": [
+          "category_id",
+          "name",
+          "icon",
+          "color",
+          "balance",
+          "done",
+          "parent"
+        ],
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "color": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "monthly_suggestion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_contribution": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NextContribution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent": {
+            "type": "boolean"
+          },
+          "progress_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "3.0"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Cofrinhos": {
+        "type": "object",
+        "description": "`total_saved` sums every balance; `saved_this_month` is the requested month view's `totals.saved`.\nItems go done last, then by name; `Sem objetivo` only while its balance is above zero.",
+        "required": [
+          "total_saved",
+          "saved_this_month",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cofrinho"
+            }
+          },
+          "saved_this_month": {
+            "type": "string"
+          },
+          "total_saved": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfirmEmailVerification": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The `token` of the link in the e-mail."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfirmPasswordReset": {
+        "type": "object",
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "properties": {
+          "new_password": {
+            "type": "string",
+            "description": "8 to 128 characters."
+          },
+          "token": {
+            "type": "string",
+            "description": "The `token` of the link in the e-mail."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateBill": {
+        "type": "object",
+        "required": [
+          "name",
+          "due_day"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A conta fixa's: greater than zero, up to two decimal places. Absent on a card."
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "One of the caller's active `bill` categories; required on a conta fixa. Absent on a card: the\naccount's card group, created as `Cartão` when none is active (D43)."
+          },
+          "closing_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 31; makes the bill a card, which then has no `amount`.",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 31.",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "2 to 60; makes the bill parcelado. Needs `last_month`; not on a card.",
+            "maximum": 60,
+            "minimum": 2
+          },
+          "last_month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "A month's first day, from this month to `installments` months ahead: the month of the\nlast parcela. Only with `installments`."
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters."
+          },
+          "variable": {
+            "type": "boolean",
+            "description": "The amount is an estimate that changes every month (D44). Not on a card."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateCategory": {
+        "type": "object",
+        "description": "`icon` defaults to `circle-dashed`; `color`, `cat-1` to `cat-24`, to the lowest token free in\nthe kind. `parent_id` makes it a subcategory of one of the caller's active top-level categories\non the same side: income under income, `daily` or `bill` under either outflow kind, only `bill`\nunder `Economia`. For a subcategory `color` is validated, then ignored: it wears its parent's\ncolor; a parent whose color is taken in the child's kind moves to the lowest token free in every\nkind it shows in, or keeps it when none is.",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Only for a subcategory of `Economia`."
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 140 characters, trimmed; blank means none. Only for a subcategory of `Economia`."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Greater than zero; only for a subcategory of `Economia`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateTransaction": {
+        "type": "object",
+        "required": [
+          "date",
+          "amount",
+          "kind",
+          "category_id"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "Greater than zero, up to two decimal places; never rounded."
+          },
+          "card_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "One of the caller's unarchived cards; only on a `daily` entry."
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One of the caller's active categories."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "first_installment": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The parcela this entry is, 1 to `installments`; earlier ones are not written. Absent: 1.",
+            "maximum": 60,
+            "minimum": 1
+          },
+          "installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "2 to 60 monthly parcelas splitting `amount`, the total: each `amount / n` truncated to\ncents, the last takes the remainder (D16); dated like `repeat_months`; not with it.",
+            "maximum": 60,
+            "minimum": 2
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind",
+            "description": "Must equal the category's kind."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 500 characters; blank means none."
+          },
+          "open_ended": {
+            "type": "boolean",
+            "description": "Repeats every `repeat_every` with no end; members are written ahead as months are read\n(D36). `income` or `daily` (a card spend included), not with `repeat_months` or `installments`."
+          },
+          "repeat_every": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepeatEvery",
+                "description": "The step of `repeat_months`; absent means `month`. Only with `repeat_months`, or `month`\nwith `installments`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat_months": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "2 to 60 entries, this one included, one `repeat_every` apart (a month: the same day, the\nmonth's last day when shorter); absent means just this one.",
+            "maximum": 60,
+            "minimum": 2
+          }
+        },
+        "additionalProperties": false
+      },
+      "Currency": {
+        "type": "string",
+        "description": "ISO 4217 code of the currency every amount is shown in.",
+        "enum": [
+          "BRL",
+          "USD",
+          "GBP",
+          "EUR"
+        ]
+      },
+      "DailyEstimateSuggestion": {
+        "type": "object",
+        "description": "R-S: the cash Diário (no card) from `from` to `to` divided by its days, half-even to cents;\na pre-fill only, never stored.",
+        "required": [
+          "amount",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "36.30"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-08-20"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-31"
+          }
+        }
+      },
+      "Day": {
+        "type": "object",
+        "description": "One calendar day: what came in and went out, and the balance at its end. `income` leaves\nresgates out; `withdrawn` holds them, and the balance adds both.",
+        "required": [
+          "date",
+          "income",
+          "withdrawn",
+          "bills",
+          "daily",
+          "previsto",
+          "balance",
+          "tier",
+          "projected_balance",
+          "projected_tier",
+          "is_today",
+          "is_future"
+        ],
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "bills": {
+            "type": "string"
+          },
+          "daily": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "income": {
+            "type": "string"
+          },
+          "is_future": {
+            "type": "boolean"
+          },
+          "is_today": {
+            "type": "boolean"
+          },
+          "previsto": {
+            "type": "string",
+            "description": "SOL-164 R1: the Diário previsto this day adds to the projection; 0 when off, today or\nearlier, before the opening date, or when the cash Diário typed reaches the estimate.",
+            "example": "30.00"
+          },
+          "projected_balance": {
+            "type": "string",
+            "description": "`balance` minus the unpaid bills landed on or before this day (`BillOfMonth::lands_on`)\nand the Diário previsto of every future day up to it; equal to `balance` up to today and\nin a past month."
+          },
+          "projected_tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "withdrawn": {
+            "type": "string"
+          }
+        }
+      },
+      "DeleteAccount": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "The current password."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeletedTransactions": {
+        "type": "object",
+        "description": "How many of the caller's entries a period deletion removed.",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FaturaAhead": {
+        "type": "object",
+        "required": [
+          "month",
+          "total"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`."
+          },
+          "total": {
+            "type": "string"
+          }
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "required": [
+          "field",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Forecast": {
+        "type": "object",
+        "description": "`days` run from today (the opening date, when later) through the last day of the 11th month\nafter today's, São Paulo (D13); empty when the opening date is past that.",
+        "required": [
+          "today",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastDay"
+            }
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ForecastDay": {
+        "type": "object",
+        "description": "One day ahead (D16): the balance with every unpaid bill landed and, when on, the Diário\nprevisto of every future day up to it (D49), and its tier.",
+        "required": [
+          "date",
+          "projected_balance",
+          "projected_tier"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "projected_balance": {
+            "type": "string"
+          },
+          "projected_tier": {
+            "$ref": "#/components/schemas/Tier"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status",
+          "version"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "MonthSavings": {
+        "type": "object",
+        "description": "The month's savings (SOL-20): `saved` is `totals.saved`; `rate_pct` is `saved / income` as a\npercentage with one decimal, null when income is 0.",
+        "required": [
+          "saved"
+        ],
+        "properties": {
+          "rate_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "13.4"
+          },
+          "saved": {
+            "type": "string"
+          }
+        }
+      },
+      "MonthView": {
+        "type": "object",
+        "description": "`month` is `YYYY-MM`. `balance_today` is the balance at today, or at the month's last day\nwhen the month is past. `projected_balance` is, for the current and a future month, the last\nday's `projected_balance` (every unpaid bill landed, earlier months' included, and the Diário\nprevisto of every future day up to it); for a past month, the balance at its end minus its\nunpaid `bills_of_month`.",
+        "required": [
+          "month",
+          "days",
+          "balance_today",
+          "balance_today_tier",
+          "totals",
+          "projected_balance",
+          "projected_tier",
+          "bills_of_month",
+          "savings"
+        ],
+        "properties": {
+          "balance_today": {
+            "type": "string"
+          },
+          "balance_today_tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "bills_of_month": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillOfMonth"
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            }
+          },
+          "month": {
+            "type": "string"
+          },
+          "projected_balance": {
+            "type": "string"
+          },
+          "projected_tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "savings": {
+            "$ref": "#/components/schemas/MonthSavings"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          }
+        }
+      },
+      "NextContribution": {
+        "type": "object",
+        "description": "A repeated entry's next deposit: its amount, the day of the month it falls on and its series'\nstep (D32).",
+        "required": [
+          "amount",
+          "day",
+          "every",
+          "date"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The next member's date; names the weekday or the day and month the chip shows."
+          },
+          "day": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "every": {
+            "$ref": "#/components/schemas/RepeatEvery"
+          }
+        }
+      },
+      "Onboarding": {
+        "type": "object",
+        "required": [
+          "opening_balance",
+          "opening_date"
+        ],
+        "properties": {
+          "bills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateBill"
+            },
+            "description": "Up to 50 recurring bills.",
+            "maxItems": 50
+          },
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Currency",
+                "description": "BRL when absent."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opening_balance": {
+            "type": "string",
+            "description": "What the user has today; may be negative."
+          },
+          "opening_date": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayBill": {
+        "type": "object",
+        "description": "`amount` defaults to the month's own amount (D56), then the bill's, and is required for a\ncard; the bill never changes.",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457 problem details, the body of every error response.",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "RepeatEvery": {
+        "type": "string",
+        "description": "The step between a series' entries (D32); a running series never changes it.",
+        "enum": [
+          "month",
+          "week",
+          "year",
+          "day"
+        ]
+      },
+      "RequestPasswordReset": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SavingsMonth": {
+        "type": "object",
+        "description": "A month of the savings year: `income` without resgates, `deposited` (bills under Economia and\nits cofrinhos), `withdrawn` (resgates) and `saved`, `deposited` minus `withdrawn`, as the month\nview's `totals.income` and `savings.saved`.\n`rate_pct` is `saved` over `income` with one decimal, null when `income` is 0. `forecast`\nmarks a month after today's: only the entries already dated there, out of the year's totals.\n`note` is the month's note (`PUT /api/months/{month}/note`), null without one.",
+        "required": [
+          "month",
+          "income",
+          "deposited",
+          "withdrawn",
+          "saved",
+          "forecast"
+        ],
+        "properties": {
+          "deposited": {
+            "type": "string"
+          },
+          "forecast": {
+            "type": "boolean",
+            "example": false
+          },
+          "income": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rate_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "11.9"
+          },
+          "saved": {
+            "type": "string"
+          },
+          "withdrawn": {
+            "type": "string"
+          }
+        }
+      },
+      "SavingsTarget": {
+        "type": "object",
+        "description": "The yearly savings target over the year's totals so far: `amount` is `pct` of `income_total`,\n`remaining` what `saved_total` still lacks (never below 0) and `progress_pct` how far it got\nwith one decimal, floored at 0, never capped, null when `amount` is 0; `done` is an `amount`\nabove 0 reached.",
+        "required": [
+          "pct",
+          "amount",
+          "remaining",
+          "done"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "pct": {
+            "type": "string",
+            "example": "20.00"
+          },
+          "progress_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "42.5"
+          },
+          "remaining": {
+            "type": "string"
+          }
+        }
+      },
+      "SavingsYear": {
+        "type": "object",
+        "description": "A year's savings month by month, newest first, from the opening month (or January) to\nDecember; totals and `rate_pct` are over the months up to today's, not the forecast ones.",
+        "required": [
+          "year",
+          "income_total",
+          "deposited_total",
+          "withdrawn_total",
+          "saved_total",
+          "months"
+        ],
+        "properties": {
+          "deposited_total": {
+            "type": "string"
+          },
+          "income_total": {
+            "type": "string"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavingsMonth"
+            }
+          },
+          "rate_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "8.4"
+          },
+          "saved_total": {
+            "type": "string"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SavingsTarget",
+                "description": "Null without `Settings.savings_target_pct` or for a year before the opening or after this one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withdrawn_total": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "example": 2026
+          }
+        }
+      },
+      "Scope": {
+        "type": "string",
+        "description": "Which entries of a series a change or a deletion reaches; `this` when absent.",
+        "enum": [
+          "this",
+          "following",
+          "all"
+        ]
+      },
+      "SetBillMonth": {
+        "type": "object",
+        "description": "D56: one month's own amount, or a skip; `amount` null needs `skipped`.",
+        "required": [
+          "skipped"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Greater than zero, up to two decimal places; kept under a skip."
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Settings": {
+        "type": "object",
+        "description": "Money is a decimal string with up to two places (`\"-500.00\"`). The tiers are the lower\nbounds of the thermometer colors and are strictly increasing:\n`tier_red < tier_zero < tier_yellow < tier_green`. `savings_target_pct` is the yearly savings\ntarget as a percent of the year's income, above 0 and at most 100; null when unset.",
+        "required": [
+          "opening_balance",
+          "opening_date",
+          "tier_red",
+          "tier_zero",
+          "tier_yellow",
+          "tier_green",
+          "currency",
+          "savings_target_pct",
+          "daily_estimate",
+          "daily_estimate_on"
+        ],
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "daily_estimate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SOL-164: the Diário previsto per day the person declared, 0.01 to 10000.00; null when never set.",
+            "example": "50.00"
+          },
+          "daily_estimate_on": {
+            "type": "boolean",
+            "description": "When true (and only with a value), every future day on or after the opening date takes\n`max(daily_estimate − that day's cash Diário, 0)` in the projected balances (D49).",
+            "example": true
+          },
+          "opening_balance": {
+            "type": "string"
+          },
+          "opening_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "savings_target_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "20.00"
+          },
+          "tier_green": {
+            "type": "string"
+          },
+          "tier_red": {
+            "type": "string"
+          },
+          "tier_yellow": {
+            "type": "string"
+          },
+          "tier_zero": {
+            "type": "string"
+          }
+        }
+      },
+      "SignIn": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SignUp": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to the part of the e-mail before `@`."
+          },
+          "password": {
+            "type": "string",
+            "description": "8 to 128 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Tier": {
+        "type": "string",
+        "description": "The thermometer color of a balance; each lower bound is inclusive.",
+        "enum": [
+          "red",
+          "light_red",
+          "yellow",
+          "light_green",
+          "green"
+        ]
+      },
+      "Totals": {
+        "type": "object",
+        "description": "Entradas, Gastos and Guardado (D54). `income` leaves resgates out; `spent` (Gastos) is the\nSaídas and Diários from the opening date, card purchases on their own date, without Economia\ndeposits and fatura payments; `saved` (Guardado) is the deposits minus the resgates and may be\nnegative; `performance` (Resultado) is `income - spent - saved`.",
+        "required": [
+          "income",
+          "spent",
+          "saved",
+          "performance"
+        ],
+        "properties": {
+          "income": {
+            "type": "string"
+          },
+          "performance": {
+            "type": "string"
+          },
+          "saved": {
+            "type": "string"
+          },
+          "spent": {
+            "type": "string"
+          }
+        }
+      },
+      "Transaction": {
+        "type": "object",
+        "description": "`category` is the entry's category as it is now, archived or not.",
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "kind",
+          "category"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "card_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The card a Diário spend went on; it weighs on the balance with the card's fatura (D28)."
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "cofrinho_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The cofrinho a resgate took money from."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recurring_bill_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The recurring bill this entry pays, if any."
+          },
+          "series": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransactionSeries",
+                "description": "The repeated run this entry belongs to, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TransactionCount": {
+        "type": "object",
+        "description": "How many of the caller's entries a period holds.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TransactionSeries": {
+        "type": "object",
+        "description": "Entries sharing `id` were launched together by `repeat_months`; counted at read time.",
+        "required": [
+          "id",
+          "position",
+          "total",
+          "last_date",
+          "every",
+          "open_ended"
+        ],
+        "properties": {
+          "every": {
+            "$ref": "#/components/schemas/RepeatEvery"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_date": {
+            "type": "string",
+            "format": "date",
+            "description": "The date of the series' last member; growth continues after it, by `every`."
+          },
+          "open_ended": {
+            "type": "boolean",
+            "description": "Grows with no end: members are written ahead as months are read (D36)."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "1-based, by date; counts the parcelas paid before the first written one."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The members, the parcelas paid before the first written one included; on an open series,\nthe members written so far."
+          }
+        }
+      },
+      "UpdateBill": {
+        "type": "object",
+        "description": "Absent fields stay as they are. `active: false` is Parar: the bill owes up to this month or its\nlatest paid month; `true` is Retomar. Refused on a card and on a parcelado bill. `closing_day`\nchanges only on a card.",
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "closing_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "due_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 31,
+            "minimum": 1
+          },
+          "installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Sent with `last_month`; turns a conta fixa parcelado or edits its parcelas. Not on a card.\n`null` with `\"last_month\": null` turns a parcelado bill into a conta fixa with no end (D46).",
+            "maximum": 60,
+            "minimum": 2
+          },
+          "last_month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Sent with `installments`; not before the latest paid month. `null` only with\n`\"installments\": null`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Marks the amount as an estimate (D44). Not on a card."
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateCategory": {
+        "type": "object",
+        "description": "Absent fields stay as they are; `kind`, `daily` or `bill`, moves this category alone, top-level\nor subcategory, with all its entries to that kind; its subcategories keep theirs (D27). A\ntop-level keeps its color when free in every kind it then shows in, else takes the lowest free\none; a subcategory's group may recolor the same way. The savings categories, cofrinhos and\nincome ones never change kind. `\"parent_id\": null` makes it top-level, with `color` or the\nlowest token free in the kind. For a subcategory `color` is validated, then ignored: it wears\nits parent's; a parent's new color reaches its subcategories. A move under a group can recolor\nthat group and its subcategories to a color free in every kind it shows in. `null` clears\n`target`, `deadline` or `note`, which only a subcategory of `Economia` may set; a blank `note`\nclears it too. Leaving `Economia` clears all three.",
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CategoryKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateMe": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Trimmed; 1 to 60 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateMonthNote": {
+        "type": "object",
+        "description": "A month's free note (P6): up to 140 characters, trimmed; blank deletes it.",
+        "required": [
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "type": "string",
+            "example": "1ª parcela do 13º salário"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateSettings": {
+        "type": "object",
+        "description": "Absent fields stay as they are; `\"savings_target_pct\": null` clears the target.",
+        "properties": {
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily_estimate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "0.01 to 10000.00, two places at most; null clears it and turns it off.",
+            "example": "50.00"
+          },
+          "daily_estimate_on": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true needs a value saved or sent in the same patch.",
+            "example": true
+          },
+          "opening_balance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opening_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "savings_target_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Above 0 and at most 100, up to two decimal places.",
+            "example": "20"
+          },
+          "tier_green": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tier_red": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tier_yellow": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tier_zero": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateTransaction": {
+        "type": "object",
+        "description": "Absent fields stay as they are; `\"note\": null` clears the note, `\"card_id\": null` the card.",
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "card_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A new card must be one of the caller's unarchived cards; keeping an archived one is fine."
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CategoryKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "open_ended": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "D36: `true` makes the entry's series, or the entry itself, Fixo with no end (Tornar fixo);\n`false` on an open member deletes the later members and closes the series (Parar série)."
+          },
+          "repeat_every": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepeatEvery",
+                "description": "The step of a series `repeat_months` starts from an entry outside one; on a member it must\nequal the series' step."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat_months": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many entries the series counts, 2 to 60: starts a series from an entry outside one,\nor adds or removes members at the end of this entry's series (never one dated before it).",
+            "maximum": 60,
+            "minimum": 2
+          }
+        },
+        "additionalProperties": false
+      },
+      "User": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "name",
+          "onboarded",
+          "tour_seen",
+          "email_verified"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "email_verified": {
+            "type": "boolean",
+            "description": "False until a link from `POST /api/me/email-verification` or a password reset is confirmed."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onboarded": {
+            "type": "boolean",
+            "description": "False until `POST /api/onboarding` runs; the web shows onboarding while it is false."
+          },
+          "tour_seen": {
+            "type": "boolean",
+            "description": "False until `POST /api/me/tour-seen` runs; the web shows the welcome tour after onboarding while it is false."
+          }
+        }
+      },
+      "Withdraw": {
+        "type": "object",
+        "description": "Takes money out of a cofrinho as an income entry in `Resgate`.",
+        "required": [
+          "date",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "Greater than zero, up to two decimal places, at most the balance."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 500 characters; blank means none."
+          }
+        },
+        "additionalProperties": false
+      },
+      "YearCard": {
+        "type": "object",
+        "description": "A credit card's spends in the year by purchase date (D28, D31).",
+        "required": [
+          "card_id",
+          "name",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "YearGroup": {
+        "type": "object",
+        "description": "A top-level category's total in the year, its subcategories rolled in; `pct` is its share of\n`totals.spent` (outflow) or `totals.income` (income) with one decimal.",
+        "required": [
+          "category_id",
+          "name",
+          "icon",
+          "color",
+          "amount",
+          "pct"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "color": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pct": {
+            "type": "string",
+            "example": "26.0"
+          }
+        }
+      },
+      "YearMonth": {
+        "type": "object",
+        "description": "A month of the year and its `Gastos` (D31).",
+        "required": [
+          "month",
+          "spent"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-03"
+          },
+          "spent": {
+            "type": "string"
+          }
+        }
+      },
+      "YearReport": {
+        "type": "object",
+        "description": "The year's Entradas, Gastos and Guardado by purchase date (D31, D54), over whole months from the\nopening month or January to today's month or December; `totals` is the sum of the month views'.\n`first_month` and `last_month` are null when nothing is counted.",
+        "required": [
+          "year",
+          "totals",
+          "top_months",
+          "spending",
+          "income",
+          "card_spent",
+          "cards"
+        ],
+        "properties": {
+          "card_pct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "15.0"
+          },
+          "card_spent": {
+            "type": "string"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearCard"
+            }
+          },
+          "first_month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2026-01"
+          },
+          "income": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearGroup"
+            }
+          },
+          "last_month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2026-11"
+          },
+          "spending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearGroup"
+            }
+          },
+          "top_months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearMonth"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "example": 2026
+          }
+        }
+      }
+    }
+  }
+}
