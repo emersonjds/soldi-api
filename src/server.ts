@@ -10,7 +10,7 @@ const { version } = z
   .object({ version: z.string() })
   .parse(JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")));
 const { db, pool } = createDatabase(env.DATABASE_URL);
-const app = buildApp({ db, version });
+const app = await buildApp({ db, version });
 
 process.once("SIGTERM", async () => {
   await app.close();
