@@ -8,5 +8,6 @@ const fakeToday = (value: string | undefined): string | undefined => {
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value ? value : undefined;
 };
 
-/** The calendar day in São Paulo (D13); `SOLDI_TODAY` when it is a valid date (SOL-187). */
-export const todaySaoPaulo = (): string => fakeToday(process.env.SOLDI_TODAY) ?? saoPauloDate(new Date());
+/** The calendar day in São Paulo (D13); with `SOLDI_TEST_CLOCK=1`, `SOLDI_TODAY` when it is a valid date (SOL-187). */
+export const todaySaoPaulo = (): string =>
+  (process.env.SOLDI_TEST_CLOCK === "1" ? fakeToday(process.env.SOLDI_TODAY) : undefined) ?? saoPauloDate(new Date());
