@@ -11,8 +11,8 @@ Soldi's REST API in Node.js: Fastify 5 + Drizzle + PostgreSQL, TypeScript strict
 ## Card flow (one card per session)
 
 1. Card → In Progress; worktree `../soldi-api-<n>` on `feat|fix|chore/SOL-<n>-<summary>` from `developer`.
-2. Port cards (SOL-204..216): no panel; the Rust slice and its tests are the spec. Use the `port-slice` skill. A rule that looks wrong is ported as-is and carded.
-3. Build: `backend` implements, TDD; the prompt names the Rust slice, the Rust test file and the nearest ported slice to copy.
+2. SDD: `docs/specs/cards/SOL-<n>.md` first (scope, files, acceptance, test list); `architect` writes it for non-port cards, the orchestrator for port cards. Port cards (SOL-204..216) have no panel: the Rust slice and its tests are the spec (`port-slice` skill). A rule that looks wrong is ported as-is and carded.
+3. Build: `backend` implements, TDD (unit on `domain.ts`, integration through `app.inject()`, MSW for outbound HTTP); the prompt names the card spec, the Rust slice, the Rust test file and the nearest ported slice to copy.
 4. Review: `qa` for auth, sessions, money, migrations, rate limits or > ~200 lines.
 5. Merge to `developer`; bump `package.json` and `CHANGELOG.md`; PR `developer` → `main` when CI is green; tag `vX.Y.Z`. Card → Done with what shipped, deviations, follow-ups.
 
