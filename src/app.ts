@@ -1,14 +1,25 @@
+import fastifyCompress from "@fastify/compress";
 import Fastify from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import { healthRoutes } from "./modules/health/routes.ts";
 import type { Database } from "./shared/db/client.ts";
+import { redirectWww } from "./shared/http/extract.ts";
+import { setSecurityHeaders } from "./shared/http/headers.ts";
 import { registerOpenApi } from "./shared/http/openapi.ts";
+import { registerProblemHandlers } from "./shared/http/problem.ts";
 
 type AppOptions = { db: Database; version: string };
 
-export const buildApp = ({ db, version }: AppOptions) => {
-  const app = Fastify();
+export const buildApp = async ({ db, version }: AppOptions) => {
+  // axum's default body limit and the Rust server's 30 s timeout.
+  const app = Fastify({ bodyLimit: 2 * 1024 * 1024, handlerTimeout: 30_000 });
+  // Awaited: it compresses only routes declared after it loads. tower-http compresses anything above 32 bytes.
+  await app.register(fastifyCompress, { threshold: 32 });
+  registerProblemHandlers(app);
+  app.addHook("onRequest", redirectWww);
+  app.addHook("onSend", setSecurityHeaders);
+  app.removeContentTypeParser("text/plain");
   registerOpenApi(app, version);
   const zodApp = app.withTypeProvider<ZodTypeProvider>();
   zodApp.register(healthRoutes, { db, version });

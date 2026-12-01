@@ -7,7 +7,7 @@ export const registerOpenApi = (app: FastifyInstance, version: string): void => 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.register(fastifySwagger, {
-    openapi: { openapi: "3.1.0", info: { title: "soldi-api", version } },
+    openapi: { openapi: "3.1.0", info: { title: "soldi", version } },
     transform: jsonSchemaTransform,
   });
   app.register(fastifySwaggerUi, { routePrefix: "/api/docs" });
