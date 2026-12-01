@@ -22,7 +22,7 @@ Non-goals until the cutover (SOL-221): new endpoints, contract changes, schema c
 | Mail | Resend over `fetch` | Same as `mail.rs`; no SDK |
 | Errors | RFC 7807 `application/problem+json` | Same `type`/`title`/`status`/`detail` as `error.rs` |
 | Observability | pino logs, `@sentry/node` without personal or money data | D38 |
-| Tests | Vitest, `app.inject()`, compose PostgreSQL, coverage ≥ 90% on 4 metrics | Same bar as the Rust suite |
+| Tests | Vitest: unit tests on `domain.ts` and `shared/`, integration tests through `app.inject()` against the compose PostgreSQL, MSW (`msw/node`) for every outbound HTTP call (Resend, Sentry); coverage ≥ 90% on 4 metrics | Same bar as the Rust suite; no test touches the network |
 | Lint and format | Biome | Same tool as `soldi-web/web` |
 | Package manager | pnpm | Same as `soldi-web/web` |
 
@@ -73,6 +73,16 @@ Why this shape: it maps one-to-one onto `domain.rs` / `repo.rs` / `service.rs` /
 - Rate-limit budgets and keys equal to `limits.rs`.
 - `/api/health`, `/api/openapi.json`, `/api/docs` at the same paths.
 - `SOLDI_TODAY` keeps working as a runtime override.
+
+## Spec-driven delivery
+
+Every card starts with `docs/specs/cards/SOL-<n>.md` before any code: scope, the files it creates, acceptance criteria and the test list. For a port card the test list is the checklist of Rust tests to port (from the `port-slice` skill) plus the unit tests of the slice's `domain.ts` and the MSW handlers it needs. Code is written only against that list, red first.
+
+Test layers:
+
+- Unit (`*.test.ts` next to `domain.ts` and `shared/*.ts`): pure rules, no database, no network.
+- Integration (`routes.test.ts` per slice): `buildApp()` + `app.inject()` against the compose PostgreSQL, one cloned database per test file.
+- Outbound HTTP: MSW `setupServer` in `test/msw.ts`, shared handlers for Resend and Sentry, `onUnhandledRequest: "error"` so a forgotten mock fails the test.
 
 ## Parity strategy
 
