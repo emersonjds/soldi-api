@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Every test lives in its module's `__tests__/unit` (pure) or `__tests__/integration` (database or app) folder, and each shared module is a folder; `pnpm test:unit` and `pnpm test:integration` run each layer, and a guard test fails on any loose `*.test.ts`.
+- The drift check tests (`db/`) now run in the suite; the old include never matched them.
+
 ## 0.4.0
 
 - Errors answer RFC 7807 problem+json with the Rust server's `type`, `title`, `status`, `detail` and `errors`; zod validation, malformed JSON, oversized bodies and database errors (constraints, row not found, pool timeout as 503 Busy with `Retry-After`) map as `error.rs` and `extract.rs` do. Unknown routes answer a problem+json 404.
