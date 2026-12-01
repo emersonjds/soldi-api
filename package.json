@@ -17,7 +17,8 @@
     "lint": "biome check",
     "format": "biome check --write",
     "format:check": "biome format",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:pull": "node db/migrate.ts && drizzle-kit pull && cp drizzle/schema.ts src/shared/db/schema.ts && biome check --write src/shared/db/schema.ts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
