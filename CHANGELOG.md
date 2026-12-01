@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Frozen contract: `contract/openapi.json` is a copy of soldi-web's `web/openapi.json` (36 paths, 48 operations).
+- Routes declare zod schemas (`fastify-type-provider-zod`); `@fastify/swagger` serves the generated OpenAPI 3.1 document at `/api/openapi.json` and `@fastify/swagger-ui` serves `/api/docs`.
+- Contract test: every contract operation is generated or pending; generated operations match the contract on parameters, request body, status codes and response shapes, with `$ref`s resolved and emitter-only differences normalized. `GET /api/health` is the first ported operation; 47 stay pending.
+
 ## 0.2.0
 
 - `src/shared/db/schema.ts` pulled with `pnpm db:pull` from a database migrated by soldi-web's 35 sqlx migrations, vendored in `db/migrations/`; numeric columns stay strings.
