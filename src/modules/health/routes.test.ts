@@ -14,9 +14,9 @@ describe("GET /api/health", () => {
     await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
   });
 
-  const appOn = (url: string) => {
+  const appOn = async (url: string) => {
     const { db, pool } = createDatabase(url);
-    const app = buildApp({ db, version: packageJson.version });
+    const app = await buildApp({ db, version: packageJson.version });
     cleanups.push(async () => {
       await app.close();
       await pool.end();
@@ -25,14 +25,14 @@ describe("GET /api/health", () => {
   };
 
   it("health_answers_ok_with_the_version", async () => {
-    const response = await appOn(databaseUrl).inject({ method: "GET", url: "/api/health" });
+    const response = await (await appOn(databaseUrl)).inject({ method: "GET", url: "/api/health" });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: "ok", version: packageJson.version });
   });
 
   it("answers 500 when the database is unreachable", async () => {
-    const response = await appOn(unreachableDatabaseUrl).inject({ method: "GET", url: "/api/health" });
+    const response = await (await appOn(unreachableDatabaseUrl)).inject({ method: "GET", url: "/api/health" });
 
     expect(response.statusCode).toBe(500);
   });
