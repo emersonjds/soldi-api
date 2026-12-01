@@ -141,6 +141,10 @@ const isClientError = (error: unknown): error is Error & { statusCode: number; c
 export const toAppError = (error: unknown): AppError => {
   if (error instanceof AppError) return error;
   if (error instanceof DrizzleQueryError) return fromDatabaseError(error.cause);
+  // Drizzle opens a transaction's connection outside DrizzleQueryError.
+  if (error instanceof DatabaseError || (error instanceof Error && poolTimeouts.has(error.message))) {
+    return fromDatabaseError(error);
+  }
   if (hasZodFastifySchemaValidationErrors(error)) {
     const [firstIssue] = error.validation;
     const context = error.validationContext ?? "";
