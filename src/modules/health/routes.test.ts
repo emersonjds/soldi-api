@@ -28,7 +28,7 @@ describe("GET /api/health", () => {
     const response = await appOn(databaseUrl).inject({ method: "GET", url: "/api/health" });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ status: "ok", version: "0.1.0" });
+    expect(response.json()).toEqual({ status: "ok", version: packageJson.version });
   });
 
   it("answers 500 when the database is unreachable", async () => {
