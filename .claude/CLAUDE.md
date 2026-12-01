@@ -41,7 +41,7 @@ Soldi's REST API in Node.js: Fastify 5 + Drizzle + PostgreSQL, TypeScript strict
 
 - `main` = release, `developer` = integration (always green). Work branches from `developer`.
 - Gate before merge: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test:coverage` (≥ 90% on 4 metrics), contract test green.
-- Database for tests: `docker compose up -d postgres` (127.0.0.1:5442), Docker Desktop.
+- Database for tests: `docker compose up -d postgres` (127.0.0.1:5442), OrbStack.
 - Agents commit on each green step; only the orchestrating session merges, pushes, tags or opens PRs.
 
 ## Cost discipline
