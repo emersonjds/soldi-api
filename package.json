@@ -18,7 +18,7 @@
     "format": "biome check --write",
     "format:check": "biome format",
     "typecheck": "tsc --noEmit",
-    "db:pull": "node db/migrate.ts && drizzle-kit pull && cp drizzle/schema.ts src/shared/db/schema.ts && biome check --write src/shared/db/schema.ts",
+    "db:pull": "node db/migrate.ts && drizzle-kit pull && cp drizzle/schema.ts src/shared/db/schema.ts && biome format --write src/shared/db/schema.ts",
     "db:drift": "node db/drift.ts"
   },
   "dependencies": {
