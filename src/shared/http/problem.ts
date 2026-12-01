@@ -3,6 +3,8 @@ import type { FastifyInstance, FastifyReply, FastifySchemaValidationError } from
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import { DatabaseError } from "pg";
 
+import { reportError } from "../observability.ts";
+
 export type FieldError = { field: string; message: string };
 
 export type Problem = { type: string; title: string; status: number; detail: string; errors?: FieldError[] };
@@ -154,6 +156,12 @@ export const toAppError = (error: unknown): AppError => {
 };
 
 export const sendProblem = (reply: FastifyReply, error: AppError): FastifyReply => {
+  // D42: the cause goes only to WARN, which Sentry never receives.
+  if (error.category !== undefined) {
+    reply.log.warn({ category: error.category, detail: String(error.cause) }, "internal error cause");
+    reportError(reply.request, `internal error: ${error.category}`);
+  }
+  if (error.problem.status === 503) reportError(reply.request, "server busy");
   if (error.retryAfter !== undefined) reply.header("retry-after", error.retryAfter);
   // A Buffer keeps Fastify from appending `; charset=utf-8` to the Rust server's exact content type.
   return reply

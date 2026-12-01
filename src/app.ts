@@ -9,11 +9,11 @@ import { setSecurityHeaders } from "./shared/http/headers.ts";
 import { registerOpenApi } from "./shared/http/openapi.ts";
 import { registerProblemHandlers } from "./shared/http/problem.ts";
 
-type AppOptions = { db: Database; version: string };
+type AppOptions = { db: Database; version: string; logger?: boolean };
 
-export const buildApp = async ({ db, version }: AppOptions) => {
-  // axum's default body limit and the Rust server's 30 s timeout.
-  const app = Fastify({ bodyLimit: 2 * 1024 * 1024, handlerTimeout: 30_000 });
+export const buildApp = async ({ db, version, logger = false }: AppOptions) => {
+  // axum's default body limit and the Rust server's 30 s timeout; the Rust server logs no request lines.
+  const app = Fastify({ logger, disableRequestLogging: true, bodyLimit: 2 * 1024 * 1024, handlerTimeout: 30_000 });
   // Awaited: it compresses only routes declared after it loads. tower-http compresses anything above 32 bytes.
   await app.register(fastifyCompress, { threshold: 32 });
   registerProblemHandlers(app);
