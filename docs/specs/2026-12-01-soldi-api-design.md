@@ -38,12 +38,12 @@ src/
     db/                  Drizzle client and schema.ts (pulled, never hand-designed)
     http/                problem+json errors, body limits, client IP, security headers
     auth/                current-user plugin: session cookie -> CurrentUser
-    limits.ts            in-memory rate-limit budgets (D39, D41, D42)
-    money.ts             Decimal helpers, half-even at 2 places
-    today.ts             São Paulo day, SOLDI_TODAY override
-    mail.ts              Resend client and templates
-    observability.ts     Sentry init and scrubbing
-    env.ts               zod-parsed environment
+    limits/limits.ts     in-memory rate-limit budgets (D39, D41, D42)
+    money/money.ts       Decimal helpers, half-even at 2 places
+    today/today.ts       São Paulo day, SOLDI_TODAY override
+    mail/mail.ts         Resend client and templates
+    observability/observability.ts  Sentry init and scrubbing
+    env/env.ts           zod-parsed environment
   modules/
     <slice>/             auth, settings, categories, transactions, bills, months, cofrinhos, reports, onboarding
       schemas.ts         zod request/response schemas: the contract of this slice
@@ -51,7 +51,8 @@ src/
       repository.ts      Drizzle queries; every query takes userId
       service.ts         use cases: (db, currentUser, input) -> output, orchestrates domain + repository
       routes.ts          Fastify plugin: schemas in, service call, status codes out
-      *.test.ts          next to the file they test
+      __tests__/unit/         pure tests: no database, no app
+      __tests__/integration/  database or app.inject() tests
 ```
 
 Rules:
@@ -80,8 +81,8 @@ Every card starts with `docs/specs/cards/SOL-<n>.md` before any code: scope, the
 
 Test layers:
 
-- Unit (`*.test.ts` next to `domain.ts` and `shared/*.ts`): pure rules, no database, no network.
-- Integration (`routes.test.ts` per slice): `buildApp()` + `app.inject()` against the compose PostgreSQL, one cloned database per test file.
+- Unit (`<module>/__tests__/unit/*.test.ts`, e.g. `domain.test.ts` and `shared/<name>/__tests__/unit/`): pure rules, no database, no app, no network. `pnpm test:unit`.
+- Integration (`<module>/__tests__/integration/*.test.ts`, `routes.test.ts` per slice; `pnpm test:integration`): `buildApp()` + `app.inject()` against the compose PostgreSQL, one cloned database per test file.
 - Outbound HTTP: MSW `setupServer` in `test/msw.ts`, shared handlers for Resend and Sentry, `onUnhandledRequest: "error"` so a forgotten mock fails the test.
 
 ## Parity strategy
