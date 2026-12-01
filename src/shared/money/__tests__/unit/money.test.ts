@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { roundMoney } from "./money.ts";
+import { roundMoney } from "../../money.ts";
 
 describe("roundMoney", () => {
   it("rounds half to even at 2 places (D7)", () => {
