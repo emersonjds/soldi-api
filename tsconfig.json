@@ -15,5 +15,5 @@
     "noEmit": true,
     "outDir": "dist"
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "db", "vitest.config.ts", "drizzle.config.ts"]
 }
