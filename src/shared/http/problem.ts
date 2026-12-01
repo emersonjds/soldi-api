@@ -1,0 +1,186 @@
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import type { FastifyInstance, FastifyReply, FastifySchemaValidationError } from "fastify";
+import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
+import { DatabaseError } from "pg";
+
+import { reportError } from "../observability.ts";
+
+export type FieldError = { field: string; message: string };
+
+export type Problem = { type: string; title: string; status: number; detail: string; errors?: FieldError[] };
+
+type ErrorOptions = { retryAfter?: number; category?: string; cause?: unknown };
+
+const problemOf = (
+  status: number,
+  slug: string,
+  title: string,
+  detail: string,
+  errors: FieldError[] = [],
+): Problem => ({
+  type: `urn:soldi:error:${slug}`,
+  title,
+  status,
+  detail,
+  ...(errors.length > 0 && { errors }),
+});
+
+export class AppError extends Error {
+  readonly problem: Problem;
+  readonly retryAfter: number | undefined;
+  /** D42: `database`, `mail` or `other`; it may reach Sentry, the cause never does. */
+  readonly category: string | undefined;
+
+  constructor(problem: Problem, { retryAfter, category, cause }: ErrorOptions = {}) {
+    super(problem.title, { cause });
+    this.problem = problem;
+    this.retryAfter = retryAfter;
+    this.category = category;
+  }
+
+  static badRequest = (detail: string) => new AppError(problemOf(400, "bad-request", "Malformed request", detail));
+  static validation = (errors: FieldError[]) =>
+    new AppError(problemOf(422, "validation", "Invalid input", "One or more fields are invalid.", errors));
+  static invalid = (field: string, message: string) => AppError.validation([{ field, message }]);
+  static wrongShape = (error: FieldError) =>
+    new AppError(problemOf(422, "validation", "Invalid input", error.message, [error]));
+  static unauthorized = () => new AppError(problemOf(401, "unauthorized", "Not signed in", "Sign in to continue."));
+  static invalidCredentials = () =>
+    new AppError(problemOf(401, "invalid-credentials", "Sign-in failed", "Email or password is incorrect."));
+  static forbidden = () => new AppError(problemOf(403, "forbidden", "Not allowed", "You are not allowed to do this."));
+  static notFound = () =>
+    new AppError(problemOf(404, "not-found", "Not found", "Nothing exists here, or you cannot see it."));
+  static conflict = (slug: string, detail: string) => new AppError(problemOf(409, slug, "Conflict", detail));
+  static rule = (slug: string, detail: string) => new AppError(problemOf(422, slug, "Rule broken", detail));
+  static tooManyRequests = (retryAfter: number) =>
+    new AppError(
+      problemOf(429, "rate-limited", "Too many requests", `Too many attempts. Try again in ${retryAfter} seconds.`),
+      { retryAfter },
+    );
+  static busy = () =>
+    new AppError(problemOf(503, "busy", "Server busy", "The server is busy; try again."), { retryAfter: 1 });
+  static internal = (category: string, cause: unknown) =>
+    new AppError(problemOf(500, "internal", "Internal error", "Something went wrong on the server."), {
+      category,
+      cause,
+    });
+}
+
+/** PostgreSQL text cannot store U+0000; a value holding it is refused before it reaches the database. */
+export const rejectNul = (field: string, text: string): void => {
+  if (text.includes("\0")) throw AppError.invalid(field, "must not contain NUL characters");
+};
+
+/** N1 (SOL-94): a cofrinho or month note, trimmed, at most 140 characters; blank is none. */
+export const checkNote = (note: string): string | null => {
+  rejectNul("note", note);
+  const trimmed = note.trim();
+  if ([...trimmed].length > 140) throw AppError.invalid("note", "must have at most 140 characters");
+  return trimmed === "" ? null : trimmed;
+};
+
+/** The row a `fetch_one` expects; none is a 404. */
+export const expectRow = <Row>(rows: Row[]): Row => {
+  const [row] = rows;
+  if (row === undefined) throw AppError.notFound();
+  return row;
+};
+
+const topLevelField = (issue: FastifySchemaValidationError): string => {
+  const [, topKey = ""] = issue.instancePath.split("/");
+  const unknownKeys = issue.params.keys;
+  if (issue.keyword === "unrecognized_keys" && topKey === "" && Array.isArray(unknownKeys))
+    return String(unknownKeys[0]);
+  return topKey === "" || /^\d+$/.test(topKey) ? "body" : topKey;
+};
+
+/** Valid JSON of the wrong shape is a 422 naming the top-level key it concerns. */
+export const wrongShape = (issue: FastifySchemaValidationError): AppError =>
+  AppError.wrongShape({
+    field: topLevelField(issue),
+    message: (issue.message ?? "").replace("expected object", "expected a JSON object"),
+  });
+
+const poolTimeouts = new Set([
+  "timeout exceeded when trying to connect",
+  "Connection terminated due to connection timeout",
+]);
+
+export const fromDatabaseError = (error: unknown): AppError => {
+  if (error instanceof Error && poolTimeouts.has(error.message)) return AppError.busy();
+  if (!(error instanceof DatabaseError)) return AppError.internal("database", error);
+  if (error.constraint === "categories_top_color_idx") {
+    return AppError.rule("color-taken", "Another active category of this kind has this color.");
+  }
+  if (error.code === "23505") return AppError.conflict("already-exists", "A record with these values already exists.");
+  if (error.code === "23503") return AppError.conflict("in-use", "Other records still point to this one.");
+  if (error.code === "23514") return AppError.invalid(error.constraint ?? "input", "value is not allowed");
+  if (error.code === "22021") return AppError.invalid("input", "must not contain NUL characters");
+  return AppError.internal("database", error);
+};
+
+const rejectionDetails: Record<string, string> = {
+  FST_ERR_CTP_BODY_TOO_LARGE: "Failed to buffer the request body: length limit exceeded",
+  FST_ERR_CTP_INVALID_MEDIA_TYPE: "Expected request with `Content-Type: application/json`",
+  FST_ERR_CTP_EMPTY_JSON_BODY: "Failed to parse the request body as JSON",
+  FST_ERR_CTP_INVALID_JSON_BODY: "Failed to parse the request body as JSON",
+};
+
+const validationPrefixes: Record<string, string> = {
+  params: "Invalid URL: ",
+  querystring: "Failed to deserialize query string: ",
+};
+
+const isClientError = (error: unknown): error is Error & { statusCode: number; code?: string } =>
+  error instanceof Error &&
+  "statusCode" in error &&
+  typeof error.statusCode === "number" &&
+  error.statusCode >= 400 &&
+  error.statusCode < 500;
+
+export const toAppError = (error: unknown): AppError => {
+  if (error instanceof AppError) return error;
+  if (error instanceof DrizzleQueryError) return fromDatabaseError(error.cause);
+  // Drizzle opens a transaction's connection outside DrizzleQueryError.
+  if (error instanceof DatabaseError || (error instanceof Error && poolTimeouts.has(error.message))) {
+    return fromDatabaseError(error);
+  }
+  if (hasZodFastifySchemaValidationErrors(error)) {
+    const [firstIssue] = error.validation;
+    const context = error.validationContext ?? "";
+    if (firstIssue && context === "body") return wrongShape(firstIssue);
+    if (firstIssue) {
+      return AppError.badRequest(
+        `${validationPrefixes[context] ?? ""}${topLevelField(firstIssue)}: ${firstIssue.message}`,
+      );
+    }
+  }
+  if (isClientError(error)) return AppError.badRequest(rejectionDetails[error.code ?? ""] ?? error.message);
+  return AppError.internal("other", error);
+};
+
+export const sendProblem = (reply: FastifyReply, error: AppError): FastifyReply => {
+  // D42: the cause goes only to WARN, which Sentry never receives.
+  if (error.category !== undefined) {
+    reply.log.warn({ category: error.category, detail: String(error.cause) }, "internal error cause");
+    reportError(reply.request, `internal error: ${error.category}`);
+  }
+  if (error.problem.status === 503) reportError(reply.request, "server busy");
+  if (error.retryAfter !== undefined) reply.header("retry-after", error.retryAfter);
+  // A Buffer keeps Fastify from appending `; charset=utf-8` to the Rust server's exact content type.
+  return reply
+    .code(error.problem.status)
+    .type("application/problem+json")
+    .send(Buffer.from(JSON.stringify(error.problem)));
+};
+
+export const registerProblemHandlers = (app: FastifyInstance): void => {
+  app.setErrorHandler((error, _request, reply) => {
+    // Rust's TimeoutLayer answers a bare 503.
+    if (error instanceof Error && "code" in error && error.code === "FST_ERR_HANDLER_TIMEOUT") {
+      return reply.code(503).send();
+    }
+    return sendProblem(reply, toAppError(error));
+  });
+  app.setNotFoundHandler((_request, reply) => sendProblem(reply, AppError.notFound()));
+};

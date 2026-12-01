@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Errors answer RFC 7807 problem+json with the Rust server's `type`, `title`, `status`, `detail` and `errors`; zod validation, malformed JSON, oversized bodies and database errors (constraints, row not found, pool timeout as 503 Busy with `Retry-After`) map as `error.rs` and `extract.rs` do. Unknown routes answer a problem+json 404.
+- Security headers and the `/api` CSP as the Rust server sets them, a 30-second timeout answering 503, and response compression.
+- In-memory windowed rate limiter ported from `limits.rs` (budgets, eviction, sweep, client IP keys); wired to routes from SOL-205 on.
+- Sentry without personal, money or cause data (D38, D42), events named after the route template; internal errors log their category at error and the cause only at warn.
+- `todaySaoPaulo()` (D13), with `SOLDI_TODAY` honored only when `SOLDI_TEST_CLOCK=1`; `roundMoney` rounds half to even (D7).
+- Known parity gaps tracked in SOL-227.
+
 ## 0.3.0
 
 - Frozen contract: `contract/openapi.json` is a copy of soldi-web's `web/openapi.json` (36 paths, 48 operations).
