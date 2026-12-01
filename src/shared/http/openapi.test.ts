@@ -13,9 +13,9 @@ describe("openapi", () => {
     await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
   });
 
-  const buildTestApp = () => {
+  const buildTestApp = async () => {
     const { db, pool } = createDatabase(unreachableDatabaseUrl);
-    const app = buildApp({ db, version: packageJson.version });
+    const app = await buildApp({ db, version: packageJson.version });
     cleanups.push(async () => {
       await app.close();
       await pool.end();
@@ -24,19 +24,19 @@ describe("openapi", () => {
   };
 
   it("serves_the_generated_document_at_api_openapi_json", async () => {
-    const response = await buildTestApp().inject({ method: "GET", url: "/api/openapi.json" });
+    const response = await (await buildTestApp()).inject({ method: "GET", url: "/api/openapi.json" });
     const document = response.json<{ openapi: string; info: { title: string; version: string }; paths: object }>();
     const paths = Object.keys(document.paths);
 
     expect(response.statusCode).toBe(200);
     expect(document.openapi).toBe("3.1.0");
-    expect(document.info).toEqual({ title: "soldi-api", version: packageJson.version });
+    expect(document.info).toEqual({ title: "soldi", version: packageJson.version });
     expect(paths).toContain("/api/health");
     expect(paths.filter((path) => path === "/api/openapi.json" || path.startsWith("/api/docs"))).toEqual([]);
   });
 
   it("serves_swagger_ui_at_api_docs", async () => {
-    const app = buildTestApp();
+    const app = await buildTestApp();
     const first = await app.inject({ method: "GET", url: "/api/docs" });
     const location = first.headers.location;
     const response = location ? await app.inject({ method: "GET", url: String(location) }) : first;
