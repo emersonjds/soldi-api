@@ -63,7 +63,7 @@ describe("contract", () => {
 
   beforeAll(async () => {
     const { db, pool } = createDatabase(unreachableDatabaseUrl);
-    const app = buildApp({ db, version: packageJson.version });
+    const app = await buildApp({ db, version: packageJson.version });
     const response = await app.inject({ method: "GET", url: "/api/openapi.json" });
     await app.close();
     await pool.end();
