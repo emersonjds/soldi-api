@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { isIP } from "node:net";
 
-import { AppError } from "./http/problem.ts";
+import { AppError } from "../http/problem.ts";
 
 export type Budget = { name: string; limit: number; windowMs: number };
 export type LimitKey = [Budget, string | undefined];

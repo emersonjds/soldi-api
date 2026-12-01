@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { saoPauloDate, todaySaoPaulo } from "./today.ts";
+import { saoPauloDate, todaySaoPaulo } from "../../today.ts";
 
 describe("todaySaoPaulo", () => {
   afterEach(() => {

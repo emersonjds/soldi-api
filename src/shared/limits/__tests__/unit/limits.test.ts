@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { describe, expect, it } from "vitest";
 
-import { AppError } from "./http/problem.ts";
+import { AppError } from "../../../http/problem.ts";
 import {
   type Budget,
   clientIp,
@@ -14,7 +14,7 @@ import {
   SIGN_IN_EMAIL,
   signUpKeys,
   writeKeys,
-} from "./limits.ts";
+} from "../../limits.ts";
 
 const budget: Budget = { name: "test", limit: 3, windowMs: 900_000 };
 const second = 1_000;
