@@ -3,11 +3,11 @@ import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createTestDatabase } from "../../../../../test/database.ts";
+import { bodyOf, expectRateLimited } from "../../../../../test/harness.ts";
 import { buildApp } from "../../../../app.ts";
 import type { Database } from "../../../../shared/db/client.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import { hashToken } from "../../domain.ts";
-import { bodyOf, expectRateLimited } from "../../../../../test/harness.ts";
 
 const PASSWORD = "correct horse";
 // The Rust server's argon2id PHC string for "correct horse" (see the card spec).
