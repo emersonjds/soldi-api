@@ -1,5 +1,5 @@
 import fastifyCompress from "@fastify/compress";
-import Fastify from "fastify";
+import Fastify, { type FastifyServerOptions } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import { authRoutes } from "./modules/auth/routes.ts";
@@ -11,10 +11,23 @@ import { setSecurityHeaders } from "./shared/http/headers.ts";
 import { registerOpenApi } from "./shared/http/openapi.ts";
 import { registerProblemHandlers } from "./shared/http/problem.ts";
 import { createLimiter } from "./shared/limits/limits.ts";
+import type { Mailer } from "./shared/mail/mail.ts";
 
-type AppOptions = { db: Database; version: string; logger?: boolean };
+type AppOptions = {
+  db: Database;
+  version: string;
+  logger?: FastifyServerOptions["logger"];
+  mailer?: Mailer;
+  publicUrl?: string;
+};
 
-export const buildApp = async ({ db, version, logger = false }: AppOptions) => {
+export const buildApp = async ({
+  db,
+  version,
+  logger = false,
+  mailer = { kind: "log" },
+  publicUrl = "http://localhost:8080",
+}: AppOptions) => {
   // axum's default body limit and the Rust server's 30 s timeout; the Rust server logs no request lines.
   const app = Fastify({ logger, disableRequestLogging: true, bodyLimit: 2 * 1024 * 1024, handlerTimeout: 30_000 });
   // Awaited: it compresses only routes declared after it loads. tower-http compresses anything above 32 bytes.
@@ -29,6 +42,6 @@ export const buildApp = async ({ db, version, logger = false }: AppOptions) => {
   const limiter = createLimiter();
   const zodApp = app.withTypeProvider<ZodTypeProvider>();
   zodApp.register(healthRoutes, { db, version });
-  zodApp.register(authRoutes, { db, limiter });
+  zodApp.register(authRoutes, { db, limiter, mailer, publicUrl });
   return zodApp;
 };

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Password reset and e-mail verification ported from the Rust server: `POST /api/auth/password-reset`, `/password-reset/confirm`, `POST /api/me/email-verification` and `POST /api/auth/email-verification/confirm`, with the same one-hour reset and 24-hour verification links, single-use tokens stored only as SHA-256 hashes, the 15-minute quiet window between reset mails and the same rate-limit budgets.
+- Confirming a reset sets the password, verifies the e-mail and ends every session, trusted device and pending link of the user; changing the password in the account voids pending reset links.
+- Mail goes through Resend over `fetch` with the Rust templates, or to the log (link only, never the address) on a local run without `RESEND_API_KEY`; a hosted run must set `SOLDI_PUBLIC_URL` and a Resend key or the server refuses to start. Requests answer 202 at once and send in the background; a failed delivery is logged and reported without the address.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-206.md`.
+
 ## 0.5.0
 
 - Auth slice ported from the Rust server: `POST /api/auth/sign-up`, `sign-in`, `sign-out`, `sign-out-everywhere`, `GET /api/auth/me`, `POST /api/me/tour-seen`, `PATCH /api/me` and `POST /api/me/password`, with the same `__Host-soldi_session` (30 days) and `__Host-soldi_device` (180 days) cookies, SHA-256 session token hashes and argon2id (m=19456, t=2, p=1) hashes, so users and sessions written by either server work on the other.
