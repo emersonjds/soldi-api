@@ -67,3 +67,6 @@ export const runsIn = (bill: BillRun, month: string): boolean => {
 };
 export const earliest = (first: string, second: string): string => (first < second ? first : second);
 export const latest = (first: string, second: string): string => (first > second ? first : second);
+
+/** D16 (`months::domain::horizon_end`): the last day of the 11th month after today's. */
+export const horizonEnd = (today: string): string => monthEnd(addMonths(firstOf(today), 11));
