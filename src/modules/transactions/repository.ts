@@ -110,6 +110,7 @@ export const insertEntry = async (
   input: CreateTransaction,
   seriesId: string | null,
   every: RepeatEvery | null,
+  billId: string | null = null,
 ): Promise<string> => {
   const rows = await db
     .insert(transactions)
@@ -121,6 +122,7 @@ export const insertEntry = async (
       categoryId: input.category_id,
       note: input.note ?? null,
       cardId: input.card_id ?? null,
+      recurringBillId: billId,
       seriesId,
       seriesEvery: every,
       seriesOffset: (input.first_installment ?? 1) - 1,
@@ -216,33 +218,94 @@ export const deletePeriod = async (db: Executor, userId: string, period: [string
   return rowCount ?? 0;
 };
 
-/** `bills::repo::find_card`: one of the user's unarchived cards. */
-export const cardIsLive = async (db: Executor, userId: string, id: string): Promise<boolean> => {
-  const { rows } = await db.execute<{ live: boolean }>(sql`
-    SELECT EXISTS (SELECT 1 FROM recurring_bills
-      WHERE user_id = ${userId} AND id = ${id} AND archived_at IS NULL AND closing_day IS NOT NULL) AS live`);
-  return expectRow(rows).live;
-};
-
-/** `bills::repo::find_any_card`: the user's card, archived or not. */
-export const findAnyCard = async (
+/** R8: the entry becomes the bill's payment; false unless it is a standalone `bill` entry. */
+export const linkBill = async (
   db: Executor,
   userId: string,
   id: string,
-): Promise<{ closing_day: number; due_day: number } | undefined> => {
-  const { rows } = await db.execute<{ closing_day: number; due_day: number }>(sql`
-    SELECT closing_day, due_day FROM recurring_bills
-    WHERE user_id = ${userId} AND id = ${id} AND closing_day IS NOT NULL`);
-  return rows[0];
+  billId: string,
+  categoryId: string,
+): Promise<boolean> => {
+  const { rowCount } = await db.execute(sql`
+    UPDATE transactions SET recurring_bill_id = ${billId}, category_id = ${categoryId}, updated_at = now()
+    WHERE user_id = ${userId} AND id = ${id} AND recurring_bill_id IS NULL
+      AND series_id IS NULL AND cofrinho_id IS NULL AND kind = 'bill'`);
+  return rowCount === 1;
 };
 
-/** `bills::repo::paid_in`: whether the bill has a payment dated in one of `months` (each a month's first day). */
-export const paidIn = async (db: Executor, userId: string, id: string, months: string[]): Promise<boolean> => {
-  const { rows } = await db.execute<{ paid: boolean }>(sql`
-    SELECT EXISTS (SELECT 1 FROM transactions
-      WHERE user_id = ${userId} AND recurring_bill_id = ${id}
-        AND date_trunc('month', date)::date = ANY(${sql.param(months)}::date[])) AS paid`);
-  return expectRow(rows).paid;
+/** D44: what keeps a series from becoming one conta fixa: a member not a plain `bill` entry, or two members dated through `through` in one month. */
+export const seriesBlockers = async (
+  db: Executor,
+  userId: string,
+  seriesId: string,
+  through: string,
+): Promise<{ mixed: boolean; shared_month: boolean }> => {
+  const { rows } = await db.execute<{ mixed: boolean; shared_month: boolean }>(sql`
+    SELECT COALESCE(bool_or(kind <> 'bill' OR card_id IS NOT NULL OR cofrinho_id IS NOT NULL
+                            OR recurring_bill_id IS NOT NULL), false) AS mixed,
+           count(*) FILTER (WHERE date <= ${through}::date)
+             > count(DISTINCT date_trunc('month', date::timestamp)) FILTER (WHERE date <= ${through}::date)
+             AS shared_month
+    FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId}`);
+  return expectRow(rows);
+};
+
+/**
+ * D44: deletes the series' members after `through`; the rest become `billId`'s payments, out of any series, each
+ * keeping its date, amount, note and category.
+ */
+export const linkSeries = async (
+  db: Executor,
+  userId: string,
+  seriesId: string,
+  billId: string,
+  through: string,
+): Promise<void> => {
+  await db.execute(
+    sql`DELETE FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId} AND date > ${through}::date`,
+  );
+  await db.execute(sql`
+    UPDATE transactions
+    SET recurring_bill_id = ${billId}, series_id = NULL, series_every = NULL, series_open = false,
+        series_offset = 0, updated_at = now()
+    WHERE user_id = ${userId} AND series_id = ${seriesId}`);
+};
+
+/**
+ * D55: the user's bill `billIds[i]` paid on `dates[i]` with the month's own amount (D56), else its amount, and its
+ * category; a month already paid, another user's bill or a category no longer `bill` writes nothing.
+ */
+export const insertAutoPayments = async (
+  db: Executor,
+  userId: string,
+  billIds: string[],
+  dates: string[],
+): Promise<number> => {
+  const { rowCount } = await db.execute(sql`
+    INSERT INTO transactions (user_id, date, amount, kind, category_id, recurring_bill_id)
+    SELECT b.user_id, d.date, COALESCE(m.amount, b.amount), 'bill', b.category_id, b.id
+    FROM UNNEST(${sql.param(billIds)}::uuid[], ${sql.param(dates)}::date[]) AS d(bill_id, date)
+    JOIN recurring_bills b ON b.user_id = ${userId} AND b.id = d.bill_id
+    JOIN categories c ON c.user_id = b.user_id AND c.id = b.category_id AND c.kind = 'bill'
+    LEFT JOIN bill_months m ON m.user_id = b.user_id AND m.bill_id = b.id
+         AND m.month = date_trunc('month', d.date)::date
+    WHERE NOT COALESCE(m.skipped, false)
+    ON CONFLICT DO NOTHING`);
+  return rowCount ?? 0;
+};
+
+/** Deletes the bill's payment dated `from` to `to`; false when there is none. */
+export const deletePayment = async (
+  db: Executor,
+  userId: string,
+  billId: string,
+  from: string,
+  to: string,
+): Promise<boolean> => {
+  const { rowCount } = await db.execute(sql`
+    DELETE FROM transactions
+    WHERE user_id = ${userId} AND recurring_bill_id = ${billId} AND date BETWEEN ${from} AND ${to}`);
+  return rowCount === 1;
 };
 
 /**

@@ -4,28 +4,31 @@ import { AppError } from "../../../../shared/http/problem.ts";
 import type { Category } from "../../../categories/schemas.ts";
 import {
   check,
+  checkConvertible,
   checkDayMove,
   checkKind,
   checkMove,
   checkRepeatable,
+  checkSeriesConvertible,
   checkSeriesLength,
-  faturaDue,
   followingDates,
   growthDates,
   installmentAmounts,
-  monthEnd,
   moved,
   movedDates,
   openDates,
   openUntil,
-  parseMonth,
   period,
   periodStart,
   repeatDates,
   seriesDay,
   yearlyDay,
 } from "../../domain.ts";
-import { type CreateTransaction, createTransactionBody, type Transaction } from "../../schemas.ts";
+import { type CreateTransaction, createTransactionBody, type RepeatEvery, type Transaction } from "../../schemas.ts";
+
+const NIL = "00000000-0000-0000-0000-000000000000";
+
+const monthly = { id: NIL, position: 1, total: 2, last_date: "2026-12-05", every: "month" as const, open_ended: false };
 
 const entry = (amount: string, note: string | null = null): CreateTransaction => ({
   date: "2026-11-05",
@@ -216,25 +219,33 @@ describe("transactions domain", () => {
     expect(() => check({ ...entry("10"), open_ended: true, repeat_every: "week" })).not.toThrow();
   });
 
-  it("a_month_is_yyyy_mm_from_2000_to_2100_and_ends_on_its_last_day", () => {
-    expect(parseMonth("2026-11")).toBe("2026-11-01");
-    for (const text of ["2026-13", "2026-1", "26-11", "2026/11", "2026-11-01", "abcd-ef", "1999-12", "2101-01"]) {
-      expect(
-        field(() => parseMonth(text)),
-        text,
-      ).toBe("month");
+  it("r8_only_a_standalone_unlinked_bill_entry_becomes_a_bill", () => {
+    const entry = saved("bill");
+    expect(() => checkConvertible(entry)).not.toThrow();
+    for (const other of [
+      saved("daily"),
+      { ...entry, recurring_bill_id: NIL },
+      { ...saved("income"), cofrinho_id: NIL },
+      { ...entry, series: monthly },
+    ]) {
+      expect(slug(() => checkConvertible(other))).toBe("cannot-become-bill");
     }
-    expect(monthEnd("2028-02-01")).toBe("2028-02-29");
-    expect(monthEnd("2026-02-01")).toBe("2026-02-28");
-    expect(monthEnd("2026-12-01")).toBe("2026-12-31");
   });
 
-  it("d28_a_spend_joins_the_fatura_its_closing_day_puts_it_in", () => {
-    expect(faturaDue("2026-11-02", 3, 10)).toBe("2026-11-10");
-    expect(faturaDue("2026-11-03", 3, 10)).toBe("2026-12-10");
-    expect(faturaDue("2026-11-20", 25, 5)).toBe("2026-12-05");
-    expect(faturaDue("2026-12-26", 25, 5)).toBe("2027-02-05");
-    expect(faturaDue("2027-02-28", 31, 31)).toBe("2027-04-30");
+  it("d44_a_monthly_bill_series_member_converts", () => {
+    const member: Transaction = { ...saved("bill"), series: monthly };
+    expect(() => checkSeriesConvertible(member)).not.toThrow();
+    const step = (every: RepeatEvery): Transaction => ({ ...member, series: { ...monthly, every } });
+    for (const other of [
+      step("week"),
+      step("year"),
+      { ...member, kind: "daily" as const },
+      { ...member, recurring_bill_id: NIL },
+      { ...member, card_id: NIL },
+      saved("bill"),
+    ]) {
+      expect(slug(() => checkSeriesConvertible(other))).toBe("cannot-become-bill");
+    }
   });
 });
 
