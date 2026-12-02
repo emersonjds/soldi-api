@@ -319,13 +319,16 @@ export const useTransactions = () => {
         settled = true;
       },
     );
-    let attempt = 0;
-    while (!settled && (await lockWaiters()) < waiters && attempt < 1000) {
-      attempt += 1;
-      await sleep(10);
+    // Under vitest's 5 s test timeout, so the lock is released and this error is what the test reports.
+    const deadline = Date.now() + 4000;
+    try {
+      while (!settled && (await lockWaiters()) < waiters) {
+        if (Date.now() > deadline) throw new Error(`behind: fewer than ${waiters} connections waited on a lock in 4 s`);
+        await sleep(10);
+      }
+    } finally {
+      await commit(lock);
     }
-    await commit(lock);
-    if (attempt === 1000) throw new Error(`fewer than ${waiters} requests waited on a lock`);
     return request;
   };
 
@@ -362,6 +365,7 @@ export const useTransactions = () => {
     trim,
     waiting,
     commit,
+    holding,
     hold,
     holdSeries,
     releaseWhenWaiting,
