@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 
 import type { Executor } from "../../shared/db/client.ts";
+import { expectRow } from "../../shared/http/problem.ts";
 
 type CofrinhoDay = { cofrinho: string; date: string; amount: string };
 
@@ -27,4 +28,43 @@ export const cofrinhoDays = async (
             AND cofrinho_id IN (SELECT id FROM cofrinhos)) m
     GROUP BY 1, 2`);
   return rows;
+};
+
+/** The cofrinho's deposits less its resgates from `opening` to `today`. */
+export const balance = async (
+  db: Executor,
+  userId: string,
+  id: string,
+  opening: string,
+  today: string,
+): Promise<string> => {
+  const { rows } = await db.execute<{ balance: string }>(sql`
+    SELECT COALESCE(SUM(CASE WHEN category_id = ${id} THEN amount ELSE -amount END), 0)::text AS balance
+    FROM transactions
+    WHERE user_id = ${userId} AND (category_id = ${id} OR cofrinho_id = ${id})
+      AND date BETWEEN ${opening} AND ${today}`);
+  return expectRow(rows).balance;
+};
+
+/** An unarchived conta fixa that saves into the cofrinho now, or did once through one of its payments. */
+export const hasBill = async (db: Executor, userId: string, id: string): Promise<boolean> => {
+  const { rows } = await db.execute<{ exists: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM recurring_bills b
+      WHERE b.user_id = ${userId} AND b.archived_at IS NULL
+        AND (b.category_id = ${id}
+             OR EXISTS (SELECT 1 FROM transactions t
+                        WHERE t.user_id = ${userId} AND t.recurring_bill_id = b.id
+                          AND t.category_id = ${id}))) AS exists`);
+  return expectRow(rows).exists;
+};
+
+export const deleteMovements = async (db: Executor, userId: string, id: string): Promise<void> => {
+  await db.execute(
+    sql`DELETE FROM transactions WHERE user_id = ${userId} AND (category_id = ${id} OR cofrinho_id = ${id})`,
+  );
+};
+
+/** `transactions::repo::lock_entries`, until the transactions slice is ported: one user's entry writes run one at a time. */
+export const lockEntries = async (db: Executor, userId: string): Promise<void> => {
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('entries:' || ${userId}::text, 0))`);
 };
