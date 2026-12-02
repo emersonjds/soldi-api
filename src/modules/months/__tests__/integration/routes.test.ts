@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 
 import type { Session } from "../../../../../test/harness.ts";
 import { addMonths, firstOf, latest } from "../../../../shared/calendar/calendar.ts";
+import { Money } from "../../../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import {
   firstField,
+  horizonEnd,
   monthsAhead,
   type Row,
   slug,
@@ -34,6 +36,8 @@ const lastDay = (month: Row): Row => days(month).at(-1) ?? {};
 const billsOf = (month: Row): Row[] => month.bills_of_month as Row[];
 
 const field = (month: Row, key: string): Row => month[key] as Row;
+
+const FORECAST = "/api/forecast";
 
 const anonymous = async (method: "GET" | "PUT", url: string, payload?: Row): Promise<number> =>
   (await send({ method, url, ...(payload !== undefined && { payload }) })).statusCode;
@@ -398,12 +402,47 @@ describe("GET /api/months/{month}: bills", () => {
     const next = await view(user, monthsAhead(1));
     const after = await view(user, monthsAhead(2));
     const theirs = await view(bia, monthsAhead(2));
+    const { body: forecast } = await user.get(FORECAST);
 
     const parcela = (month: Row) => [billsOf(month)[0]?.installment, billsOf(month)[0]?.installments];
     expect(parcela(now)).toEqual([5, 6]);
     expect(parcela(next)).toEqual([6, 6]);
     expect(after.bills_of_month).toEqual([]);
     expect(billsOf(theirs)[0]?.installment).toBeNull();
+    expect(lastDay(forecast).projected_balance).toBe("400.00");
+    expect(days(forecast).every((day) => day.projected_balance !== "100.00")).toBe(true);
+  });
+
+  it("sol51_the_forecast_walks_twelve_months_of_the_callers_bills", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const first = firstOf(today());
+    await openAt(ana, "1000", first);
+    await openAt(bia, "1000", first);
+    await addBill(ana, "Aluguel", "1600", 28, "Aluguel");
+    await addBill(bia, "Aluguel", "999", 1, "Aluguel");
+    await owingSince(first);
+
+    const { status, body: forecast } = await ana.get(FORECAST);
+
+    expect(status, JSON.stringify(forecast)).toBe(200);
+    expect(forecast.today).toBe(today());
+    const ahead = days(forecast);
+    expect(ahead[0]?.date).toBe(today());
+    expect(lastDay(forecast).date).toBe(horizonEnd());
+    const dip = ahead.find((day) => day.date === `${monthsAhead(1)}-28`) ?? {};
+    expect([dip.projected_balance, dip.projected_tier]).toEqual(["-2200.00", "red"]);
+    for (const month of [monthsAhead(0), monthsAhead(1)]) {
+      for (const day of days(await view(ana, month)).filter((each) => String(each.date) >= today())) {
+        const same = ahead.find((each) => each.date === day.date) ?? {};
+        expect([same.projected_balance, same.projected_tier], String(day.date)).toEqual([
+          day.projected_balance,
+          day.projected_tier,
+        ]);
+      }
+    }
+
+    expect(await anonymous("GET", FORECAST)).toBe(401);
   });
 
   it("forecast_an_unpaid_bill_dips_its_clamped_due_day_two_months_ahead", async () => {
@@ -504,6 +543,16 @@ describe("GET /api/months/{month}: bills", () => {
     expect(next.totals).toEqual(off.totals);
     expect(next.savings).toEqual(off.savings);
     expect(next.balance_today).toBe(off.balance_today);
+
+    const { body: forecast } = await ana.get(FORECAST);
+    const end = await view(ana, monthsAhead(11));
+    expect(days(forecast)[0]?.projected_balance).toBe("990.00");
+    expect(lastDay(forecast).projected_balance).toBe(lastDay(end).projected_balance);
+    expect(end.projected_balance).toBe(lastDay(forecast).projected_balance);
+    const { body: theirs } = await bia.get(FORECAST);
+    expect(lastDay(theirs).projected_balance).toBe(
+      new Money(String(lastDay(forecast).projected_balance)).plus(10).toFixed(2),
+    );
   });
 });
 
@@ -542,6 +591,27 @@ describe("GET /api/months/{month}: cards", () => {
     expect(balances(paid, 10).slice(8)).toEqual(["1000.00", "948.00"]);
     expect(field(paid, "totals").spent).toBe("80.00");
     expect(paid.projected_balance).toBe("948.00");
+  });
+
+  it("d28_the_forecast_drops_a_card_spend_on_its_fatura_due_date", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", firstOf(today()));
+    const porto = await card(ana, "Porto");
+    await spend(ana, today(), "50", porto);
+
+    const { status, body: forecast } = await ana.get(FORECAST);
+
+    expect(status, JSON.stringify(forecast)).toBe(200);
+    const ahead = days(forecast);
+    expect(ahead[0]?.projected_balance).toBe("1000.00");
+    expect(lastDay(forecast).projected_balance).toBe("950.00");
+    const due = String(ahead.find((day) => day.projected_balance === "950.00")?.date);
+    const month = await view(ana, due.slice(0, 7));
+    expect(faturas(month)).toEqual([row("Porto", "50.00", due, false)]);
+    for (const day of days(month)) {
+      const same = ahead.find((each) => each.date === day.date);
+      if (same !== undefined) expect(same.projected_balance, String(day.date)).toBe(day.projected_balance);
+    }
   });
 
   it("d28_an_archived_card_keeps_its_unpaid_fatura_in_the_month", async () => {
@@ -758,6 +828,13 @@ describe("months: open series (D36)", () => {
         AND t.date > (now() AT TIME ZONE 'America/Sao_Paulo')::date + interval '1 month'`);
     expect((await rowsAndMonths("ana@example.com"))[0]).toBeLessThanOrEqual(2);
 
+    const { status, body: forecast } = await ana.get(FORECAST);
+
+    expect(status, JSON.stringify(forecast)).toBe(200);
+    expect(await rowsAndMonths("ana@example.com")).toEqual([12, 12]);
+    expect(lastDay(forecast).projected_balance).toBe("12000.00");
+    expect(await rowsAndMonths("bia@example.com")).toEqual([12, 12]);
+
     const month = await view(ana, monthsAhead(24));
     expect(field(month, "totals").income).toBe("1000.00");
     expect(await rowsAndMonths("ana@example.com")).toEqual([25, 25]);
@@ -783,10 +860,11 @@ describe("months: open series (D36)", () => {
 
     try {
       const statuses = [
+        (await ana.get(FORECAST)).status,
         (await ana.get(monthUri(monthsAhead(11)))).status,
         (await ana.get(`/api/transactions?month=${monthsAhead(5)}`)).status,
       ];
-      expect(statuses).toEqual([200, 200]);
+      expect(statuses).toEqual([200, 200, 200]);
     } finally {
       await lock.query("COMMIT");
       lock.release();
