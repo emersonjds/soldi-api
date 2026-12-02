@@ -3,7 +3,6 @@ export const pendingOperations: ReadonlySet<string> = new Set([
   "DELETE /api/bills/{id}/months/{month}",
   "DELETE /api/bills/{id}/pay",
   "DELETE /api/categories/{id}",
-  "DELETE /api/me",
   "DELETE /api/transactions",
   "DELETE /api/transactions/{id}",
   "GET /api/bills",
