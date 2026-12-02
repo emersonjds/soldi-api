@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { jsonRequest, type Session } from "../../../../../test/harness.ts";
 import { monthEnd } from "../../../../shared/calendar/calendar.ts";
@@ -695,6 +695,11 @@ describe("GET /api/reports/year", () => {
 describe("reports: one Gastos and one Guardado on every screen", () => {
   /** SOL-174 section 5. */
   it("sol_174_one_gastos_and_one_guardado_on_mes_meu_ano_and_para_onde_vai", async () => {
+    vi.stubEnv("SOLDI_TEST_CLOCK", "1");
+    vi.stubEnv("SOLDI_TODAY", "2026-10-26");
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
     const ana = await anotherUser("ana@example.com");
     const bia = await anotherUser("bia@example.com");
     await openAt(ana, "5000", "2026-09-01");
@@ -775,8 +780,13 @@ describe("reports: one Gastos and one Guardado on every screen", () => {
     expect(estimate.status).toBe(200);
     const { body: planned } = await ana.get("/api/months/2026-10");
     const plannedReport = await report(ana, "2026-10");
-    expect(list(planned.days).filter((day) => day.is_future === true)).toEqual([]);
-    expect(planned.projected_balance).toBe(month.projected_balance);
+    const previsto = list(planned.days)
+      .filter((day) => day.is_future === true)
+      .map((day) => [day.date, day.previsto]);
+    expect(previsto).toEqual(previsto.map(([date]) => [date, date === "2026-10-27" ? "0.00" : "40.00"]));
+    expect(previsto).toHaveLength(5);
+    const plannedDays = previsto.filter(([, amount]) => amount !== "0.00").length;
+    expect(cents(planned.projected_balance)).toBe(cents(month.projected_balance) - 4_000 * plannedDays);
     expect(list(planned.days).map((day) => day.balance)).toEqual(list(month.days).map((day) => day.balance));
     expect([planned.totals, planned.savings, planned.balance_today]).toEqual([
       month.totals,
