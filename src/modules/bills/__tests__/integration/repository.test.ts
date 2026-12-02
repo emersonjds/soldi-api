@@ -23,7 +23,12 @@ const category = async (userId: string, name: string): Promise<string> => {
   return String(rows[0]?.id);
 };
 
-const bill = (name: string, amount: string, dueDay: number, categoryId: string): CreateBill => ({
+const bill = (
+  name: string,
+  amount: string,
+  dueDay: number,
+  categoryId: string,
+): CreateBill & { amount: string; category_id: string } => ({
   name,
   amount,
   due_day: dueDay,

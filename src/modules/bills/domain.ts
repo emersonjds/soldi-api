@@ -9,7 +9,10 @@ const trim = (text: string): string => text.replace(/^\p{White_Space}+|\p{White_
 const inRange = (value: number, low: number, high: number): boolean => value >= low && value <= high;
 
 /** The bill with its name trimmed; error fields start with `prefix` (`"bills[2]."`). D28: a conta fixa has an amount and no closing day, a card the reverse. */
-export const check = (bill: CreateBill, prefix: string): CreateBill => {
+export const check = <Body extends CreateBill>(
+  bill: Body,
+  prefix: string,
+): Body & { name: string; amount: string | null } => {
   const field = (name: string) => `${prefix}${name}`;
   rejectNul(field("name"), bill.name);
   const name = trim(bill.name);
