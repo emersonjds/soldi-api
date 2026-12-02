@@ -1,2 +1,29 @@
+import type { FastifyRequest, onRequestHookHandler } from "fastify";
+
+import { hashToken, isCrossSiteWrite, sessionToken } from "../../modules/auth/domain.ts";
+import { findByToken } from "../../modules/auth/repository.ts";
+import type { Executor } from "../db/client.ts";
+import { spendsWriteBudget } from "../http/extract.ts";
+import { AppError } from "../http/problem.ts";
+import { type Limiter, writeKeys } from "../limits/limits.ts";
+
 /** The signed-in caller, from the session cookie. */
 export type CurrentUser = { id: string; sessionId: string };
+
+/** The Rust extractor also runs the bills auto-pay catch-up here; SOL-212 adds it with the bills slice. */
+export const currentUser = async (request: FastifyRequest, db: Executor, limiter: Limiter): Promise<CurrentUser> => {
+  const token = sessionToken(request.headers);
+  if (token === undefined) throw AppError.unauthorized();
+  const user = await findByToken(db, hashToken(token));
+  if (user === undefined) throw AppError.unauthorized();
+  const [path = ""] = request.url.split("?", 1);
+  if (spendsWriteBudget(request.method, path)) limiter.check(writeKeys(user.id));
+  return user;
+};
+
+/** Answers 403 to cross-site browser writes before any handler runs. */
+export const rejectCrossSiteWrites: onRequestHookHandler = (request, _reply, done) => {
+  const authority = request.headers[":authority"];
+  const crossSite = isCrossSiteWrite(request.method, request.headers, Array.isArray(authority) ? undefined : authority);
+  done(crossSite ? AppError.forbidden() : undefined);
+};
