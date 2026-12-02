@@ -2,7 +2,7 @@ import type { FastifyBaseLogger } from "fastify";
 
 import type { CurrentUser } from "../../shared/auth/auth.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
-import { AppError, toAppError } from "../../shared/http/problem.ts";
+import { AppError, toAppError, trim } from "../../shared/http/problem.ts";
 import { type Mailer, sendEmailVerification, sendPasswordReset } from "../../shared/mail/mail.ts";
 import {
   checkName,
@@ -18,7 +18,6 @@ import {
   newSecret,
   normalizeEmail,
   SESSION_DAYS,
-  trim,
   verifyPassword,
   wrongPassword,
 } from "./domain.ts";
