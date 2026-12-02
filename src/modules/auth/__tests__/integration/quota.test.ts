@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PASSWORD, useAuthApp } from "./harness.ts";
+import { PASSWORD, useAuthApp } from "../../../../../test/harness.ts";
 
 const { send, anotherUser, signIn } = useAuthApp();
 
