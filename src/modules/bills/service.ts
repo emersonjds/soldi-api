@@ -145,79 +145,83 @@ export const insertAll = async (db: Executor, userId: string, bills: CreateBill[
   await repository.insertAll(db, userId, checked);
 };
 
-export const updateBill = async (db: Executor, userId: string, id: string, patch: UpdateBill): Promise<Bill> => {
-  const current = found(await repository.findBill(db, userId, id));
-  // D28: a conta fixa never turns into a card, so its past payments keep their meaning.
-  if (current.closing_day === null && patch.closing_day != null) {
-    throw AppError.invalid("closing_day", "only a card has a closing day");
-  }
-  if (current.closing_day !== null && patch.active === false) {
-    throw AppError.invalid("active", "a card has no pause; delete it instead");
-  }
-  const plan = planPatch(patch.installments, patch.last_month);
-  if (plan.kind === "drop" && current.installments === null) {
-    throw AppError.invalid("installments", "only a parcelado bill drops its parcelas");
-  }
-  const set = plan.kind === "set" ? plan.lastMonth : null;
-  let installments = plan.kind === "set" ? plan.installments : null;
-  if (plan.kind === "keep") installments = current.installments;
-  const categoryId = patch.category_id ?? current.category_id;
-  const next = check(
-    {
-      name: patch.name ?? current.name,
-      amount: patch.amount ?? current.amount,
-      due_day: patch.due_day ?? current.due_day,
-      category_id: categoryId,
-      closing_day: patch.closing_day ?? current.closing_day,
-      installments,
-      last_month: set ?? (installments === null ? null : current.last_month),
-      variable: patch.variable ?? current.variable,
-    },
-    "",
-  );
-  // A bill keeps an archived category until the user picks another one.
-  if (patch.category_id != null && patch.category_id !== current.category_id) {
-    await checkCategory(db, userId, patch.category_id);
-    if (next.closing_day != null) await checkCardCategory(db, userId, patch.category_id);
-  }
-  const today = todaySaoPaulo();
-  const thisMonth = firstOf(today);
-  if (
-    current.closing_day !== null &&
-    next.closing_day !== current.closing_day &&
-    (await repository.paidSince(db, userId, id, thisMonth))
-  ) {
-    throw faturaPaid();
-  }
-  if (plan.kind === "set") {
-    checkPlan(plan.installments, plan.lastMonth, thisMonth);
-    const paid = await repository.lastPaid(db, userId, id);
-    if (paid !== null && plan.lastMonth < firstOf(paid)) {
-      throw AppError.invalid("last_month", "must keep the paid months");
+export const updateBill = (db: Database, userId: string, id: string, patch: UpdateBill): Promise<Bill> =>
+  db.transaction(async (transaction) => {
+    const current = found(await repository.findBill(transaction, userId, id));
+    // D58: settings before entries, as `payBill`; the paid months below then include any payment in flight.
+    await getSettings(transaction, userId);
+    await lockEntries(transaction, userId);
+    // D28: a conta fixa never turns into a card, so its past payments keep their meaning.
+    if (current.closing_day === null && patch.closing_day != null) {
+      throw AppError.invalid("closing_day", "only a card has a closing day");
     }
-  }
-  if ((current.installments !== null || plan.kind !== "keep") && patch.active != null) {
-    throw AppError.invalid("active", "a parcelado bill ends on its last parcela");
-  }
-  // D35: Parar keeps this month and any month paid ahead; Retomar after the end restarts D17, and so does a plan on a
-  // stopped Fixo or a dropped plan (D46).
-  const ended = current.last_month !== null && current.last_month < thisMonth;
-  let lastMonth = set ?? current.last_month;
-  let restart = false;
-  if (patch.active === false && current.active) {
-    lastMonth = stopMonth(today, await repository.lastPaid(db, userId, id));
-  } else if (patch.active === true && !current.active) {
-    await checkBillKind(db, userId, categoryId);
-    [lastMonth, restart] = [null, ended];
-  } else if (patch.active == null && set !== null && !current.active) {
-    await checkBillKind(db, userId, categoryId);
-    [lastMonth, restart] = [set, ended];
-  } else if (patch.active == null && plan.kind === "drop") {
-    if (ended) await checkBillKind(db, userId, categoryId);
-    [lastMonth, restart] = [null, ended];
-  }
-  return found(await repository.updateBill(db, userId, id, next, lastMonth, restart));
-};
+    if (current.closing_day !== null && patch.active === false) {
+      throw AppError.invalid("active", "a card has no pause; delete it instead");
+    }
+    const plan = planPatch(patch.installments, patch.last_month);
+    if (plan.kind === "drop" && current.installments === null) {
+      throw AppError.invalid("installments", "only a parcelado bill drops its parcelas");
+    }
+    const set = plan.kind === "set" ? plan.lastMonth : null;
+    let installments = plan.kind === "set" ? plan.installments : null;
+    if (plan.kind === "keep") installments = current.installments;
+    const categoryId = patch.category_id ?? current.category_id;
+    const next = check(
+      {
+        name: patch.name ?? current.name,
+        amount: patch.amount ?? current.amount,
+        due_day: patch.due_day ?? current.due_day,
+        category_id: categoryId,
+        closing_day: patch.closing_day ?? current.closing_day,
+        installments,
+        last_month: set ?? (installments === null ? null : current.last_month),
+        variable: patch.variable ?? current.variable,
+      },
+      "",
+    );
+    // A bill keeps an archived category until the user picks another one.
+    if (patch.category_id != null && patch.category_id !== current.category_id) {
+      await checkCategory(transaction, userId, patch.category_id);
+      if (next.closing_day != null) await checkCardCategory(transaction, userId, patch.category_id);
+    }
+    const today = todaySaoPaulo();
+    const thisMonth = firstOf(today);
+    if (
+      current.closing_day !== null &&
+      next.closing_day !== current.closing_day &&
+      (await repository.paidSince(transaction, userId, id, thisMonth))
+    ) {
+      throw faturaPaid();
+    }
+    if (plan.kind === "set") {
+      checkPlan(plan.installments, plan.lastMonth, thisMonth);
+      const paid = await repository.lastPaid(transaction, userId, id);
+      if (paid !== null && plan.lastMonth < firstOf(paid)) {
+        throw AppError.invalid("last_month", "must keep the paid months");
+      }
+    }
+    if ((current.installments !== null || plan.kind !== "keep") && patch.active != null) {
+      throw AppError.invalid("active", "a parcelado bill ends on its last parcela");
+    }
+    // D35: Parar keeps this month and any month paid ahead; Retomar after the end restarts D17, and so does a plan on a
+    // stopped Fixo or a dropped plan (D46).
+    const ended = current.last_month !== null && current.last_month < thisMonth;
+    let lastMonth = set ?? current.last_month;
+    let restart = false;
+    if (patch.active === false && current.active) {
+      lastMonth = stopMonth(today, await repository.lastPaid(transaction, userId, id));
+    } else if (patch.active === true && !current.active) {
+      await checkBillKind(transaction, userId, categoryId);
+      [lastMonth, restart] = [null, ended];
+    } else if (patch.active == null && set !== null && !current.active) {
+      await checkBillKind(transaction, userId, categoryId);
+      [lastMonth, restart] = [set, ended];
+    } else if (patch.active == null && plan.kind === "drop") {
+      if (ended) await checkBillKind(transaction, userId, categoryId);
+      [lastMonth, restart] = [null, ended];
+    }
+    return found(await repository.updateBill(transaction, userId, id, next, lastMonth, restart));
+  });
 
 export const archiveBill = async (db: Executor, userId: string, id: string): Promise<void> => {
   if (!(await repository.archiveBill(db, userId, id))) throw AppError.notFound();
