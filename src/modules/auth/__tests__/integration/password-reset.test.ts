@@ -9,7 +9,7 @@ import {
   lineOf,
   PASSWORD,
   tokenIn,
-  useAuthApp,
+  useApp,
 } from "../../../../../test/harness.ts";
 import { server } from "../../../../../test/msw.ts";
 import { RESEND_URL, sentMessages } from "../../../../shared/mail/mail.ts";
@@ -27,7 +27,7 @@ const expectInvalidLink = ({ status, body }: { status: number; body: Record<stri
 };
 
 describe("password reset", () => {
-  const harness = useAuthApp();
+  const harness = useApp();
   const { send, post, anotherUser, signIn } = harness;
 
   const requestReset = (email: string) => post("/api/auth/password-reset", { email });

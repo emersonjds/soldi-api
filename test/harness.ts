@@ -71,7 +71,7 @@ const firstCookie = (response: LightMyRequestResponse): string => {
 };
 
 /** A database per file, emptied before each test, and an app per test with its own limiter and recording mailer. */
-export const useAuthApp = () => {
+export const useApp = () => {
   let testDatabase: Awaited<ReturnType<typeof createTestDatabase>>;
   let app: App;
   let mail: RecordingMailer;
