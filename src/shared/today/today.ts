@@ -3,10 +3,13 @@ const saoPauloDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Pa
 /** The `YYYY-MM-DD` calendar day in São Paulo at an instant. */
 export const saoPauloDate = (at: Date): string => saoPauloDay.format(at);
 
-const fakeToday = (value: string | undefined): string | undefined => {
+/** A real `YYYY-MM-DD` calendar day. */
+export const isCalendarDate = (value: string | undefined): boolean => {
   const day = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value ? value : undefined;
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
 };
+
+const fakeToday = (value: string | undefined): string | undefined => (isCalendarDate(value) ? value : undefined);
 
 /** The calendar day in São Paulo (D13); with `SOLDI_TEST_CLOCK=1`, `SOLDI_TODAY` when it is a valid date (SOL-187). */
 export const todaySaoPaulo = (): string =>

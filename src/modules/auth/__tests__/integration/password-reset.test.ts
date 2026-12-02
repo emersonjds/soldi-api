@@ -2,10 +2,18 @@ import { sql } from "drizzle-orm";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 
+import {
+  expectRateLimited,
+  forwarded,
+  jsonRequest,
+  lineOf,
+  PASSWORD,
+  tokenIn,
+  useAuthApp,
+} from "../../../../../test/harness.ts";
 import { server } from "../../../../../test/msw.ts";
 import { RESEND_URL, sentMessages } from "../../../../shared/mail/mail.ts";
 import { hashToken } from "../../domain.ts";
-import { expectRateLimited, forwarded, jsonRequest, lineOf, PASSWORD, tokenIn, useAuthApp } from "../../../../../test/harness.ts";
 
 const NEW_PASSWORD = "battery staple";
 
