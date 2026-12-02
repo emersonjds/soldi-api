@@ -1,11 +1,10 @@
 import type { Decimal } from "decimal.js";
 
 import { AppError } from "../../shared/http/problem.ts";
-import { Money, roundMoney } from "../../shared/money/money.ts";
+import { checkMoney, Money, roundMoney } from "../../shared/money/money.ts";
 import type { Settings, Suggestion, UpdateSettings } from "./schemas.ts";
 
 const DAY_MS = 86_400_000;
-const MONEY_LIMIT = new Money("10000000000");
 const MIN_ESTIMATE = new Money("0.01");
 const MAX_ESTIMATE = new Money("10000.00");
 
@@ -19,14 +18,6 @@ const monthsBefore = (first: string, months: number): string => {
 };
 
 /** Fits `NUMERIC(12,2)` without rounding: at most two decimal places, under ten billion. */
-export const checkMoney = (field: string, value: string): string => {
-  const amount = new Money(value);
-  if (amount.decimalPlaces() > 2 || amount.abs().gte(MONEY_LIMIT)) {
-    throw AppError.invalid(field, "must have at most two decimal places and be under 10000000000");
-  }
-  return value;
-};
-
 /** N3: above 0 and at most 100, two decimal places at most, never rounded. */
 const checkTargetPct = (pct: string): string => {
   const percent = new Money(pct);
