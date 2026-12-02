@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { PASSWORD, useAuthApp } from "../../../../../test/harness.ts";
+import { PASSWORD, useApp } from "../../../../../test/harness.ts";
 
-const { send, anotherUser, signIn } = useAuthApp();
+const { send, anotherUser, signIn } = useApp();
 
 describe("write budget", () => {
   it("sign_out_password_change_and_deletion_skip_the_spent_write_budget", async () => {

@@ -10,7 +10,7 @@ import {
   lineOf,
   type Session,
   tokenIn,
-  useAuthApp,
+  useApp,
 } from "../../../../../test/harness.ts";
 import { server } from "../../../../../test/msw.ts";
 import { RESEND_URL, sentMessages } from "../../../../shared/mail/mail.ts";
@@ -28,7 +28,7 @@ const expectInvalidLink = ({ status, body }: { status: number; body: Record<stri
 };
 
 describe("email verification", () => {
-  const harness = useAuthApp();
+  const harness = useApp();
   const { send, post, anotherUser } = harness;
 
   const request = async (user?: Session) => {
