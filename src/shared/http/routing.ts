@@ -50,6 +50,7 @@ export const registerFallbacks = (app: FastifyInstance): void => {
       knownPaths.set(routeUrl, known);
     }
   });
+  // Scans matched routes too: find-my-way sends `PATCH /api/categories/pins` to `:id`, matchit to `pins` (405).
   app.addHook("onRequest", async (request, reply) => {
     const [path = ""] = request.url.split("?");
     const known = routeOf(knownPaths, path);
