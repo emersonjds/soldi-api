@@ -59,6 +59,14 @@ describe("bills domain", () => {
     expect(() => check(bill("x".repeat(100), "0.01", 1), "")).not.toThrow();
   });
 
+  it("sol217_a_long_inner_whitespace_run_is_refused_in_linear_time", () => {
+    const started = performance.now();
+    expect(problemOf(() => check(bill(`x${" ".repeat(100_000)}x`, "1.00", 1), ""))?.errors).toEqual([
+      { field: "name", message: "must have 1 to 100 characters" },
+    ]);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("each_rule_names_its_field_with_the_prefix", () => {
     for (const [input, expected] of [
       [bill(" ", "10", 5), "bills[1].name"],
