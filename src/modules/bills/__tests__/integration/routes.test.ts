@@ -463,6 +463,26 @@ describe("bills", () => {
     expect(stopped.body.last_month).toBe(nextMonth());
   });
 
+  it("sol231_a_pay_ahead_queued_behind_parar_is_refused", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", "2026-11-01");
+    const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
+    const lock = await holdSettings(await userId(ana));
+    const stop = ana.patch(billUri(bill), { active: false });
+    const pay = (async () => {
+      await waiting(1);
+      return ana.post(payUri(bill), { date: nextMonth() });
+    })();
+
+    const paid = await behind(lock, 2, pay);
+    const stopped = await stop;
+
+    expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+    expect(stopped.body.last_month).toBe(thisMonth());
+    expectRule(paid, "bill-ended");
+    expect(await month(ana, monthText(nextMonth()))).toEqual([]);
+  });
+
   it("d35_a_parcelado_bill_edits_its_plan_but_never_hides_a_paid_month", async () => {
     const ana = await anotherUser("ana@example.com");
     const bia = await anotherUser("bia@example.com");
