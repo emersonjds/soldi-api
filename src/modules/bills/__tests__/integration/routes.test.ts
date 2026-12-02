@@ -718,6 +718,9 @@ describe("bills", () => {
     const before: unknown[][] = [];
     for (const months of [0, 1, 2, 3]) before.push(await monthNumbers(addMonths(start, months)));
     const nextBefore = (await monthNumbers(nextMonth()))[1];
+    const yearUri = `/api/reports/year?year=${thisMonth().slice(0, 4)}`;
+    const spendingUri = `/api/reports/categories?month=${monthText(thisMonth())}`;
+    const [year, spending] = [(await ana.get(yearUri)).body, (await ana.get(spendingUri)).body];
     const lastMonth = addMonths(start, 23);
 
     const { status, body: bill } = await ana.post(fromEntry(first), {
@@ -746,6 +749,8 @@ describe("bills", () => {
       expect(await monthNumbers(first), first).toEqual(before[months]);
     }
     expect((await monthNumbers(nextMonth()))[1]).toBe(nextBefore);
+    expect((await ana.get(yearUri)).body).toEqual(year);
+    expect((await ana.get(spendingUri)).body).toEqual(spending);
     await ana.get("/api/forecast");
     expect(await month(ana, monthText(nextMonth()))).toEqual([]);
     expect(await month(ana, monthText(lastMonth))).toEqual([]);
@@ -1518,9 +1523,10 @@ describe("bills auto-pay (D55)", () => {
     const ana = await anotherUser("ana@example.com");
     const bill = await rentBehind(ana);
 
-    const { status, body } = await ana.get(`${TRANSACTIONS}?month=${monthText(thisMonth())}`);
+    const { status, body } = await ana.get(`/api/reports/categories?month=${monthText(thisMonth())}`);
 
     expect(status, JSON.stringify(body)).toBe(200);
+    expect(body.spent_total).toBe("1500.00");
     expect((await month(ana, monthText(thisMonth()))).map((row) => [row.recurring_bill_id, row.amount])).toEqual([
       [bill.id, "1500.00"],
     ]);

@@ -3,8 +3,6 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    // Vitest 5 hides console output of passing tests; the contract test prints the pending set for CI.
-    silent: false,
     include: ["**/__tests__/{unit,integration}/**/*.test.ts"],
     exclude: ["**/node_modules/**"],
     globalSetup: ["test/global-setup.ts"],
