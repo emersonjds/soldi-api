@@ -12,6 +12,8 @@ export const updateMeBody = z.strictObject({ name: z.string() });
 
 export const changePasswordBody = z.strictObject({ current_password: z.string(), new_password: z.string() });
 
+export const deleteAccountBody = z.strictObject({ password: z.string() });
+
 export const requestPasswordResetBody = z.strictObject({ email: z.string() });
 
 export const confirmPasswordResetBody = z.strictObject({ token: z.string(), new_password: z.string() });
@@ -37,5 +39,6 @@ export type SignUp = z.infer<typeof signUpBody>;
 export type SignIn = z.infer<typeof signInBody>;
 export type UpdateMe = z.infer<typeof updateMeBody>;
 export type ChangePassword = z.infer<typeof changePasswordBody>;
+export type DeleteAccount = z.infer<typeof deleteAccountBody>;
 export type ConfirmPasswordReset = z.infer<typeof confirmPasswordResetBody>;
 export type ConfirmEmailVerification = z.infer<typeof confirmEmailVerificationBody>;
