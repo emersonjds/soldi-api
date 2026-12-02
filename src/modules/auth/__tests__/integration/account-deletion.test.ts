@@ -2,12 +2,12 @@ import { sql } from "drizzle-orm";
 import type { InjectOptions } from "fastify";
 import { describe, expect, it } from "vitest";
 
+import { PASSWORD, type Session, useApp } from "../../../../../test/harness.ts";
 import type { Database } from "../../../../shared/db/client.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import { deleteUser, findPasswordHash } from "../../repository.ts";
-import { PASSWORD, type Session, useAuthApp } from "./harness.ts";
 
-const { db, send, anotherUser } = useAuthApp();
+const { db, send, anotherUser } = useApp();
 
 const deleteRequest = (user: Session, password: string, extra: Record<string, unknown> = {}): InjectOptions => ({
   method: "DELETE",
