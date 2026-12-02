@@ -1,8 +1,4 @@
 export const pendingOperations: ReadonlySet<string> = new Set([
-  "DELETE /api/bills/{id}",
-  "DELETE /api/bills/{id}/months/{month}",
-  "DELETE /api/bills/{id}/pay",
-  "GET /api/bills",
   "GET /api/cofrinhos",
   "GET /api/cofrinhos/{category_id}/movements",
   "GET /api/forecast",
@@ -11,11 +7,7 @@ export const pendingOperations: ReadonlySet<string> = new Set([
   "GET /api/reports/categories",
   "GET /api/reports/savings",
   "GET /api/reports/year",
-  "PATCH /api/bills/{id}",
-  "POST /api/bills",
-  "POST /api/bills/{id}/pay",
   "POST /api/cofrinhos/{category_id}/withdraw",
   "POST /api/onboarding",
-  "PUT /api/bills/{id}/months/{month}",
   "PUT /api/months/{month}/note",
 ]);
