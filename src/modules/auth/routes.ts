@@ -4,7 +4,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { ignoreBody, signedIn, userOf } from "../../shared/auth/auth.ts";
 import type { Database } from "../../shared/db/client.ts";
 import { problemResponse } from "../../shared/http/openapi.ts";
-import { AppError, logCause, toAppError } from "../../shared/http/problem.ts";
+import { AppError, logCause, toAppError, trim } from "../../shared/http/problem.ts";
 import {
   clientIp,
   EMAIL_VERIFY_CONFIRM_IP,
@@ -22,15 +22,7 @@ import {
 } from "../../shared/limits/limits.ts";
 import { type Mailer, track } from "../../shared/mail/mail.ts";
 import { reportError } from "../../shared/observability/observability.ts";
-import {
-  deviceCookie,
-  deviceToken,
-  expiredSessionCookie,
-  isHttps,
-  MAX_EMAIL_BYTES,
-  sessionCookie,
-  trim,
-} from "./domain.ts";
+import { deviceCookie, deviceToken, expiredSessionCookie, isHttps, MAX_EMAIL_BYTES, sessionCookie } from "./domain.ts";
 import {
   accepted,
   changePasswordBody,
