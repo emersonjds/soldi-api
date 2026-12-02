@@ -1,5 +1,6 @@
 import { Decimal } from "decimal.js";
 
+import { dueDate, firstOf, monthEnd } from "../../shared/calendar/calendar.ts";
 import { AppError, rejectNul } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { Category, CategoryKind } from "../categories/schemas.ts";
@@ -92,52 +93,33 @@ export const quotaReached = (): AppError =>
 
 export const alreadyRepeated = (): AppError => AppError.rule("already-repeated", "This entry already repeats.");
 
-export const checkKind = (kind: CategoryKind, category: Category): void => {
-  if (kind !== category.kind) throw AppError.invalid("category_id", "must be a category of the entry's kind");
+export const cannotBecomeBill = (): AppError =>
+  AppError.rule("cannot-become-bill", "Only a standalone Saída entry can become a recurring bill.");
+
+/** R8: only a `bill` entry outside any series, not yet a bill's payment, becomes a bill. */
+export const checkConvertible = (entry: Transaction): void => {
+  const standalone = entry.recurring_bill_id === null && entry.cofrinho_id === null && entry.series === null;
+  if (entry.kind !== "bill" || !standalone) throw cannotBecomeBill();
 };
 
-/** `months::domain::parse_month`: the first day of a `YYYY-MM` from 2000 to 2100. */
-export const parseMonth = (text: string): string => {
-  const shaped = /^\d{4}-(0[1-9]|1[0-2])$/.test(text);
-  const year = yearOf(text);
-  if (!shaped || year < 2000 || year > 2100) {
-    throw AppError.invalid("month", "must be a month as YYYY-MM from 2000 to 2100");
-  }
-  return `${text}-01`;
+/** D44: a member of a monthly `bill` series off any card brings its series into a conta fixa. */
+export const checkSeriesConvertible = (entry: Transaction): void => {
+  const monthly = entry.series?.every === "month";
+  const loose = entry.recurring_bill_id === null && entry.cofrinho_id === null && entry.card_id === null;
+  if (entry.kind !== "bill" || !loose || !monthly) throw cannotBecomeBill();
+};
+
+export const seriesSharedMonth = (): AppError =>
+  AppError.rule("series-shared-month", "Two entries of this series fall in one month; delete one first.");
+
+export const checkKind = (kind: CategoryKind, category: Category): void => {
+  if (kind !== category.kind) throw AppError.invalid("category_id", "must be a category of the entry's kind");
 };
 
 const utcDay = (year: number, monthIndex: number, day: number): string =>
   new Date(Date.UTC(year, monthIndex, day)).toISOString().slice(0, 10);
 
 const monthIndexOf = (date: string): number => Number(date.slice(5, 7)) - 1;
-
-/** The month's last day. */
-export const monthEnd = (first: string): string => utcDay(yearOf(first), monthIndexOf(first) + 1, 0);
-
-/** `bills::domain::due_date`: `dueDay` clamped to the month of `month`. */
-export const dueDate = (month: string, dueDay: number): string => {
-  const last = monthEnd(month);
-  const day = Math.min(Math.max(dueDay, 1), Number(last.slice(8, 10)));
-  return utcDay(yearOf(month), monthIndexOf(month), day);
-};
-
-const nextMonth = (first: string): string => utcDay(yearOf(first), monthIndexOf(first) + 1, 1);
-
-export const firstOf = (date: string): string => `${date.slice(0, 7)}-01`;
-
-/**
- * D28: the due date of the fatura a spend dated `on` joins. A spend before the month's clamped closing day closes
- * this month, on or after it the next; the fatura is due in the closing month when `dueDay` is after `closingDay`,
- * else in the month after.
- */
-export const faturaDue = (on: string, closingDay: number, dueDay: number): string => {
-  const month = firstOf(on);
-  const closes = on < dueDate(month, closingDay) ? month : nextMonth(month);
-  return dueDate(dueDay > closingDay ? closes : nextMonth(closes), dueDay);
-};
-
-/** D30b: a paid fatura is frozen. */
-export const faturaPaid = (): AppError => AppError.rule("fatura-paid", "This fatura is already paid.");
 
 /** SOL-30: the inclusive dates of a `YYYY-MM` or a `YYYY` (years 2000 to 2100), or `null` for `all`. */
 export const period = (text: string): [string, string] | null => {
