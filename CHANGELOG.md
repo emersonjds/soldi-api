@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.3
+
+- Container image: a multi-stage `Dockerfile` on the same pinned `node:24-trixie-slim` base as soldi-web, running `node dist/server.js` as the non-root `node` user, with a `HEALTHCHECK` on `/api/health`. CI builds it and probes the health route against PostgreSQL.
+- `scripts/release.sh prepare|ship` automates the release: version bump, CHANGELOG, gate, merge, PR to `main`, CI, tag and GitHub release.
+- The Railway staging steps (environment, snapshot restore, variables, domain) are written in `docs/specs/cards/SOL-218.md`.
+
 ## 0.17.2
 
 - Security pass with Lagune (SOL-217). The Unicode trim no longer slows with the square of the input on long whitespace runs: one large sign-in body could stall the API before any rate limit. It is now a linear scan with exactly Rust's `char::is_whitespace` set, shared by every slice, so notes and category names also trim like Rust (U+FEFF kept, U+0085 trimmed).
