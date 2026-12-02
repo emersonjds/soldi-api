@@ -219,11 +219,13 @@ export const growthDates = (every: RepeatEvery, end: string[], count: number): s
   return followingDates(seriesDay(last, earlier[0]), last, count);
 };
 
+const earliest = (first: string, second: string): string => (first < second ? first : second);
+
+const latest = (first: string, second: string): string => (first > second ? first : second);
+
 /** D36: open series are written through the forecast horizon, or `viewed` when later, never past 60 months from today nor 2100. */
-export const openUntil = (today: string, viewed: string): string => {
-  const later = [horizonEnd(today), viewed].sort().at(-1) ?? viewed;
-  return [later, horizonEnd(monthsAfter(today, 48, 1)), "2100-12-31"].sort()[0] ?? later;
-};
+export const openUntil = (today: string, viewed: string): string =>
+  earliest(latest(horizonEnd(today), viewed), earliest(horizonEnd(monthsAfter(today, 48, 1)), "2100-12-31"));
 
 /** D36: the members an open series still needs after `end` (its last members, last first) to reach `until`. */
 export const openDates = (every: RepeatEvery, end: string[], until: string): string[] => {
@@ -263,8 +265,10 @@ export const checkMove = (every: RepeatEvery, from: string, to: string): void =>
   if (every === "month" || every === "year") checkDayMove(from, to);
 };
 
-const sharesPeriod = (dates: string[], period: (date: string) => string): boolean =>
-  dates.some((date, index) => index > 0 && period(dates[index - 1] ?? "") === period(date));
+const sharesPeriod = (dates: string[], period: (date: string) => string): boolean => {
+  const periods = dates.map(period);
+  return periods.some((value, index) => value === periods[index + 1]);
+};
 
 /** M2, M5: `dates` (by `date, id`) each on `day` clamped to its own month; refused when two share a month. */
 export const movedDates = (dates: string[], day: number): string[] => {
