@@ -6,6 +6,7 @@ import { AppError } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { cardGroup } from "../categories/service.ts";
 import { checkNeverNegative, lowestDays } from "../cofrinhos/service.ts";
+import { autoPaid, billMonthRows, billMonths, monthBills } from "../months/service.ts";
 import { getSettings } from "../settings/service.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import {
@@ -28,17 +29,7 @@ import {
   seriesBlockers,
   seriesSharedMonth,
 } from "../transactions/service.ts";
-import {
-  autoPaid,
-  billEnded,
-  billMonths,
-  check,
-  checkMonth,
-  checkOccurrence,
-  checkPlan,
-  planPatch,
-  stopMonth,
-} from "./domain.ts";
+import { billEnded, check, checkMonth, checkOccurrence, checkPlan, planPatch, stopMonth } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Bill, CreateBill, PayBill, SetBillMonth, UpdateBill } from "./schemas.ts";
 
@@ -267,8 +258,8 @@ export const autoPay = async (db: Executor, userId: string, today: string): Prom
     const read = await repository.behind(transaction, userId, today);
     if (read.length === 0) return;
     const after = new Map(read);
-    const overrides = billMonths(await repository.billMonthRows(transaction, userId, firstOf(opening), today));
-    const due = (await repository.monthBills(transaction, userId)).flatMap((bill): [string, string][] => {
+    const overrides = billMonths(await billMonthRows(transaction, userId, firstOf(opening), today));
+    const due = (await monthBills(transaction, userId)).flatMap((bill): [string, string][] => {
       const watermark = after.get(bill.id);
       if (watermark === undefined) return [];
       return autoPaid(bill, overrides, watermark, opening, today).map((date) => [date, bill.id]);
@@ -318,7 +309,7 @@ export const setBillMonth = async (
     await lockEntries(transaction, userId);
     // `monthBills` keeps archived cards; an archived bill is not found (R4).
     found(await repository.findBill(transaction, userId, id));
-    const bill = found((await repository.monthBills(transaction, userId)).find((owing) => owing.id === id));
+    const bill = found((await monthBills(transaction, userId)).find((owing) => owing.id === id));
     checkOccurrence(bill, month);
     if (await paidIn(transaction, userId, id, [month])) {
       throw AppError.conflict("bill-already-paid", "This bill is already paid this month.");

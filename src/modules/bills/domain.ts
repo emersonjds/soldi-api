@@ -1,6 +1,7 @@
-import { addMonths, dueDate, firstOf, monthIndex } from "../../shared/calendar/calendar.ts";
+import { addMonths, firstOf } from "../../shared/calendar/calendar.ts";
 import { AppError, rejectNul } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
+import { type MonthBill, runsIn } from "../months/domain.ts";
 import type { CreateBill, SetBillMonth } from "./schemas.ts";
 
 /** Rust's `str::trim`: Unicode White_Space at both ends. */
@@ -64,12 +65,6 @@ export const planPatch = (installments: number | null | undefined, lastMonth: st
   throw AppError.invalid("last_month", "send installments and last_month together");
 };
 
-/** D35: the parcela `month` holds when parcela `installments` falls in `lastMonth`. */
-export const installmentOf = (month: string, lastMonth: string, installments: number): number | null => {
-  const parcela = installments - (monthIndex(lastMonth) - monthIndex(month));
-  return inRange(parcela, 1, installments) ? parcela : null;
-};
-
 /** D35: Parar ends after this month, or after a month already paid ahead. */
 export const stopMonth = (today: string, lastPaid: string | null): string => {
   const thisMonth = firstOf(today);
@@ -88,70 +83,6 @@ export const checkMonth = (input: SetBillMonth): SetBillMonth => {
   }
   if (new Money(input.amount).lte(0)) throw AppError.invalid("amount", "must be greater than zero");
   return { ...input, amount: checkMoney("amount", input.amount) };
-};
-
-/** A bill with its category's icon and color, and the São Paulo day it started owing; a card has a `closing_day` and no `amount` (D28). */
-export type MonthBill = {
-  id: string;
-  name: string;
-  icon: string;
-  color: string;
-  amount: string | null;
-  due_day: number;
-  closing_day: number | null;
-  active_since: string;
-  last_month: string | null;
-  installments: number | null;
-  variable: boolean;
-};
-
-/** D56: one month of a conta fixa or parcelada set apart: its own amount, or skipped. */
-export type BillMonth = { bill_id: string; month: string; amount: string | null; skipped: boolean };
-
-/** `bill id|first day of the month` → that month's override (D56). */
-export type BillMonths = Map<string, BillMonth>;
-
-const monthKey = (billId: string, month: string): string => `${billId}|${month}`;
-
-export const billMonths = (rows: BillMonth[]): BillMonths =>
-  new Map(rows.map((row) => [monthKey(row.bill_id, row.month), row]));
-
-const skipped = (overrides: BillMonths, bill: MonthBill, month: string): boolean =>
-  overrides.get(monthKey(bill.id, month))?.skipped === true;
-
-/** D35: whether `month` (its first day) is inside the bill's run: up to `last_month`, from parcela 1. */
-export const runsIn = (bill: MonthBill, month: string): boolean => {
-  if (bill.last_month === null) return true;
-  if (bill.installments === null) return month <= bill.last_month;
-  return installmentOf(month, bill.last_month, bill.installments) !== null;
-};
-
-/**
- * D17: a month of `bill` is owed when its due date is on or after the opening date and the bill's `active_since`,
- * inside its run (D35); a card's (D28) when its fatura is above zero; never a skipped month (D56).
- */
-const owed = (bill: MonthBill, amount: string, due: string, opening: string, overrides: BillMonths): boolean =>
-  due >= opening &&
-  (bill.closing_day === null ? due >= bill.active_since : new Money(amount).gt(0)) &&
-  runsIn(bill, firstOf(due)) &&
-  !skipped(overrides, bill, firstOf(due));
-
-/** D55: the due dates in `(after, today]` of a fixed-amount conta fixa; never a card or a variable one. */
-export const autoPaid = (
-  bill: MonthBill,
-  overrides: BillMonths,
-  after: string,
-  opening: string,
-  today: string,
-): string[] => {
-  if (bill.amount === null || bill.closing_day !== null || bill.variable) return [];
-  const amount = bill.amount;
-  const dates: string[] = [];
-  for (let month = firstOf(after); month <= today; month = addMonths(month, 1)) {
-    const due = dueDate(month, bill.due_day);
-    if (after < due && due <= today && owed(bill, amount, due, opening, overrides)) dates.push(due);
-  }
-  return dates;
 };
 
 /** D56: a conta fixa or parcelada owes `month` from `active_since`'s month, inside its run (D35). */
