@@ -1,0 +1,16 @@
+.git
+.github
+.claude
+.lagune
+node_modules
+dist
+coverage
+drizzle
+contract
+db
+docs
+test
+**/__tests__
+**/*.md
+.env
+**/.DS_Store
