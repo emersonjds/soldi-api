@@ -10,7 +10,7 @@ import * as repository from "./repository.ts";
 import type { CardFatura, Forecast, MonthView, UpdateMonthNote } from "./schemas.ts";
 
 export { autoPaid, type BillMonth, billMonths, type MonthBill } from "./domain.ts";
-export { billMonthRows, monthBills } from "./repository.ts";
+export { billMonthRows, monthBills, saved } from "./repository.ts";
 
 export const getMonth = async (db: Database, userId: string, monthText: string): Promise<MonthView> => {
   const month = parseMonth(monthText);
