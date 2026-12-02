@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto";
 import { monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import { cardIsLive, checkFaturaOpen, faturaIsPaid } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError, toAppError } from "../../shared/http/problem.ts";
 import { Money } from "../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { sharedCategory } from "../categories/service.ts";
-import { checkNeverNegative, checkResgateDate, lowestDays } from "../cofrinhos/service.ts";
 import { getSettings } from "../settings/service.ts";
 import {
   alreadyRepeated,
@@ -51,6 +51,7 @@ export {
   linkSeries,
   listEntries,
   lockSeries,
+  movements,
   seriesBlockers,
 } from "./repository.ts";
 

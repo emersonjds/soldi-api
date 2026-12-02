@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 
 import type { Executor } from "../../shared/db/client.ts";
+import { expectRow } from "../../shared/http/problem.ts";
 import type { BillMonth, DaySum, MonthBill, Payment } from "./domain.ts";
 
 /** Entries dated `from` to `to`, and a card's spends from `cardsFrom` (D28). */
@@ -59,4 +60,16 @@ export const setNote = async (db: Executor, userId: string, month: string, note:
       : sql`INSERT INTO month_notes (user_id, month, note) VALUES (${userId}, ${month}::date, ${note})
             ON CONFLICT (user_id, month) DO UPDATE SET note = EXCLUDED.note, updated_at = now()`,
   );
+};
+
+/** Guardado from `from` to `to`: deposits into Economia and its subcategories less resgates (D54). */
+export const saved = async (db: Executor, userId: string, from: string, to: string): Promise<string> => {
+  const { rows } = await db.execute<{ saved: string }>(sql`
+    SELECT COALESCE(SUM(CASE WHEN t.kind = 'bill' THEN t.amount ELSE -t.amount END), 0)::text AS saved
+    FROM transactions t JOIN categories c ON c.user_id = t.user_id AND c.id = t.category_id
+    LEFT JOIN categories p ON p.user_id = c.user_id AND p.id = c.parent_id
+    WHERE t.user_id = ${userId} AND t.date BETWEEN ${from} AND ${to}
+      AND ((t.kind = 'bill' AND (c.is_savings OR COALESCE(p.is_savings, false)))
+           OR t.cofrinho_id IS NOT NULL)`);
+  return expectRow(rows).saved;
 };
