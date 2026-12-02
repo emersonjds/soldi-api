@@ -6,7 +6,7 @@ import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import {
   addDays,
   all,
-  cents,
+  amountSum,
   daysBetween,
   daysFrom,
   expectRanked,
@@ -127,7 +127,7 @@ describe("series create", () => {
     expect([february.date, february.amount]).toEqual(["2027-02-28", "100.00"]);
     const october = await only(user, "2027-10");
     expect([october.date, october.amount, place(october)]).toEqual(["2027-10-31", "100.01", [10, 10]]);
-    expect(cents(await run(user, "2027-01", 10))).toBe(100_001);
+    expect(amountSum(await run(user, "2027-01", 10))).toBe("1000.01");
     expect(await month(user, "2027-11")).toEqual([]);
   });
 
@@ -211,7 +211,7 @@ describe("series create", () => {
     const entries = await run(ana, "2026-11", 7);
     expect(fieldOf(entries, "amount")).toEqual([...Array<string>(6).fill("100.00"), "100.01"]);
     expect(entries.map(place)).toEqual([4, 5, 6, 7, 8, 9, 10].map((position) => [position, 10]));
-    expect(cents(entries)).toBe(70_001);
+    expect(amountSum(entries)).toBe("700.01");
     await expectEmpty(ana, "2027-06", 1);
     expect(place(await only(bia, "2027-01"))).toEqual([3, 3]);
     expect(place(await fromParcela(10))).toEqual([10, 10]);
@@ -248,7 +248,7 @@ describe("series scope", () => {
 
     const tenth = await only(user, "2027-10");
     expect([tenth.amount, tenth.note]).toEqual(["100.01", "sofá"]);
-    expect(cents(await run(user, "2027-01", 10))).toBe(100_001);
+    expect(amountSum(await run(user, "2027-01", 10))).toBe("1000.01");
 
     ok(await user.patch(following(first), { amount: "150.00" }));
 
@@ -529,10 +529,10 @@ describe("series resize", () => {
     expect(entries[9]?.amount).toBe("100.01");
     expect(fieldOf(entries.slice(10), "amount")).toEqual(["100.00", "100.00"]);
     expect(fieldOf(entries.slice(10), "date")).toEqual(["2027-11-30", "2027-12-31"]);
-    expect(cents(entries)).toBe(120_001);
+    expect(amountSum(entries)).toBe("1200.01");
 
     ok(await user.patch(uri(second), { repeat_months: 8 }));
-    expect(cents(await run(user, "2027-01", 8))).toBe(80_000);
+    expect(amountSum(await run(user, "2027-01", 8))).toBe("800.00");
     await expectEmpty(user, "2027-09", 4);
   });
 
@@ -781,7 +781,7 @@ describe("series moves", () => {
 
     const entries = await run(user, "2027-01", 10);
     expect(fieldOf(entries, "date")).toEqual(daysFrom("2027-01", 10, "25"));
-    expect(cents(entries)).toBe(100_001);
+    expect(amountSum(entries)).toBe("1000.01");
     expect(entries[9]?.amount).toBe("100.01");
     expectRanked(entries, 10);
   });

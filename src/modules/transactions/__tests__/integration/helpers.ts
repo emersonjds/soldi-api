@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { expect } from "vitest";
 
 import { type Session, useApp } from "../../../../../test/harness.ts";
+import { Money } from "../../../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 
 export type Row = Record<string, unknown>;
@@ -32,9 +33,9 @@ export const seriesId = (entry: Row): string => String((entry.series as Row | nu
 
 export const fieldOf = (entries: Row[], field: string): unknown[] => entries.map((entry) => entry[field]);
 
-/** The sum of the entries' amounts, in cents. */
-export const cents = (entries: Row[]): number =>
-  entries.reduce((sum, entry) => sum + Number(String(entry.amount).replace(".", "")), 0);
+/** The sum of the entries' amounts, as a 2-place decimal string. */
+export const amountSum = (entries: Row[]): string =>
+  entries.reduce((sum, entry) => sum.plus(String(entry.amount)), new Money(0)).toFixed(2);
 
 export const expectRanked = (entries: Row[], total: number) => {
   expect(entries.map(place)).toEqual(entries.map((_entry, index) => [index + 1, total]));
