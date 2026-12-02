@@ -5,26 +5,6 @@
 
 ## Fixes
 
-### Unicode trim that can hang on crafted whitespace
-
-- **Category:** Regular expression denial of service (CWE-1333)
-- **CVSS:** CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N (8.7, High)
-- **Priority:** High
-- **Why this priority:** anyone on the internet reaches it through sign-in with no account and before any rate limit, and the one Node process that serves every user stalls; requirements stay High because the API is the whole product.
-- **Upholds:** VII. All input is untrusted until validated, V. Guessing and abuse always have a budget, and the budget is not a weapon, XII. The cutover is invisible, so a security change never silently changes the contract
-- **Fix:** replace the regular expression with a linear scan that drops Unicode `White_Space` code points from each end (the same set Rust's `str::trim` uses), and make the bills domain reuse that one helper instead of its own copy. The output stays identical for every input, so no status, body or limit changes.
-- **References:** [CWE-1333: Inefficient Regular Expression Complexity](https://cwe.mitre.org/data/definitions/1333.html), [OWASP ReDoS](https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS)
-
-### Trailing-slash strip on the public URL setting
-
-- **Category:** Regular expression denial of service (CWE-1333)
-- **CVSS:** CVSS:4.0/AV:L/AC:L/AT:N/PR:H/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N (4.6, Medium)
-- **Priority:** Medium
-- **Why this priority:** only the operator who sets the environment can reach it, once at boot, and the worst outcome is a slow start.
-- **Upholds:** VII. All input is untrusted until validated
-- **Fix:** strip trailing slashes with a linear loop over the end of the string instead of the end-anchored repetition; the resulting URL is unchanged.
-- **References:** [CWE-1333: Inefficient Regular Expression Complexity](https://cwe.mitre.org/data/definitions/1333.html)
-
 ### Client address and HTTPS taken from proxy headers
 
 - **Category:** Trust in forwarded client headers (CWE-348), sensitive cookie without `Secure` (CWE-614)
@@ -44,16 +24,6 @@
 - **Upholds:** V. Guessing and abuse always have a budget, and the budget is not a weapon, XII. The cutover is invisible, so a security change never silently changes the contract
 - **Fix:** set a request timeout on the Fastify server (headers and body must arrive within a bound, such as 30 seconds). A slow client would then get a 408 where the Rust server's behavior differs, so this is carded for after the cutover rather than applied now.
 - **References:** [CWE-400: Uncontrolled Resource Consumption](https://cwe.mitre.org/data/definitions/400.html)
-
-### Dependency advisories are not checked in CI
-
-- **Category:** Use of components with known vulnerabilities, unchecked (CWE-1395)
-- **CVSS:** CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N (6.3, Medium)
-- **Priority:** Medium
-- **Why this priority:** no runtime package carries a known advisory today, so the exposure waits on a future advisory; when one lands, it ships to an internet-facing API holding finances.
-- **Upholds:** XIII. Dependencies and the delivery pipeline are pinned and watched
-- **Fix:** add a CI step that runs `pnpm audit --prod` and fails on any advisory in a runtime package. The dev-only esbuild advisory reached through `drizzle-kit` is accepted: it needs esbuild's development server, which `drizzle-kit pull` never starts, and it never ships.
-- **References:** [CWE-1395: Dependency on Vulnerable Third-Party Component](https://cwe.mitre.org/data/definitions/1395.html), [OWASP A06:2021 Vulnerable and Outdated Components](https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/)
 
 ### Series lock keyed by the series id alone
 

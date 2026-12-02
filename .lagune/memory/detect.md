@@ -5,18 +5,6 @@
 
 ## Findings
 
-### Unicode trim that can hang on crafted whitespace
-
-- **What it is:** the helper that trims Unicode whitespace from both ends of a text (ported from Rust's `str::trim`) is a regular expression whose end-anchored branch rescans the same whitespace run from every starting position. It runs on the sign-in and password-reset e-mail before any rate limit, on every `Cookie` header pair of every signed-in request, on account names and on bill names. The bills slice carries its own copy of the same pattern.
-- **Why it matters:** a text made of one character, a long run of spaces and another character takes time that grows with the square of its length: measured locally, 80,000 spaces take 3.2 seconds, and a 2 MB request body holds about a million. Node runs every request on one thread, so one unauthenticated sign-in request can freeze the whole API for every user for minutes, and a handful keeps it down.
-- **Evidence:** the `trim` function of the auth domain (called by the sign-in and password-reset routes, `normalizeEmail`, `checkName`, `displayName` and the cookie reader behind `sessionToken` and `deviceToken`), and the private `trim` of the bills domain used by `checkName` for bill names.
-
-### Trailing-slash strip on the public URL setting
-
-- **What it is:** the start-up helper that removes trailing slashes from `SOLDI_PUBLIC_URL` uses an end-anchored repetition that is quadratic on a value with many interior slashes.
-- **Why it matters:** only the operator sets this value, once at boot, so nobody outside can reach it; it still counts as an unsafe pattern and a malformed setting could stall start-up.
-- **Evidence:** the `publicUrl` function of the mail module, called from the server wiring.
-
 ### Client address and HTTPS taken from proxy headers
 
 - **What it is:** the rate limiter keys every sign-in, sign-up, reset and verification budget by the last address in `X-Forwarded-For` (falling back to the socket peer), and the session and device cookies get their `__Host-` name and `Secure` flag only when `X-Forwarded-Proto` says `https`. Today Railway's edge sets both headers in front of the API. After SOL-219 the browser reaches the API through soldi-web's Caddy over the private network, so Caddy becomes the hop that writes these headers.
@@ -47,12 +35,6 @@
 - **Why it matters:** many deliberately slow connections can hold sockets and memory open; Railway's edge proxy buffers and times out client connections before they reach the process, which absorbs this today.
 - **Evidence:** the `Fastify(...)` options in `buildApp`.
 
-### Dependency advisories are not checked in CI
-
-- **What it is:** CI installs from the frozen lockfile with actions pinned by digest, but no step checks the resolved packages for known advisories. Today `pnpm audit --prod` finds nothing; the full audit finds one moderate advisory in `esbuild` 0.18, reached only through the dev tool `drizzle-kit` (GHSA-67mh-4wv8-2f99, its development server answering any website).
-- **Why it matters:** a runtime package that gains a known hole would ship unnoticed until someone runs the audit by hand. The esbuild advisory needs esbuild's `serve` mode, which `drizzle-kit pull` never starts, and the package never ships to production.
-- **Evidence:** the CI workflow's job steps, and `drizzle-kit` in the dev dependencies.
-
 ### Series lock keyed by the series id alone
 
 - **What it is:** editing or growing a repeating series takes a PostgreSQL advisory lock named by the series id, without the owner in the key; every query inside the lock is scoped by the owner.
@@ -61,10 +43,10 @@
 
 ## Applied specializations
 
-- regex: `Unicode trim that can hang on crafted whitespace`, `Trailing-slash strip on the public URL setting` (the content-type pattern of the JSON parser reads `safe`).
-- javascript: `Unicode trim that can hang on crafted whitespace` (event-loop blocking), `No time limit for a slow request to arrive`; prototype poisoning is refused by Fastify's JSON parser on both registered content types, and no `eval`, `child_process` or dynamic import exists.
+- regex: the checker finds no unsafe pattern (the content-type pattern of the JSON parser reads `safe`).
+- javascript: `No time limit for a slow request to arrive`; prototype poisoning is refused by Fastify's JSON parser on both registered content types, and no `eval`, `child_process` or dynamic import exists.
 - interpreter: no dynamic-execution sink found by the checker or by reading.
-- dependency: `Dependency advisories are not checked in CI`.
+- dependency: `pnpm audit --prod` finds nothing and runs in CI; the one dev-only esbuild advisory under `drizzle-kit` is accepted in the SOL-217 card spec.
 - sql: every query is a Drizzle builder or a `sql` tagged template with bound values, no `sql.raw`; every repository query of a signed-in caller filters by the session's user id (confirmed function by function); `Series lock keyed by the series id alone`.
 - access-control: sessions are 256-bit random tokens stored as SHA-256, resolved with an expiry check; password change, reset, sign-out-everywhere and deletion revoke sessions and devices; account changes confirm the current password; no finding beyond the ones above.
 - credential-endpoint: sign-in, sign-up, reset and verification spend the D39, D41 and D42 budgets equal to `limits.rs`; unknown e-mail and wrong password do the same argon2 work; `Client address and HTTPS taken from proxy headers`.
