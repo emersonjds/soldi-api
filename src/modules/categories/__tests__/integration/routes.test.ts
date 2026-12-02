@@ -812,6 +812,28 @@ describe("categories routes", () => {
     expect(gasolina.color).toBe("cat-11");
     expect(await colorOf(user, "Moto")).toBe("cat-11");
     expect(await colorOf(user, "Prestação")).toBe("cat-11");
+    const entry = await user.post("/api/transactions", {
+      date: "2026-11-02",
+      amount: "10",
+      kind: "bill",
+      category_id: gasolina.id,
+    });
+    expect(entry.status).toBe(422);
+    expect(firstField(entry.body)).toBe("category_id");
+  });
+
+  it("an_entry_logged_while_its_category_changes_kind_sees_the_new_kind", async () => {
+    const user = await anotherUser("ana@example.com");
+    await openAt(user, "1000", "2026-11-01");
+    const lazer = await categoryId(user, "Lazer");
+    const change = await holdLock("UPDATE categories SET kind = 'bill', color = 'cat-24' WHERE id::text = $1", lazer);
+
+    const [{ status, body: problem }] = await Promise.all([
+      user.post("/api/transactions", { date: "2026-11-03", amount: "10", kind: "daily", category_id: lazer }),
+      releaseOnceWaiting(change),
+    ]);
+
+    expect(status, JSON.stringify(problem)).toBe(422);
   });
 
   it("a_mixed_group_keeps_its_color_when_no_token_is_free_in_both_kinds", async () => {
