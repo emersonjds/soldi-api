@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- Reports ported from the Rust server: `GET /api/reports/categories`, `/api/reports/savings` and `/api/reports/year`, with the same sums, shares (half to even), savings rules for resgates, cofrinhos and fatura payments, month notes, ordering and two or three queries per request.
+- Every operation of the frozen contract is now served: `contract/pending.ts` is gone and the contract test requires all 48 operations to be generated and to match.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-216.md`.
+
 ## 0.16.0
 
 - Cofrinhos ported from the Rust server: `GET /api/cofrinhos`, `GET /api/cofrinhos/{category_id}/movements` and `POST /api/cofrinhos/{category_id}/withdraw`, with the same balances, targets, next contributions, movement paging and resgate checks; a resgate is dated today or earlier and never takes a cofrinho below zero (D58), also under concurrent requests, with the same lock order (D57).
