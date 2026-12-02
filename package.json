@@ -1,6 +1,6 @@
 {
   "name": "soldi-api",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -13,6 +13,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "test": "vitest run",
+    "test:unit": "vitest run __tests__/unit",
+    "test:integration": "vitest run __tests__/integration",
     "test:coverage": "vitest run --coverage",
     "lint": "biome check",
     "format": "biome check --write",
