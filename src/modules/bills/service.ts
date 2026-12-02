@@ -1,11 +1,11 @@
 import { firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import { faturaPaid, paidIn } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { checkNeverNegative, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { cardGroup } from "../categories/service.ts";
-import { checkNeverNegative, lowestDays } from "../cofrinhos/service.ts";
 import { autoPaid, billMonthRows, billMonths, monthBills } from "../months/service.ts";
 import { getSettings } from "../settings/service.ts";
 import type { Transaction } from "../transactions/schemas.ts";
