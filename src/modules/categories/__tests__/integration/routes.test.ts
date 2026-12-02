@@ -78,6 +78,18 @@ const insertBill = async (categoryIdValue: string, name: string): Promise<string
   return String(rows[0]?.id);
 };
 
+const monthView = async (user: Session, month: string): Promise<Row> => {
+  const { status, body } = await user.get(`/api/months/${month}`);
+  expect(status, JSON.stringify(body)).toBe(200);
+  return body;
+};
+
+const dayOf = (month: Row, index: number): Row => (month.days as Row[])[index] ?? {};
+
+const balancesOf = (month: Row): unknown[] => (month.days as Row[]).map((day) => day.balance);
+
+const totalsOf = (month: Row): Row => month.totals as Row;
+
 const entryKinds = async (categoryIdValue: string): Promise<string[]> => {
   const { rows } = await db().execute<{ kind: string }>(
     sql`SELECT kind FROM transactions WHERE category_id = ${categoryIdValue}::uuid ORDER BY date`,
@@ -589,6 +601,9 @@ describe("categories routes", () => {
     for (const date of ["2026-11-03", "2026-12-03", "2027-01-03"]) {
       await log(porto, { date, amount: "50", kind: "daily" });
     }
+    const before = await monthView(user, "2026-11");
+    expect(dayOf(before, 2).daily).toBe("150.00");
+    expect(totalsOf(before).spent).toBe("150.00");
 
     const { status, body: moved } = await changeKind(user, porto, "bill");
 
@@ -601,6 +616,17 @@ describe("categories routes", () => {
     expect(find(categories, "Clube").color).toBe("cat-20");
     expect(await entryKinds(nubank)).toEqual(["daily"]);
     expect(await entryKinds(porto)).toEqual(["bill", "bill", "bill"]);
+    const november = await monthView(user, "2026-11");
+    expect(dayOf(november, 2).daily).toBe("100.00");
+    expect(dayOf(november, 2).bills).toBe("50.00");
+    expect(balancesOf(november)).toEqual(balancesOf(before));
+    expect(november.projected_balance).toBe(before.projected_balance);
+    expect(totalsOf(november).spent).toBe("150.00");
+    for (const month of ["2026-12", "2027-01"]) {
+      const later = await monthView(user, month);
+      expect(dayOf(later, 2).daily, month).toBe("0.00");
+      expect(dayOf(later, 2).bills, month).toBe("50.00");
+    }
   });
 
   it("a_bill_group_becomes_daily_alone_keeping_a_color_free_in_both", async () => {
@@ -610,6 +636,7 @@ describe("categories routes", () => {
     const parcela = idOf((await createChild(user, "Prestação", "bill", motoId)).body);
     await log(parcela, { date: "2026-11-03", amount: "300", kind: "bill" });
     await log(motoId, { date: "2026-11-04", amount: "80", kind: "bill" });
+    expect(totalsOf(await monthView(user, "2026-11")).spent).toBe("380.00");
 
     const { status, body: moved } = await changeKind(user, motoId, "daily");
 
@@ -621,6 +648,10 @@ describe("categories routes", () => {
     expect(find(categories, "Prestação").color).toBe("cat-16");
     expect(await entryKinds(parcela)).toEqual(["bill"]);
     expect(await entryKinds(motoId)).toEqual(["daily"]);
+    const november = await monthView(user, "2026-11");
+    expect(dayOf(november, 2).bills).toBe("300.00");
+    expect(dayOf(november, 3).daily).toBe("80.00");
+    expect(totalsOf(november).spent).toBe("380.00");
   });
 
   it("a_top_level_with_no_free_color_in_the_new_kind_keeps_its_kind_and_entries", async () => {
@@ -635,6 +666,7 @@ describe("categories routes", () => {
         break;
       }
     }
+    expect(totalsOf(await monthView(user, "2026-11")).spent).toBe("100.00");
 
     const { status, body: problem } = await changeKind(user, gasto, "bill");
 
@@ -642,6 +674,10 @@ describe("categories routes", () => {
     expect(slug(problem)).toBe("palette-full");
     expect(find(await user.list(CATEGORIES), "Gasto").kind).toBe("daily");
     expect(await entryKinds(gasto)).toEqual(["daily"]);
+    const november = await monthView(user, "2026-11");
+    expect(dayOf(november, 2).daily).toBe("100.00");
+    expect(dayOf(november, 2).bills).toBe("0.00");
+    expect(totalsOf(november).spent).toBe("100.00");
   });
 
   it("a_top_level_alone_takes_the_lowest_color_free_in_its_new_kind_only", async () => {
@@ -796,6 +832,7 @@ describe("categories routes", () => {
     expect((await changeKind(bia, moradia, "bill")).status).toBe(404);
 
     expect(await entryKinds(moradia)).toEqual(["daily"]);
+    expect(dayOf(await monthView(ana, "2026-11"), 2).daily).toBe("100.00");
     expect(find(await ana.list(CATEGORIES), "Moradia").kind).toBe("daily");
   });
 
@@ -1160,13 +1197,8 @@ describe("deleting a cofrinho", () => {
     });
 
   /** The day's net of the cofrinho owner's entries, until the months slice serves the day balance. */
-  const dayNet = async (cofrinho: string, date: string): Promise<string> => {
-    const { rows } = await db().execute<{ net: string }>(sql`
-      SELECT COALESCE(SUM(CASE kind WHEN 'income' THEN amount ELSE -amount END), 0)::numeric(12, 2)::text AS net
-      FROM transactions
-      WHERE user_id = (SELECT user_id FROM categories WHERE id = ${cofrinho}::uuid) AND date = ${date}::date`);
-    return String(rows[0]?.net);
-  };
+  const dayBalance = async (user: Session, date: string): Promise<unknown> =>
+    ((await monthView(user, date.slice(0, 7))).days as Row[]).find((day) => day.date === date)?.balance;
 
   const movements = async (cofrinho: string): Promise<number> => {
     const { rows } = await db().execute<{ count: number }>(sql`
@@ -1194,10 +1226,10 @@ describe("deleting a cofrinho", () => {
     const { user, today, reserva } = await setup();
     await log(await categoryId(user, "Salário"), { date: today, amount: "1000", kind: "income" });
     await deposit(reserva, today, "300");
-    expect(await dayNet(reserva, today)).toBe("700.00");
+    expect(await dayBalance(user, today)).toBe("700.00");
     await withdraw(user, reserva, today, "300");
     expect(await countEntries(user)).toBe(3);
-    const resgateDay = await dayNet(reserva, today);
+    const resgateDay = await dayBalance(user, today);
 
     expect((await user.delete(`${CATEGORIES}/${reserva}`)).status).toBe(204);
 
@@ -1206,7 +1238,7 @@ describe("deleting a cofrinho", () => {
       WHERE user_id = (SELECT user_id FROM categories WHERE id = ${reserva}::uuid)`);
     expect(rows.map((row) => row.amount)).toEqual(["1000.00"]);
     expect(await countEntries(user)).toBe(1);
-    expect(await dayNet(reserva, today)).toBe(resgateDay);
+    expect(await dayBalance(user, today)).toBe(resgateDay);
   });
 
   it("a_re_pointed_conta_fixa_with_payments_in_the_cofrinho_blocks_until_it_is_deleted", async () => {
@@ -1227,6 +1259,8 @@ describe("deleting a cofrinho", () => {
     expect((await user.delete(`${CATEGORIES}/${reserva}`)).status).toBe(204);
 
     expect(await countEntries(user)).toBe(0);
+    const month = await monthView(user, today.slice(0, 7));
+    expect((month.bills_of_month as Row[]).every((row) => row.bill_id !== bill)).toBe(true);
   });
 
   it("a_conta_fixa_on_the_cofrinho_blocks_the_delete", async () => {
