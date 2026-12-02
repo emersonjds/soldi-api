@@ -20,7 +20,16 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!.github", "!node_modules", "!dist", "!coverage", "!contract/openapi.json", "!**/*.md"]
+    "includes": [
+      "**",
+      "!.github",
+      "!.lagune",
+      "!node_modules",
+      "!dist",
+      "!coverage",
+      "!contract/openapi.json",
+      "!**/*.md"
+    ]
   },
   "formatter": {
     "enabled": true,

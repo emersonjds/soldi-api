@@ -13,7 +13,7 @@ import {
   utcDay,
   yearOf,
 } from "../../shared/calendar/calendar.ts";
-import { AppError, rejectNul } from "../../shared/http/problem.ts";
+import { AppError, rejectNul, trim } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { Category, CategoryKind } from "../categories/schemas.ts";
 import type { CreateTransaction, RepeatEvery, Transaction } from "./schemas.ts";
@@ -23,7 +23,7 @@ export const MAX_ENTRIES = 50_000;
 
 const checkNote = (note: string): string | null => {
   rejectNul("note", note);
-  const trimmed = note.trim();
+  const trimmed = trim(note);
   if ([...trimmed].length > 500) throw AppError.invalid("note", "must have at most 500 characters");
   return trimmed === "" ? null : trimmed;
 };

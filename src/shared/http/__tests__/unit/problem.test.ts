@@ -98,6 +98,8 @@ describe("AppError", () => {
   it("a_note_is_trimmed_up_to_140_characters_and_blank_is_none", () => {
     expect(checkNote("  Plano  ")).toBe("Plano");
     expect(checkNote("   ")).toBeNull();
+    expect(checkNote("\ufeff")).toBe("\ufeff");
+    expect(checkNote("\u0085Plano\u0085")).toBe("Plano");
     expect(checkNote("é".repeat(140))).not.toBeNull();
     expect(thrown(() => checkNote("a".repeat(141)))).toBeInstanceOf(AppError);
     expect(thrown(() => checkNote("a\0b"))).toBeInstanceOf(AppError);
