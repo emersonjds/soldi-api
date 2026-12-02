@@ -27,6 +27,39 @@ describe("calendar", () => {
     expect(monthEnd("2026-12-01")).toBe("2026-12-31");
   });
 
+  it("months_are_exactly_yyyy_mm", () => {
+    expect(parseMonth("2026-11")).toBe("2026-11-01");
+    expect(parseMonth("2000-01")).toBe("2000-01-01");
+    expect(parseMonth("2100-12")).toBe("2100-12-01");
+    for (const text of [
+      "1999-12",
+      "2101-01",
+      "9999-12",
+      "0001-01",
+      "2026-13",
+      "2026-00",
+      "2026-1",
+      "26-11",
+      "2026/11",
+      "+202-11",
+      "2026-11-01",
+      "２０２６-11",
+      "",
+    ]) {
+      expect(
+        field(() => parseMonth(text)),
+        text,
+      ).toBe("month");
+    }
+  });
+
+  it("a_month_ends_on_its_last_calendar_day", () => {
+    expect(monthEnd("2026-11-01")).toBe("2026-11-30");
+    expect(monthEnd("2028-02-01")).toBe("2028-02-29");
+    expect(monthEnd("2026-12-01")).toBe("2026-12-31");
+    expect(monthEnd("9999-12-01")).toBe("9999-12-31");
+  });
+
   it("d28_a_spend_joins_the_fatura_its_closing_day_puts_it_in", () => {
     expect(faturaDue("2026-11-02", 3, 10)).toBe("2026-11-10");
     expect(faturaDue("2026-11-03", 3, 10)).toBe("2026-12-10");

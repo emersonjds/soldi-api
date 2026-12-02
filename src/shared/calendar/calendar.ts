@@ -50,3 +50,10 @@ export const faturaDue = (on: string, closingDay: number, dueDay: number): strin
   const closes = on < dueDate(month, closingDay) ? month : addMonths(month, 1);
   return dueDate(dueDay > closingDay ? closes : addMonths(closes, 1), dueDay);
 };
+/** D35: the parcela `month` holds when parcela `installments` falls in `lastMonth`. */
+export const installmentOf = (month: string, lastMonth: string, installments: number): number | null => {
+  const parcela = installments - (monthIndex(lastMonth) - monthIndex(month));
+  return parcela >= 1 && parcela <= installments ? parcela : null;
+};
+export const earliest = (first: string, second: string): string => (first < second ? first : second);
+export const latest = (first: string, second: string): string => (first > second ? first : second);

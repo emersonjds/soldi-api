@@ -1,0 +1,103 @@
+import { z } from "zod";
+
+import { transactionResponse } from "../transactions/schemas.ts";
+
+const uuid = z.string().meta({ format: "uuid" });
+
+/** A hyphenated UUID, lowercased as PostgreSQL returns it (same rule as the bills slice). */
+const uuidInput = uuid
+  .refine((text) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text), {
+    message: "must be a UUID",
+  })
+  .transform((text) => text.toLowerCase());
+
+const calendarDate = z.string().meta({ format: "date" });
+
+const tier = z.enum(["red", "light_red", "yellow", "light_green", "green"]);
+
+export const monthParams = z.object({ month: z.string() });
+
+export const faturaParams = z.object({ month: z.string(), card_id: uuidInput });
+
+export const updateMonthNoteBody = z.strictObject({ note: z.string() });
+
+const daySchema = z.object({
+  date: calendarDate,
+  income: z.string(),
+  withdrawn: z.string(),
+  bills: z.string(),
+  daily: z.string(),
+  previsto: z.string(),
+  balance: z.string(),
+  tier,
+  projected_balance: z.string(),
+  projected_tier: tier,
+  is_today: z.boolean(),
+  is_future: z.boolean(),
+});
+
+const billOfMonthSchema = z.object({
+  bill_id: uuid,
+  name: z.string(),
+  icon: z.string(),
+  color: z.string(),
+  amount: z.string(),
+  due_date: calendarDate,
+  paid: z.boolean(),
+  transaction_id: uuid.nullable(),
+  overdue: z.boolean(),
+  lands_on: calendarDate.nullable(),
+  is_card: z.boolean(),
+  installment: z.int().nullable(),
+  installments: z.int().nullable(),
+  variable: z.boolean(),
+  adjusted: z.boolean(),
+  skipped: z.boolean(),
+});
+
+const totalsSchema = z.object({ income: z.string(), spent: z.string(), saved: z.string(), performance: z.string() });
+
+const savingsSchema = z.object({ saved: z.string(), rate_pct: z.string().nullable() });
+
+const monthViewFields = {
+  month: z.string(),
+  days: z.array(daySchema),
+  balance_today: z.string(),
+  balance_today_tier: tier,
+  totals: totalsSchema,
+  projected_balance: z.string(),
+  projected_tier: tier,
+};
+
+const monthViewSchema = z.object({
+  ...monthViewFields,
+  bills_of_month: z.array(billOfMonthSchema),
+  savings: savingsSchema,
+});
+
+/** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
+export const monthViewResponse = z.object({
+  ...monthViewFields,
+  bills_of_month: z.array(
+    billOfMonthSchema.partial({ transaction_id: true, lands_on: true, installment: true, installments: true }),
+  ),
+  savings: savingsSchema.partial({ rate_pct: true }),
+});
+
+const faturaAheadSchema = z.object({ month: z.string(), total: z.string() });
+
+export const cardFaturaResponse = z.object({
+  month: z.string(),
+  total: z.string(),
+  carried: z.string(),
+  paid: z.string(),
+  entries: z.array(transactionResponse),
+  ahead: z.array(faturaAheadSchema),
+});
+
+export type Tier = z.infer<typeof tier>;
+export type Day = z.infer<typeof daySchema>;
+export type BillOfMonth = z.infer<typeof billOfMonthSchema>;
+export type MonthView = z.infer<typeof monthViewSchema>;
+export type CardFatura = z.infer<typeof cardFaturaResponse>;
+export type UpdateMonthNote = z.infer<typeof updateMonthNoteBody>;
