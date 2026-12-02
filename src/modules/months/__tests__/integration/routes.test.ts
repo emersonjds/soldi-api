@@ -3,9 +3,9 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import type { Session } from "../../../../../test/harness.ts";
-import { addMonths, firstOf, latest } from "../../../../shared/calendar/calendar.ts";
+import { addMonths, firstOf, latest, yearOf } from "../../../../shared/calendar/calendar.ts";
 import { Money } from "../../../../shared/money/money.ts";
-import { todaySaoPaulo } from "../../../../shared/today/today.ts";
+import { isCalendarDate, todaySaoPaulo } from "../../../../shared/today/today.ts";
 import {
   firstField,
   horizonEnd,
@@ -18,6 +18,8 @@ import {
 const { db, send, anotherUser, categoryId, openAt, created } = useTransactions();
 
 const today = (): string => todaySaoPaulo();
+/** The year of the first December after today's month. */
+const comingYear = (): number => yearOf(addMonths(firstOf(today()), 1));
 const monthText = (first: string): string => first.slice(0, 7);
 const monthUri = (month: string): string => `/api/months/${month}`;
 
@@ -331,9 +333,11 @@ describe("GET /api/months/{month}: bills", () => {
     await addBill(user, "Cartão", "300", 31, "Cartão");
     await addBill(user, "Luz", "100", 1, "Luz");
     await owingSince("2026-09-01");
+    let commonYear = yearOf(today()) + 1;
+    while (isCalendarDate(`${commonYear}-02-29`)) commonYear += 1;
 
     const october = await view(user, "2026-10");
-    const february = await view(user, "2027-02");
+    const february = await view(user, `${commonYear}-02`);
     const current = await view(user, monthText(today()));
 
     const rows = (month: Row) => billsOf(month).map((bill) => [bill.due_date, bill.overdue === true]);
@@ -342,7 +346,7 @@ describe("GET /api/months/{month}: bills", () => {
       ["2026-10-31", true],
     ]);
     expect(october.projected_balance).toBe("600.00");
-    expect(rows(february)[1]).toEqual(["2027-02-28", false]);
+    expect(rows(february)[1]).toEqual([`${commonYear}-02-28`, false]);
     const firstDue = String(billsOf(current)[0]?.due_date);
     expect(rows(current)[0]?.[1]).toBe(today() > firstDue);
   });
@@ -669,25 +673,27 @@ describe("GET /api/months/{month}: cards", () => {
 
   it("d28_a_december_spend_after_closing_is_januarys_fatura", async () => {
     const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-11-01");
+    await openAt(ana, "1000", `${monthsAhead(0)}-01`);
+    const [year, next] = [comingYear(), comingYear() + 1];
     const porto = await card(ana, "Porto");
-    await spend(ana, "2026-12-02", "20", porto);
-    await spend(ana, "2026-12-05", "40", porto);
+    await spend(ana, `${year}-12-02`, "20", porto);
+    await spend(ana, `${year}-12-05`, "40", porto);
 
-    const december = await view(ana, "2026-12");
-    const january = await view(ana, "2027-01");
+    const december = await view(ana, `${year}-12`);
+    const january = await view(ana, `${next}-01`);
 
-    expect(faturas(december)).toEqual([row("Porto", "20.00", "2026-12-10", false)]);
-    expect(faturas(january)).toEqual([row("Porto", "40.00", "2027-01-10", false)]);
+    expect(faturas(december)).toEqual([row("Porto", "20.00", `${year}-12-10`, false)]);
+    expect(faturas(january)).toEqual([row("Porto", "40.00", `${next}-01-10`, false)]);
     expect(january.projected_balance).toBe("940.00");
   });
 
   it("d28_a_card_parcela_lands_one_fatura_each_month", async () => {
     const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-11-01");
+    await openAt(ana, "1000", `${monthsAhead(0)}-01`);
+    const [year, next] = [comingYear(), comingYear() + 1];
     const porto = await card(ana, "Porto");
     await created(ana, {
-      date: "2026-11-05",
+      date: `${year}-11-05`,
       amount: "90",
       kind: "daily",
       installments: 3,
@@ -695,15 +701,15 @@ describe("GET /api/months/{month}: cards", () => {
       card_id: porto,
     });
 
-    const november = await view(ana, "2026-11");
-    const december = await view(ana, "2026-12");
-    const january = await view(ana, "2027-01");
-    const february = await view(ana, "2027-02");
+    const november = await view(ana, `${year}-11`);
+    const december = await view(ana, `${year}-12`);
+    const january = await view(ana, `${next}-01`);
+    const february = await view(ana, `${next}-02`);
 
     expect(faturas(november)).toEqual([]);
-    expect(faturas(december)).toEqual([row("Porto", "30.00", "2026-12-10", false)]);
-    expect(faturas(january)).toEqual([row("Porto", "30.00", "2027-01-10", false)]);
-    expect(faturas(february)).toEqual([row("Porto", "30.00", "2027-02-10", false)]);
+    expect(faturas(december)).toEqual([row("Porto", "30.00", `${year}-12-10`, false)]);
+    expect(faturas(january)).toEqual([row("Porto", "30.00", `${next}-01-10`, false)]);
+    expect(faturas(february)).toEqual([row("Porto", "30.00", `${next}-02-10`, false)]);
     expect(february.projected_balance).toBe("910.00");
   });
 
@@ -827,7 +833,7 @@ describe("months: open series (D36)", () => {
     await db().execute(sql`
       DELETE FROM transactions t USING users u
       WHERE u.id = t.user_id AND u.email = 'ana@example.com'
-        AND t.date > (now() AT TIME ZONE 'America/Sao_Paulo')::date + interval '1 month'`);
+        AND t.date > ${today()}::date + interval '1 month'`);
     expect((await rowsAndMonths("ana@example.com"))[0]).toBeLessThanOrEqual(2);
 
     const { status, body: forecast } = await ana.get(FORECAST);
