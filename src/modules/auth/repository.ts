@@ -216,7 +216,7 @@ export const deleteAllSessions = async (db: Executor, userId: string): Promise<v
   await db.delete(sessions).where(eq(sessions.userId, userId));
 };
 
-/** From `settings::repo::insert_defaults`; SOL-208 owns the settings table and may move it. */
+/** From `settings::repo::insert_defaults`; stays here because sign-up runs it in its own transaction and slices do not import each other's repositories. */
 export const insertDefaultSettings = async (db: Executor, userId: string): Promise<void> => {
   await db.insert(settings).values({ userId, openingDate: todaySaoPaulo() });
 };
