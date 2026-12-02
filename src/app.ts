@@ -9,6 +9,7 @@ import { cofrinhosRoutes } from "./modules/cofrinhos/routes.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
 import { monthsRoutes } from "./modules/months/routes.ts";
 import { onboardingRoutes } from "./modules/onboarding/routes.ts";
+import { reportsRoutes } from "./modules/reports/routes.ts";
 import { settingsRoutes } from "./modules/settings/routes.ts";
 import { transactionsRoutes } from "./modules/transactions/routes.ts";
 import { decorateCurrentUser, rejectCrossSiteWrites } from "./shared/auth/auth.ts";
@@ -57,5 +58,6 @@ export const buildApp = async ({
   zodApp.register(monthsRoutes, { db, limiter });
   zodApp.register(cofrinhosRoutes, { db, limiter });
   zodApp.register(onboardingRoutes, { db, limiter });
+  zodApp.register(reportsRoutes, { db, limiter });
   return zodApp;
 };
