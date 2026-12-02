@@ -46,7 +46,7 @@ const {
   archiveCard,
   insertBill,
   insertPayment,
-  insertResgate,
+  withdraw,
   members,
   memberDates,
   trim,
@@ -373,7 +373,7 @@ describe("series scope", () => {
     const payment = await insertPayment(bill, "2026-11-05", "1500");
     const economia = await categoryId(user, "Economia");
     const deposit = await created(user, { date: "2026-11-01", amount: "100", kind: "bill", category_id: economia });
-    const resgate = await insertResgate(economia, "2026-11-02", "50");
+    const resgate = await withdraw(user, economia, "2026-11-02", "50");
 
     for (const [id, expected] of [
       [payment, "repeat-not-allowed-on-bill-payment"],
