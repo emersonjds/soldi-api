@@ -171,7 +171,7 @@ const anaWithRent = async (): Promise<[Session, Row]> => {
   return [ana, await create(ana, rent(await categoryId(ana, "Aluguel")))];
 };
 
-/** The bill's month override as `[amount, skipped]`, read by SQL (the month view is SOL-213). */
+/** The bill's month override as `[month, amount, skipped]`, read by SQL. */
 const monthRows = async (bill: Row): Promise<[string, unknown, boolean][]> => {
   const { rows } = await db().execute<{ month: string; amount: string | null; skipped: boolean }>(sql`
     SELECT month::text AS month, amount::text AS amount, skipped FROM bill_months
