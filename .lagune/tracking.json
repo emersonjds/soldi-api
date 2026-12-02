@@ -35,8 +35,7 @@
     {
       "name": "Internal error causes written to the server log",
       "paths": [
-        "src/shared/http/problem.ts",
-        "src/shared/observability/observability.ts"
+        "src/shared/http/problem.ts"
       ]
     },
     {
@@ -48,8 +47,7 @@
     {
       "name": "Dependency advisories are not checked in CI",
       "paths": [
-        ".github/workflows/ci.yml",
-        "package.json"
+        ".github/workflows/ci.yml"
       ]
     },
     {
