@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
 import type { Executor } from "../../shared/db/client.ts";
 import { transactions } from "../../shared/db/schema.ts";
@@ -104,7 +104,13 @@ export const findEntry = async (db: Executor, userId: string, id: string): Promi
   return row === undefined ? undefined : toTransaction(row);
 };
 
-export const insertEntry = async (db: Executor, userId: string, input: CreateTransaction): Promise<string> => {
+export const insertEntry = async (
+  db: Executor,
+  userId: string,
+  input: CreateTransaction,
+  seriesId: string | null,
+  every: RepeatEvery | null,
+): Promise<string> => {
   const rows = await db
     .insert(transactions)
     .values({
@@ -115,6 +121,10 @@ export const insertEntry = async (db: Executor, userId: string, input: CreateTra
       categoryId: input.category_id,
       note: input.note ?? null,
       cardId: input.card_id ?? null,
+      seriesId,
+      seriesEvery: every,
+      seriesOffset: (input.first_installment ?? 1) - 1,
+      seriesOpen: input.open_ended === true,
     })
     .returning({ id: transactions.id });
   return expectRow(rows).id;
@@ -147,15 +157,24 @@ export const deleteEntry = async (db: Executor, userId: string, id: string): Pro
   await db.delete(transactions).where(and(eq(transactions.userId, userId), eq(transactions.id, id)));
 };
 
-/** SOL-102: whether the entry is a deposit into or a resgate from an archived cofrinho. */
-export const movesArchivedCofrinho = async (db: Executor, userId: string, id: string): Promise<boolean> => {
+/**
+ * SOL-102: whether entry `id`, or with `seriesId` that series' members dated `from` on, is a deposit into or a resgate
+ * from an archived cofrinho.
+ */
+export const movesArchivedCofrinho = async (
+  db: Executor,
+  userId: string,
+  id: string,
+  seriesId: string | null,
+  from: string,
+): Promise<boolean> => {
   const { rows } = await db.execute<{ archived: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM transactions t
       LEFT JOIN categories c ON c.user_id = t.user_id AND c.id = t.category_id
       LEFT JOIN categories p ON p.user_id = c.user_id AND p.id = c.parent_id
       LEFT JOIN categories w ON w.user_id = t.user_id AND w.id = t.cofrinho_id
-      WHERE t.user_id = ${userId} AND t.id = ${id}
+      WHERE t.user_id = ${userId} AND (t.id = ${id} OR (t.series_id = ${seriesId}::uuid AND t.date >= ${from}::date))
         AND ((t.kind = 'bill' AND c.archived_at IS NOT NULL AND p.is_savings AND p.kind = 'bill')
              OR w.archived_at IS NOT NULL)) AS archived`);
   return expectRow(rows).archived;
@@ -224,4 +243,148 @@ export const paidIn = async (db: Executor, userId: string, id: string, months: s
       WHERE user_id = ${userId} AND recurring_bill_id = ${id}
         AND date_trunc('month', date)::date = ANY(${sql.param(months)}::date[])) AS paid`);
   return expectRow(rows).paid;
+};
+
+/**
+ * Copies of `entry` on each of `dates`, in `seriesId`, with `amounts[i]` on `dates[i]`; they take the series'
+ * `series_open` and `series_offset` from a member already written.
+ */
+export const insertCopies = async (
+  db: Executor,
+  userId: string,
+  entry: CreateTransaction,
+  seriesId: string,
+  every: RepeatEvery,
+  dates: string[],
+  amounts: string[],
+): Promise<void> => {
+  await db.execute(sql`
+    INSERT INTO transactions
+        (user_id, date, amount, kind, category_id, note, series_id, card_id, series_every, series_open, series_offset)
+    SELECT ${userId}::uuid, c.d, c.a, ${entry.kind}::text, ${entry.category_id}::uuid, ${entry.note ?? null}::text,
+           ${seriesId}::uuid, ${entry.card_id ?? null}::uuid, ${every}::text, s.series_open, s.series_offset
+    FROM UNNEST(${sql.param(dates)}::date[], ${sql.param(amounts)}::numeric[]) AS c(d, a)
+    CROSS JOIN (SELECT series_open, series_offset FROM transactions
+                WHERE user_id = ${userId} AND series_id = ${seriesId} LIMIT 1) s`);
+};
+
+/** False when the entry is gone or already in a series. */
+export const setSeries = async (
+  db: Executor,
+  userId: string,
+  id: string,
+  seriesId: string,
+  every: RepeatEvery,
+  open: boolean,
+): Promise<boolean> => {
+  const rows = await db
+    .update(transactions)
+    .set({ seriesId, seriesEvery: every, seriesOpen: open, updatedAt: sql`now()` })
+    .where(and(eq(transactions.userId, userId), eq(transactions.id, id), isNull(transactions.seriesId)))
+    .returning({ id: transactions.id });
+  return rows.length === 1;
+};
+
+/** D36: opens or closes every member of the series. */
+export const setOpen = async (db: Executor, userId: string, seriesId: string, open: boolean): Promise<void> => {
+  await db
+    .update(transactions)
+    .set({ seriesOpen: open, updatedAt: sql`now()` })
+    .where(
+      and(eq(transactions.userId, userId), eq(transactions.seriesId, seriesId), ne(transactions.seriesOpen, open)),
+    );
+};
+
+/** D36: deletes the series' members after entry `id` dated `date`, in series order. */
+export const deleteAfter = async (
+  db: Executor,
+  userId: string,
+  seriesId: string,
+  date: string,
+  id: string,
+): Promise<void> => {
+  await db.execute(sql`
+    DELETE FROM transactions
+    WHERE user_id = ${userId} AND series_id = ${seriesId} AND (date, id) > (${date}::date, ${id}::uuid)`);
+};
+
+/**
+ * R6: the series' members dated after `from` take `entry`'s kind, category and note, its card with `card` (each keeps
+ * its own otherwise), and `amount` when given; without it each keeps its own (parcelas differ by the remainder).
+ */
+export const updateFollowing = async (
+  db: Executor,
+  userId: string,
+  seriesId: string,
+  from: string,
+  entry: CreateTransaction,
+  amount: string | null,
+  card: boolean,
+): Promise<void> => {
+  await db.execute(sql`
+    UPDATE transactions
+    SET amount = COALESCE(${amount}::numeric, amount), kind = ${entry.kind}, category_id = ${entry.category_id},
+        note = ${entry.note ?? null}, card_id = CASE WHEN ${card} THEN ${entry.card_id ?? null}::uuid ELSE card_id END,
+        updated_at = now()
+    WHERE user_id = ${userId} AND series_id = ${seriesId} AND date > ${from}::date`);
+};
+
+/** Deletes the series' members dated `from` on. */
+export const deleteFollowing = async (db: Executor, userId: string, seriesId: string, from: string): Promise<void> => {
+  await db.execute(sql`
+    DELETE FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId} AND date >= ${from}::date`);
+};
+
+/**
+ * D36: the last member of each of the user's open series whose next member falls by `until`, a month's last day: one
+ * step after the last member lands in the next member's month. A series whose card is archived stops growing (D28).
+ */
+export const openSeriesBehind = async (db: Executor, userId: string, until: string): Promise<string[]> => {
+  const { rows } = await db.execute<{ id: string }>(sql`
+    SELECT id FROM (
+      SELECT DISTINCT ON (series_id) id, date, series_every, card_id FROM transactions
+      WHERE user_id = ${userId} AND series_open ORDER BY series_id, date DESC, id DESC) last
+    WHERE last.date + CASE last.series_every WHEN 'week' THEN interval '7 days'
+                                             WHEN 'year' THEN interval '1 year'
+                                             ELSE interval '1 month' END <= ${until}::date
+      AND NOT EXISTS (SELECT 1 FROM recurring_bills card
+                      WHERE card.user_id = ${userId} AND card.id = last.card_id AND card.archived_at IS NOT NULL)`);
+  return rows.map((row) => row.id);
+};
+
+/** M3 (D32): the dates of the series' last four members, last first. */
+export const seriesEnd = async (db: Executor, userId: string, seriesId: string): Promise<string[]> => {
+  const { rows } = await db.execute<{ date: string }>(sql`
+    SELECT date::text AS date FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId}
+    ORDER BY date DESC, id DESC LIMIT 4`);
+  return rows.map((row) => row.date);
+};
+
+export type Member = { id: string; date: string; card_id: string | null };
+
+/** M1, D30b: the series' members dated `from` on, by `(date, id)`, with their card. */
+export const membersFrom = async (db: Executor, userId: string, seriesId: string, from: string): Promise<Member[]> => {
+  const { rows } = await db.execute<Member>(sql`
+    SELECT id, date::text AS date, card_id FROM transactions
+    WHERE user_id = ${userId} AND series_id = ${seriesId} AND date >= ${from}::date
+    ORDER BY date, id`);
+  return rows;
+};
+
+/** M1, M6: `dates[i]` onto entry `ids[i]`; nothing else changes. */
+export const setDates = async (db: Executor, userId: string, ids: string[], dates: string[]): Promise<void> => {
+  await db.execute(sql`
+    UPDATE transactions t SET date = m.date, updated_at = now()
+    FROM UNNEST(${sql.param(ids)}::uuid[], ${sql.param(dates)}::date[]) AS m(id, date)
+    WHERE t.user_id = ${userId} AND t.id = m.id`);
+};
+
+/** L3: deletes the series' members positioned after `keep` by `(date, id)`, `series_offset` counted. */
+export const deleteBeyond = async (db: Executor, userId: string, seriesId: string, keep: number): Promise<void> => {
+  await db.execute(sql`
+    DELETE FROM transactions WHERE user_id = ${userId} AND id IN (
+      SELECT id FROM (
+        SELECT id, series_offset + row_number() OVER (ORDER BY date, id) AS position
+        FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId}) m
+      WHERE m.position > ${keep})`);
 };
