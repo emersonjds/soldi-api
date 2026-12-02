@@ -88,12 +88,11 @@ const faturas = (month: Row): unknown[][] =>
 
 const row = (name: string, amount: string, due: string, paid: boolean): unknown[] => [name, amount, due, true, paid];
 
-/** The user's stored notes, `[YYYY-MM, note]` by month. */
-const notes = async (user: Session): Promise<[string, string][]> => {
-  const id = String((await user.get("/api/auth/me")).body.id);
-  const { rows } = await db().execute<{ month: string; note: string }>(sql`
-    SELECT to_char(month, 'YYYY-MM') AS month, note FROM month_notes WHERE user_id = ${id}::uuid ORDER BY month`);
-  return rows.map((stored) => [stored.month, stored.note]);
+/** The notes of 2026's savings year, `[YYYY-MM, note]` newest first. */
+const notes = async (user: Session): Promise<[unknown, unknown][]> => {
+  const { status, body } = await user.get("/api/reports/savings?year=2026");
+  expect(status, JSON.stringify(body)).toBe(200);
+  return (body.months as Row[]).filter((month) => month.note !== null).map((month) => [month.month, month.note]);
 };
 
 /** The user's entries and the distinct months they fall in. */
@@ -657,11 +656,15 @@ describe("GET /api/months/{month}: cards", () => {
     await payCard(ana, porto, "2026-12", "2026-12-10", "60");
     const november = await view(ana, "2026-11");
     const december = await view(ana, "2026-12");
+    const { body: octoberReport } = await ana.get("/api/reports/categories?month=2026-10");
+    const { body: novemberReport } = await ana.get("/api/reports/categories?month=2026-11");
 
     expect(faturas(november)).toEqual([row("Porto", "30.00", "2026-11-10", true)]);
     expect(faturas(december)).toEqual([row("Porto", "60.00", "2026-12-10", true)]);
     expect(lastDay(december).balance).toBe("910.00");
     expect(december.projected_balance).toBe("910.00");
+    expect([(octoberReport.spending as Row[])[0]?.name, octoberReport.spent_total]).toEqual(["Mercado", "50.00"]);
+    expect([(novemberReport.spending as Row[])[0]?.name, novemberReport.spent_total]).toEqual(["Mercado", "40.00"]);
   });
 
   it("d28_a_december_spend_after_closing_is_januarys_fatura", async () => {
@@ -770,9 +773,8 @@ describe("PUT /api/months/{month}/note", () => {
     }
 
     expect(await notes(user)).toEqual([
-      ["2026-02", "antes da abertura"],
-      ["2026-03", "abertura"],
       ["2026-12", "previsto"],
+      ["2026-03", "abertura"],
     ]);
   });
 
