@@ -191,5 +191,6 @@ export const registerProblemHandlers = (app: FastifyInstance): void => {
     }
     return sendProblem(reply, toAppError(error));
   });
+  // Not dead behind the `*` catch-all: @fastify/static calls `callNotFound` for a missing docs asset.
   app.setNotFoundHandler((_request, reply) => sendProblem(reply, AppError.notFound()));
 };
