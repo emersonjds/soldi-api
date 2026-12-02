@@ -62,6 +62,23 @@ export const findActive = async (
   return row;
 };
 
+/** The user's category, archived too unless `active`, share-locked so a concurrent kind change finishes first. */
+export const findShared = async (
+  db: Executor,
+  userId: string,
+  id: string,
+  active: boolean,
+): Promise<Category | undefined> => {
+  const [row] = await db
+    .select(categoryColumns)
+    .from(categories)
+    .where(
+      and(eq(categories.userId, userId), eq(categories.id, id), active ? isNull(categories.archivedAt) : undefined),
+    )
+    .for("share");
+  return row;
+};
+
 export const hasChildren = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM categories WHERE user_id = ${userId} AND parent_id = ${id} AND archived_at IS NULL`);
 
