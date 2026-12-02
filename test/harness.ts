@@ -2,10 +2,10 @@ import { sql } from "drizzle-orm";
 import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 
-import { createTestDatabase } from "../../../../../test/database.ts";
-import { buildApp } from "../../../../app.ts";
-import type { Database } from "../../../../shared/db/client.ts";
-import { type Mailer, type RecordingMailer, recordingMailer, sentMessages } from "../../../../shared/mail/mail.ts";
+import { buildApp } from "../src/app.ts";
+import type { Database } from "../src/shared/db/client.ts";
+import { type Mailer, type RecordingMailer, recordingMailer, sentMessages } from "../src/shared/mail/mail.ts";
+import { createTestDatabase } from "./database.ts";
 
 export const PASSWORD = "correct horse";
 
@@ -51,11 +51,16 @@ export const lineOf = async (lines: string[], needle: string): Promise<string> =
 };
 
 const sessionOf = (app: App, cookie: string | undefined) => {
-  const call = async (method: "GET" | "POST", url: string, body?: Body) => {
+  const call = async (method: "GET" | "POST" | "PATCH", url: string, body?: Body) => {
     const response = await app.inject({ ...jsonRequest(url, cookie, body), method });
     return { status: response.statusCode, body: bodyOf(response) as Record<string, unknown> };
   };
-  return { cookie, get: (url: string) => call("GET", url), post: (url: string, body: Body) => call("POST", url, body) };
+  return {
+    cookie,
+    get: (url: string) => call("GET", url),
+    post: (url: string, body: Body) => call("POST", url, body),
+    patch: (url: string, body: Body) => call("PATCH", url, body),
+  };
 };
 
 export type Session = ReturnType<typeof sessionOf>;
@@ -66,7 +71,7 @@ const firstCookie = (response: LightMyRequestResponse): string => {
 };
 
 /** A database per file, emptied before each test, and an app per test with its own limiter and recording mailer. */
-export const useAuthApp = () => {
+export const useApp = () => {
   let testDatabase: Awaited<ReturnType<typeof createTestDatabase>>;
   let app: App;
   let mail: RecordingMailer;

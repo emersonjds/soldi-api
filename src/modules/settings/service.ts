@@ -1,0 +1,28 @@
+import type { Database, Executor } from "../../shared/db/client.ts";
+import { todaySaoPaulo } from "../../shared/today/today.ts";
+import { checkNeverNegative, lowestDays } from "../cofrinhos/service.ts";
+import { apply, suggest, suggestionWindow } from "./domain.ts";
+import * as repository from "./repository.ts";
+import type { Settings, Suggestion, UpdateSettings } from "./schemas.ts";
+
+export const getSettings = (db: Executor, userId: string): Promise<Settings> => repository.findSettings(db, userId);
+
+/** R-S: the pre-fill for the Diário previsto, or none (R-S3, X2). */
+export const suggestion = async (db: Executor, userId: string): Promise<Suggestion | null> => {
+  const { opening_date: opening } = await repository.findSettings(db, userId);
+  const window = suggestionWindow(todaySaoPaulo(), opening);
+  if (window === undefined) return null;
+  return suggest(await repository.cashDaily(db, userId, ...window), ...window);
+};
+
+/** The settings after `patch`; D58: a later opening date can drop a deposit a resgate spent. */
+export const updateSettings = (db: Database, userId: string, patch: UpdateSettings): Promise<Settings> =>
+  db.transaction(async (transaction) => {
+    const current = await repository.findSettings(transaction, userId);
+    const next = apply(current, patch);
+    const today = todaySaoPaulo();
+    const before = await lowestDays(transaction, userId, current.opening_date, today);
+    const saved = await repository.updateSettings(transaction, userId, next);
+    await checkNeverNegative(transaction, userId, saved.opening_date, today, before);
+    return saved;
+  });
