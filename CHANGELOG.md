@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- Bills ported from the Rust server: `GET`/`POST /api/bills`, `PATCH`/`DELETE /api/bills/{id}`, `POST`/`DELETE /api/bills/{id}/pay` and `PUT`/`DELETE /api/bills/{id}/months/{month}`, covering contas fixas, parceladas and credit cards, pay and unpay, per-month amounts and skips, with the same checks, money strings, lock order and ledger rows.
+- Every signed-in request catches up the bills auto-pay (D55), as `CurrentUser` does in Rust, after the write budget and without blocking an already caught-up user.
+- Calendar and card/fatura helpers moved to `src/shared/calendar` and `src/shared/db/cards.ts`, shared by bills and transactions.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-212.md`; a race in Parar that Rust shares is tracked as its own card.
+
 ## 0.11.0
 
 - Transaction series ported from the Rust server: repeats with monthly, weekly, yearly and daily steps, installments split toward zero with the rest on the last one, open-ended series that grow when read, resizing at the end, `scope=this|following|all` edits and deletes, and kind conversion, with the same date stepping, checks, lock order and all-or-nothing writes.
