@@ -10,13 +10,13 @@ import {
   latest,
   monthEnd,
   monthOf,
+  runsIn,
   utcDay,
   yearOf,
 } from "../../shared/calendar/calendar.ts";
 import { AppError } from "../../shared/http/problem.ts";
-import { Money } from "../../shared/money/money.ts";
+import { Money, percent, type Spending, totals } from "../../shared/money/money.ts";
 import type { CategoryKind } from "../categories/schemas.ts";
-import { percent, type Spending, totals } from "../reports/service.ts";
 import type { Settings } from "../settings/schemas.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import type { BillOfMonth, CardFatura, Day, MonthView, Tier } from "./schemas.ts";
@@ -185,13 +185,6 @@ const amountIn = (bill: MonthBill, all: Faturas, overrides: BillMonths, month: s
 
 const skipped = (overrides: BillMonths, bill: MonthBill, month: string): boolean =>
   overrides.get(monthKey(bill.id, month))?.skipped === true;
-
-/** D35: whether `month` (its first day) is inside the bill's run: up to `last_month`, from parcela 1. */
-export const runsIn = (bill: MonthBill, month: string): boolean => {
-  if (bill.last_month === null) return true;
-  if (bill.installments === null) return month <= bill.last_month;
-  return installmentOf(month, bill.last_month, bill.installments) !== null;
-};
 
 /** D35: the parcela a parcelado `bill` holds in the month of `due`. */
 const installmentIn = (bill: MonthBill, due: string): number | null =>

@@ -1,6 +1,4 @@
-import type { Decimal } from "decimal.js";
-
-import { Money } from "../../shared/money/money.ts";
+import { Money, type Spending } from "../../shared/money/money.ts";
 import type { CategoryKind } from "../categories/schemas.ts";
 
 /**
@@ -39,9 +37,6 @@ const flow = (sum: CategorySum): Flow => {
   return "spent";
 };
 
-/** Entradas (resgates out), Gastos and Guardado (deposits − resgates) of a month (D54). */
-export type Spending = { income: Decimal; spent: Decimal; saved: Decimal };
-
 export const spending = (sums: CategorySum[]): Spending => {
   const total: Spending = { income: new Money(0), spent: new Money(0), saved: new Money(0) };
   for (const sum of sums) {
@@ -53,15 +48,3 @@ export const spending = (sums: CategorySum[]): Spending => {
   }
   return total;
 };
-
-/** `Spending::totals`, as `soldi_types::money` serializes it. */
-export const totals = ({ income, spent, saved }: Spending) => ({
-  income: income.toFixed(2),
-  spent: spent.toFixed(2),
-  saved: saved.toFixed(2),
-  performance: income.minus(spent).minus(saved).toFixed(2),
-});
-
-/** `part` as a percentage of `whole` with one decimal, half to even; none when `whole` is 0. */
-export const percent = (part: Decimal, whole: Decimal): string | null =>
-  whole.isZero() ? null : new Money(part).times(100).div(whole).toFixed(1);
