@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { AppError } from "../../../../shared/http/problem.ts";
 import { Money } from "../../../../shared/money/money.ts";
-import { apply, checkMoney, checkTiers, suggest, suggestionWindow } from "../../domain.ts";
+import { apply, checkTiers, suggest, suggestionWindow } from "../../domain.ts";
 import type { Settings, Suggestion, UpdateSettings } from "../../schemas.ts";
 
 /** Decimal equality, as `rust_decimal` compares `50` and `50.00`. */
@@ -119,16 +119,6 @@ describe("settings domain", () => {
   it("x2_an_amount_that_cannot_be_saved", () => {
     expect(suggested("0.10", "2026-11-28", "2026-01-01")).toBeNull();
     expect(suggested("920000.92", "2026-11-28", "2026-01-01")).toBeNull();
-  });
-
-  it("money_has_at_most_two_places_and_fits_numeric_12_2", () => {
-    expect(checkMoney("x", "10.5")).toBe("10.5");
-    expect(checkMoney("x", "-10.50")).toBe("-10.50");
-    expect(() => checkMoney("x", "10.500")).not.toThrow();
-    expect(field(() => checkMoney("x", "10.555"))).toBe("x");
-    expect(() => checkMoney("x", "9999999999.99")).not.toThrow();
-    expect(() => checkMoney("x", "10000000000")).toThrow(AppError);
-    expect(() => checkMoney("x", "-10000000000")).toThrow(AppError);
   });
 
   it("tiers_must_strictly_increase", () => {

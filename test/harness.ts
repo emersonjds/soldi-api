@@ -51,7 +51,7 @@ export const lineOf = async (lines: string[], needle: string): Promise<string> =
 };
 
 const sessionOf = (app: App, cookie: string | undefined) => {
-  const call = async (method: "GET" | "POST" | "PATCH", url: string, body?: Body) => {
+  const call = async (method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, body?: Body) => {
     const response = await app.inject({ ...jsonRequest(url, cookie, body), method });
     return { status: response.statusCode, body: bodyOf(response) as Record<string, unknown> };
   };
@@ -60,6 +60,11 @@ const sessionOf = (app: App, cookie: string | undefined) => {
     get: (url: string) => call("GET", url),
     post: (url: string, body: Body) => call("POST", url, body),
     patch: (url: string, body: Body) => call("PATCH", url, body),
+    put: (url: string, body: Body) => call("PUT", url, body),
+    delete: (url: string) => call("DELETE", url),
+    /** A GET answering a JSON array. */
+    list: async (url: string): Promise<Body[]> =>
+      (await app.inject({ ...jsonRequest(url, cookie), method: "GET" })).json<Body[]>(),
   };
 };
 
