@@ -75,6 +75,13 @@ describe("AppError", () => {
     expect(shapeOf(signIn, 5).errors?.[0]?.field).toBe("body");
   });
 
+  it("a_nested_unknown_or_missing_field_is_named_by_its_own_key", () => {
+    const bills = z.object({ bills: z.array(z.strictObject({ name: z.string(), due_day: z.int() })) });
+
+    expect(shapeOf(bills, { bills: [{ name: "x", due_day: 1, foo: 1 }] }).errors?.[0]?.field).toBe("foo");
+    expect(shapeOf(bills, { bills: [{ due_day: 1 }] }).errors?.[0]?.field).toBe("name");
+  });
+
   it("a_non_object_body_is_named_a_json_object", () => {
     const problem = shapeOf(z.strictObject({ email: z.string() }), 5);
 

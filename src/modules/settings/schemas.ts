@@ -3,14 +3,14 @@ import { z } from "zod";
 import { isDecimal } from "../../shared/money/money.ts";
 import { isCalendarDate } from "../../shared/today/today.ts";
 
-const currency = z.enum(["BRL", "USD", "GBP", "EUR"]);
+export const currency = z.enum(["BRL", "USD", "GBP", "EUR"]);
 
 /** `rust_decimal::serde::str_option`: a decimal string; a JSON number is refused. */
-const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
+export const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
 const calendarDate = z.string().meta({ format: "date" });
 
-const dateInput = calendarDate.refine(isCalendarDate, { message: "must be a YYYY-MM-DD date" });
+export const dateInput = calendarDate.refine(isCalendarDate, { message: "must be a YYYY-MM-DD date" });
 
 /** `null` on a field that cannot be cleared means absent, as serde reads `Option` without a nested one. */
 export const updateSettingsBody = z.strictObject({
