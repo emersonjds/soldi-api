@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Settings ported from the Rust server: `GET`/`PATCH /api/settings` and `GET /api/settings/daily-estimate-suggestion`, with the same field checks and order, money as strings with at most two places, `null` on a field that cannot be cleared read as absent, and unknown fields refused.
+- The daily-estimate suggestion uses the same window (three months back, never before the opening date, at least 28 days) and rounds half to even (D7), with "today" in São Paulo (D13).
+- A settings change that would take any cofrinho below zero is refused (D58), checked under the same row lock and transaction as in Rust.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-208.md` (among them, `_` digit separators in money strings answer 422).
+
 ## 0.7.0
 
 - Account deletion ported from the Rust server: `DELETE /api/me` checks the current password (or the dummy hash when none is stored), deletes the user and, through the foreign-key cascades, every row they own in one statement, and answers 204 with an expired session cookie. A password changed since the check deletes nothing. It spends the password-change budget and stays exempt from the spent write budget, as in Rust.

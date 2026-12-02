@@ -2,10 +2,18 @@ import { sql } from "drizzle-orm";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 
+import {
+  expectRateLimited,
+  forwarded,
+  jsonRequest,
+  lineOf,
+  PASSWORD,
+  tokenIn,
+  useApp,
+} from "../../../../../test/harness.ts";
 import { server } from "../../../../../test/msw.ts";
 import { RESEND_URL, sentMessages } from "../../../../shared/mail/mail.ts";
 import { hashToken } from "../../domain.ts";
-import { expectRateLimited, forwarded, jsonRequest, lineOf, PASSWORD, tokenIn, useAuthApp } from "./harness.ts";
 
 const NEW_PASSWORD = "battery staple";
 
@@ -19,7 +27,7 @@ const expectInvalidLink = ({ status, body }: { status: number; body: Record<stri
 };
 
 describe("password reset", () => {
-  const harness = useAuthApp();
+  const harness = useApp();
   const { send, post, anotherUser, signIn } = harness;
 
   const requestReset = (email: string) => post("/api/auth/password-reset", { email });
