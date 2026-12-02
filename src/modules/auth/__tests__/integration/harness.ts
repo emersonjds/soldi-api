@@ -26,11 +26,11 @@ export const forwarded = (request: InjectOptions, from: string): InjectOptions =
 
 export const bodyOf = (response: LightMyRequestResponse): unknown => (response.body === "" ? null : response.json());
 
-export const expectRateLimited = (response: LightMyRequestResponse) => {
+export const expectRateLimited = (response: LightMyRequestResponse, windowSeconds: number) => {
   expect(response.statusCode).toBe(429);
   const retryAfter = Number(response.headers["retry-after"]);
   expect(retryAfter).toBeGreaterThanOrEqual(1);
-  expect(retryAfter).toBeLessThanOrEqual(3600);
+  expect(retryAfter).toBeLessThanOrEqual(windowSeconds);
   expect(response.json()).toMatchObject({ type: "urn:soldi:error:rate-limited" });
 };
 
