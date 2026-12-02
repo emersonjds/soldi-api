@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Auth slice ported from the Rust server: `POST /api/auth/sign-up`, `sign-in`, `sign-out`, `sign-out-everywhere`, `GET /api/auth/me`, `POST /api/me/tour-seen`, `PATCH /api/me` and `POST /api/me/password`, with the same `__Host-soldi_session` (30 days) and `__Host-soldi_device` (180 days) cookies, SHA-256 session token hashes and argon2id (m=19456, t=2, p=1) hashes, so users and sessions written by either server work on the other.
+- Sign-in limits per IP, per e-mail and IP, and per e-mail unless the device is trusted; unknown e-mails are checked against a dummy hash (D41). Sign-up seeds settings and the 41 default categories in its transaction.
+- `CurrentUser` resolves the session before the body is read and spends the write budget (D42); cross-site browser writes answer 403. One rate limiter is shared by the whole app.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-205.md` (the bills auto-pay catch-up in `CurrentUser` waits for SOL-212).
+
 ## 0.4.1
 
 - Every test lives in its module's `__tests__/unit` (pure) or `__tests__/integration` (database or app) folder, and each shared module is a folder; `pnpm test:unit` and `pnpm test:integration` run each layer, and a guard test fails on any loose `*.test.ts`.
