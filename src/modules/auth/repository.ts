@@ -14,15 +14,7 @@ import { expectRow } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { defaults } from "../categories/domain.ts";
 import { DEVICE_DAYS } from "./domain.ts";
-
-export type User = {
-  id: string;
-  email: string;
-  name: string;
-  onboarded: boolean;
-  tour_seen: boolean;
-  email_verified: boolean;
-};
+import type { User } from "./schemas.ts";
 
 export type UserWithHash = { user: User; passwordHash: string | null };
 
