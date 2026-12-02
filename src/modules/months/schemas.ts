@@ -55,7 +55,12 @@ const billOfMonthSchema = z.object({
   skipped: z.boolean(),
 });
 
-const totalsSchema = z.object({ income: z.string(), spent: z.string(), saved: z.string(), performance: z.string() });
+export const totalsSchema = z.object({
+  income: z.string(),
+  spent: z.string(),
+  saved: z.string(),
+  performance: z.string(),
+});
 
 const savingsSchema = z.object({ saved: z.string(), rate_pct: z.string().nullable() });
 
