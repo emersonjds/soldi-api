@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- Months ported from the Rust server: `GET /api/months/{month}`, `GET /api/months/{month}/faturas/{card_id}` and `PUT /api/months/{month}/note`, with the same days, running balance (one `GROUP BY date` query), projection, faturas with the D30a carry, unpaid bills and spending percentages.
+- Percentages print `0.0`, never `-0.0`, for a value that rounds to zero, as `rust_decimal` does.
+- Month pieces moved out of bills; pure calendar and money helpers live in `src/shared/calendar` and `src/shared/money`.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-213.md`; four Rust tests that depend on today's date were ported with pinned fixtures.
+
 ## 0.12.0
 
 - Bills ported from the Rust server: `GET`/`POST /api/bills`, `PATCH`/`DELETE /api/bills/{id}`, `POST`/`DELETE /api/bills/{id}/pay` and `PUT`/`DELETE /api/bills/{id}/months/{month}`, covering contas fixas, parceladas and credit cards, pay and unpay, per-month amounts and skips, with the same checks, money strings, lock order and ledger rows.
