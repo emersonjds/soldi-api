@@ -101,6 +101,7 @@ const deliver = async (
     }),
     signal: AbortSignal.timeout(10_000),
   });
+  await response.body?.cancel();
   if (!response.ok) throw new Error(`HTTP status ${response.status} from ${RESEND_URL}`);
 };
 
