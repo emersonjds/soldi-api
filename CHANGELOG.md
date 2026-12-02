@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.1
+
+- A wrong method on a known path answers an empty 405 with `Allow` in the Rust order (GET adds HEAD), a static segment wins over a parameter as in axum, and unknown paths answer a compressed 404 problem+json before the body is read.
+- `application/*+json` bodies parse as JSON with axum's rule, and a body-less JSON request without a content type answers 400 after the path is checked, as in Rust.
+- Ids are accepted in the hyphenated, simple, braced and URN forms, in any case, and normalized, through one shared `uuidInput`.
+- Remaining differences (serde vs zod error texts, query vs body check order) are listed in `docs/specs/cards/SOL-227.md` for the SOL-220 parity run.
+
 ## 0.17.0
 
 - Reports ported from the Rust server: `GET /api/reports/categories`, `/api/reports/savings` and `/api/reports/year`, with the same sums, shares (half to even), savings rules for resgates, cofrinhos and fatura payments, month notes, ordering and two or three queries per request.
