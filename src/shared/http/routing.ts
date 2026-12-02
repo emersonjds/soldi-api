@@ -41,7 +41,10 @@ export const registerFallbacks = (app: FastifyInstance): void => {
     const urls = routePath === "" && prefixTrailingSlash !== "no-slash" ? [url, `${url}/`] : [url];
     for (const routeUrl of urls) {
       const known = knownPaths.get(routeUrl) ?? { segments: routeUrl.split("/"), methods: [] };
-      for (const routeMethod of [method].flat().flatMap((name) => (name === "GET" ? ["GET", "HEAD"] : [name]))) {
+      const methods = [method].flat();
+      // @fastify/static declares `["HEAD", "GET"]`; axum's `get` lists `GET,HEAD`.
+      const ordered = methods.filter((name) => name !== "HEAD" || !methods.includes("GET"));
+      for (const routeMethod of ordered.flatMap((name) => (name === "GET" ? ["GET", "HEAD"] : [name]))) {
         if (!known.methods.includes(routeMethod)) known.methods.push(routeMethod);
       }
       knownPaths.set(routeUrl, known);
