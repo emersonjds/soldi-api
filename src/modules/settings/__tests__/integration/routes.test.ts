@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import { type Session, useAuthApp } from "../../../../../test/harness.ts";
+import { type Session, useApp } from "../../../../../test/harness.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 
-const { db, send, anotherUser } = useAuthApp();
+const { db, send, anotherUser } = useApp();
 
 const SUGGESTION = "/api/settings/daily-estimate-suggestion";
 
