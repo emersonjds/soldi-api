@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseEnv } from "./env.ts";
+import { parseEnv } from "../../env.ts";
 
 const databaseUrl = "postgres://soldi:soldi@127.0.0.1:5442/soldi";
 
