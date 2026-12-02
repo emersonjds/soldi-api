@@ -123,6 +123,28 @@ export const createBill = (
   });
 };
 
+/** Checks and inserts the onboarding bills; errors name `bills[i].<field>`. */
+export const insertAll = async (db: Executor, userId: string, bills: CreateBill[]): Promise<void> => {
+  const checked = bills.map((bill, index) => check(bill, `bills[${index}].`));
+  // D28: a card is created from Contas fixas only.
+  const card = checked.findIndex((bill) => bill.closing_day != null);
+  if (card !== -1) throw AppError.invalid(`bills[${card}].closing_day`, "a card is added from Contas fixas");
+  // D35: `check` already refuses `last_month` without `installments`.
+  const parcelado = checked.findIndex((bill) => bill.installments != null);
+  if (parcelado !== -1) {
+    throw AppError.invalid(`bills[${parcelado}].installments`, "a parcelado conta fixa is added from Contas fixas");
+  }
+  // Cards are refused above and `check` requires a conta fixa's category.
+  const ids = checked.map((bill) => {
+    if (bill.category_id == null) throw new Error("a conta fixa always has a category");
+    return bill.category_id;
+  });
+  const allowed = await repository.billCategoryIds(db, userId, ids);
+  const refused = ids.findIndex((id) => !allowed.includes(id));
+  if (refused !== -1) throw notOneOfYourBillCategories(`bills[${refused}].category_id`);
+  await repository.insertAll(db, userId, checked);
+};
+
 export const updateBill = async (db: Executor, userId: string, id: string, patch: UpdateBill): Promise<Bill> => {
   const current = found(await repository.findBill(db, userId, id));
   // D28: a conta fixa never turns into a card, so its past payments keep their meaning.
