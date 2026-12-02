@@ -5,6 +5,8 @@ import { recurringBills, settings, transactions } from "../../shared/db/schema.t
 import { expectRow } from "../../shared/http/problem.ts";
 import type { Settings } from "./schemas.ts";
 
+type Currency = Settings["currency"];
+
 const settingsColumns = {
   opening_balance: settings.openingBalance,
   opening_date: settings.openingDate,
@@ -12,7 +14,7 @@ const settingsColumns = {
   tier_zero: settings.tierZero,
   tier_yellow: settings.tierYellow,
   tier_green: settings.tierGreen,
-  currency: settings.currency,
+  currency: sql<Currency>`${settings.currency}`,
   savings_target_pct: settings.savingsTargetPct,
   daily_estimate: settings.dailyEstimate,
   daily_estimate_on: settings.dailyEstimateOn,
