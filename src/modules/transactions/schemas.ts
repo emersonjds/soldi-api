@@ -4,21 +4,21 @@ import { isDecimal } from "../../shared/money/money.ts";
 import { isCalendarDate } from "../../shared/today/today.ts";
 import { categoryKind, categoryResponse } from "../categories/schemas.ts";
 
-const uuid = z.string().meta({ format: "uuid" });
+export const uuid = z.string().meta({ format: "uuid" });
 
 /** A hyphenated UUID, lowercased as PostgreSQL returns it (same rule as the categories slice). */
-const uuidInput = uuid
+export const uuidInput = uuid
   .refine((text) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text), {
     message: "must be a UUID",
   })
   .transform((text) => text.toLowerCase());
 
 /** `rust_decimal::serde::str`: a decimal string; a JSON number is refused. */
-const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
+export const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
-const calendarDate = z.string().meta({ format: "date" });
+export const calendarDate = z.string().meta({ format: "date" });
 
-const dateInput = calendarDate.refine(isCalendarDate, { message: "must be a YYYY-MM-DD date" });
+export const dateInput = calendarDate.refine(isCalendarDate, { message: "must be a YYYY-MM-DD date" });
 
 export const repeatEvery = z.enum(["month", "week", "year", "day"]);
 

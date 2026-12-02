@@ -60,12 +60,12 @@ const moto = async (user: Session, color: string): Promise<string> => {
 /** An entry of the category's owner, by SQL until the transaction routes are ported. */
 const log = async (
   categoryIdValue: string,
-  entry: { date: string; amount: string; kind: string; cofrinhoId?: string; billId?: string; cardId?: string },
+  entry: { date: string; amount: string; kind: string; billId?: string; cardId?: string },
 ): Promise<string> => {
   const { rows } = await db().execute<{ id: string }>(sql`
-    INSERT INTO transactions (user_id, date, amount, kind, category_id, cofrinho_id, recurring_bill_id, card_id)
+    INSERT INTO transactions (user_id, date, amount, kind, category_id, recurring_bill_id, card_id)
     SELECT user_id, ${entry.date}::date, ${entry.amount}::numeric, ${entry.kind}, id,
-      ${entry.cofrinhoId ?? null}::uuid, ${entry.billId ?? null}::uuid, ${entry.cardId ?? null}::uuid
+      ${entry.billId ?? null}::uuid, ${entry.cardId ?? null}::uuid
     FROM categories WHERE id = ${categoryIdValue}::uuid RETURNING id`);
   return String(rows[0]?.id);
 };
@@ -1188,13 +1188,10 @@ describe("deleting a cofrinho", () => {
 
   const deposit = (cofrinho: string, date: string, amount: string) => log(cofrinho, { date, amount, kind: "bill" });
 
-  const withdraw = async (user: Session, cofrinho: string, date: string, amount: string) =>
-    log(idOf(find(await user.list(`${CATEGORIES}?include_system=true`), "Resgate")), {
-      date,
-      amount,
-      kind: "income",
-      cofrinhoId: cofrinho,
-    });
+  const withdraw = async (user: Session, cofrinho: string, date: string, amount: string) => {
+    const { status, body } = await user.post(`/api/cofrinhos/${cofrinho}/withdraw`, { date, amount });
+    expect(status, JSON.stringify(body)).toBe(201);
+  };
 
   /** The day's net of the cofrinho owner's entries, until the months slice serves the day balance. */
   const dayBalance = async (user: Session, date: string): Promise<unknown> =>

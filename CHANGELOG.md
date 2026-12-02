@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0
+
+- Cofrinhos ported from the Rust server: `GET /api/cofrinhos`, `GET /api/cofrinhos/{category_id}/movements` and `POST /api/cofrinhos/{category_id}/withdraw`, with the same balances, targets, next contributions, movement paging and resgate checks; a resgate is dated today or earlier and never takes a cofrinho below zero (D58), also under concurrent requests, with the same lock order (D57).
+- The D57/D58 guard moved to `src/shared/db/cofrinhos.ts`, shared by settings, categories, transactions and cofrinhos.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-215.md`.
+
 ## 0.15.0
 
 - Forecast ported from the Rust server: `GET /api/forecast` walks each day from today (or the opening date, when later) to the end of the eleventh month ahead, with the month view's running balance, landed unpaid bills and previsto, after growing open series, with the same four reads whatever the horizon.

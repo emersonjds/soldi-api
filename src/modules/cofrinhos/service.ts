@@ -1,49 +1,81 @@
-import type { Executor } from "../../shared/db/client.ts";
-import { lockEntries } from "../../shared/db/locks.ts";
-import * as domain from "./domain.ts";
+import { firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
+import type { Database, Executor } from "../../shared/db/client.ts";
+import { checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
+import { AppError } from "../../shared/http/problem.ts";
+import { Money } from "../../shared/money/money.ts";
+import { todaySaoPaulo } from "../../shared/today/today.ts";
+import type { Category } from "../categories/schemas.ts";
+import { findActive, isCofrinhoParent, savings } from "../categories/service.ts";
+import { saved } from "../months/service.ts";
+import { getSettings } from "../settings/service.ts";
+import type { Transaction } from "../transactions/schemas.ts";
+import { checkEntry, checkOpening, checkRoom, insertEntry, movements } from "../transactions/service.ts";
+import { cofrinhos, notACofrinho } from "./domain.ts";
 import * as repository from "./repository.ts";
+import type { Cofrinhos, Withdraw } from "./schemas.ts";
 
-/**
- * D58: each cofrinho's lowest day from `opening`, read under the caller's settings lock (B6), so a write checked
- * against it runs alone. The Rust server reads `opening` itself; the caller passes it here, holding the same lock.
- * ponytail: reads every cofrinho of the user; per-id filter if one user's cofrinho days outgrow a query.
- */
-export const lowestDays = async (
-  db: Executor,
-  userId: string,
-  opening: string,
-  today: string,
-): Promise<domain.LowestDays> => {
-  const days = new Map<string, [string, string][]>();
-  for (const { cofrinho, date, amount } of await repository.cofrinhoDays(db, userId, opening, today)) {
-    const rows = days.get(cofrinho) ?? [];
-    rows.push([date, amount]);
-    days.set(cofrinho, rows);
-  }
-  return new Map([...days].map(([id, rows]) => [id, domain.lowest(rows, opening, today)]));
+/** `month` (`YYYY-MM`) picks `saved_this_month`; today's São Paulo month when absent. */
+export const listCofrinhos = async (db: Database, userId: string, month: string | undefined): Promise<Cofrinhos> => {
+  const today = todaySaoPaulo();
+  const first = month === undefined ? firstOf(today) : parseMonth(month);
+  const { opening_date: opening } = await getSettings(db, userId);
+  const rows = await repository.balances(db, userId, opening, today);
+  const savedThisMonth = await saved(db, userId, first, monthEnd(first));
+  const next = await repository.nextContributions(db, userId, today);
+  return cofrinhos(rows, savedThisMonth, next, today);
 };
 
-/** D58 (B3, B5): after a write, against `lowestDays` taken before it in the same transaction. */
-export const checkNeverNegative = async (
-  db: Executor,
-  userId: string,
-  opening: string,
-  today: string,
-  before: domain.LowestDays,
-): Promise<void> => domain.checkNeverNegative(before, await lowestDays(db, userId, opening, today));
+/** `Economia` or one of its active subcategories; 404 when the user has no such active category, 422 `not-a-cofrinho` for any other. */
+const findCofrinho = async (db: Executor, userId: string, id: string): Promise<Category> => {
+  const category = await findActive(db, userId, id);
+  if (category === undefined) throw AppError.notFound();
+  const parent = category.parent_id === null ? undefined : await findActive(db, userId, category.parent_id);
+  const economia = category.is_savings && category.kind === "bill";
+  if (!economia && !isCofrinhoParent(parent)) throw notACofrinho();
+  return category;
+};
 
-export { checkResgateDate } from "./domain.ts";
+/** D58: under the settings lock, the lowest days before, the resgate, the entry lock and ceiling, then the check after. */
+export const withdraw = (db: Database, userId: string, id: string, input: Withdraw): Promise<Transaction> =>
+  db.transaction(async (transaction) => {
+    const today = todaySaoPaulo();
+    const { opening_date: opening } = await getSettings(transaction, userId);
+    const before = await lowestDays(transaction, userId, opening, today);
+    const cofrinho = await findCofrinho(transaction, userId, id);
+    const resgate = await savings(transaction, userId, "income");
+    const entry = checkEntry({
+      date: input.date,
+      amount: input.amount,
+      kind: "income",
+      category_id: resgate.id,
+      note: input.note,
+    });
+    checkResgateDate(entry.date, today);
+    await checkOpening(transaction, userId, entry.date);
+    await checkRoom(transaction, userId, 1);
+    const transactionId = await insertEntry(transaction, userId, entry, null, null, null, cofrinho.id);
+    await checkNeverNegative(transaction, userId, opening, today, before);
+    return {
+      id: transactionId,
+      date: entry.date,
+      amount: new Money(entry.amount).toFixed(2),
+      kind: entry.kind,
+      category: resgate,
+      note: entry.note ?? null,
+      recurring_bill_id: null,
+      cofrinho_id: cofrinho.id,
+      series: null,
+      card_id: null,
+    };
+  });
 
-/** D57: an empty cofrinho no conta fixa saves into loses its deposits and resgates, under the entry lock. */
-export const eraseMovements = async (
-  db: Executor,
+export const listMovements = async (
+  db: Database,
   userId: string,
   id: string,
-  opening: string,
-  today: string,
-): Promise<void> => {
-  await lockEntries(db, userId);
-  domain.checkEmpty(await repository.balance(db, userId, id, opening, today));
-  domain.checkNoBill(await repository.hasBill(db, userId, id));
-  await repository.deleteMovements(db, userId, id);
+  limit: number,
+): Promise<Transaction[]> => {
+  if (limit < 1 || limit > 200) throw AppError.invalid("limit", "must be 1 to 200");
+  await findCofrinho(db, userId, id);
+  return movements(db, userId, id, limit);
 };
