@@ -1,5 +1,15 @@
 import { Decimal } from "decimal.js";
 
+import {
+  addMonths,
+  dueDate,
+  firstOf,
+  monthEnd,
+  monthIndex,
+  monthOf,
+  utcDay,
+  yearOf,
+} from "../../shared/calendar/calendar.ts";
 import { AppError, rejectNul } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { Category, CategoryKind } from "../categories/schemas.ts";
@@ -7,8 +17,6 @@ import type { CreateTransaction, RepeatEvery, Transaction } from "./schemas.ts";
 
 /** SOL-137: the entries one account may hold. */
 export const MAX_ENTRIES = 50_000;
-
-const yearOf = (date: string): number => Number(date.slice(0, 4));
 
 const checkNote = (note: string): string | null => {
   rejectNul("note", note);
@@ -92,52 +100,28 @@ export const quotaReached = (): AppError =>
 
 export const alreadyRepeated = (): AppError => AppError.rule("already-repeated", "This entry already repeats.");
 
+export const cannotBecomeBill = (): AppError =>
+  AppError.rule("cannot-become-bill", "Only a standalone Saída entry can become a recurring bill.");
+
+/** R8: only a `bill` entry outside any series, not yet a bill's payment, becomes a bill. */
+export const checkConvertible = (entry: Transaction): void => {
+  const standalone = entry.recurring_bill_id === null && entry.cofrinho_id === null && entry.series === null;
+  if (entry.kind !== "bill" || !standalone) throw cannotBecomeBill();
+};
+
+/** D44: a member of a monthly `bill` series off any card brings its series into a conta fixa. */
+export const checkSeriesConvertible = (entry: Transaction): void => {
+  const monthly = entry.series?.every === "month";
+  const loose = entry.recurring_bill_id === null && entry.cofrinho_id === null && entry.card_id === null;
+  if (entry.kind !== "bill" || !loose || !monthly) throw cannotBecomeBill();
+};
+
+export const seriesSharedMonth = (): AppError =>
+  AppError.rule("series-shared-month", "Two entries of this series fall in one month; delete one first.");
+
 export const checkKind = (kind: CategoryKind, category: Category): void => {
   if (kind !== category.kind) throw AppError.invalid("category_id", "must be a category of the entry's kind");
 };
-
-/** `months::domain::parse_month`: the first day of a `YYYY-MM` from 2000 to 2100. */
-export const parseMonth = (text: string): string => {
-  const shaped = /^\d{4}-(0[1-9]|1[0-2])$/.test(text);
-  const year = yearOf(text);
-  if (!shaped || year < 2000 || year > 2100) {
-    throw AppError.invalid("month", "must be a month as YYYY-MM from 2000 to 2100");
-  }
-  return `${text}-01`;
-};
-
-const utcDay = (year: number, monthIndex: number, day: number): string =>
-  new Date(Date.UTC(year, monthIndex, day)).toISOString().slice(0, 10);
-
-const monthIndexOf = (date: string): number => Number(date.slice(5, 7)) - 1;
-
-/** The month's last day. */
-export const monthEnd = (first: string): string => utcDay(yearOf(first), monthIndexOf(first) + 1, 0);
-
-/** `bills::domain::due_date`: `dueDay` clamped to the month of `month`. */
-export const dueDate = (month: string, dueDay: number): string => {
-  const last = monthEnd(month);
-  const day = Math.min(Math.max(dueDay, 1), Number(last.slice(8, 10)));
-  return utcDay(yearOf(month), monthIndexOf(month), day);
-};
-
-const nextMonth = (first: string): string => utcDay(yearOf(first), monthIndexOf(first) + 1, 1);
-
-export const firstOf = (date: string): string => `${date.slice(0, 7)}-01`;
-
-/**
- * D28: the due date of the fatura a spend dated `on` joins. A spend before the month's clamped closing day closes
- * this month, on or after it the next; the fatura is due in the closing month when `dueDay` is after `closingDay`,
- * else in the month after.
- */
-export const faturaDue = (on: string, closingDay: number, dueDay: number): string => {
-  const month = firstOf(on);
-  const closes = on < dueDate(month, closingDay) ? month : nextMonth(month);
-  return dueDate(dueDay > closingDay ? closes : nextMonth(closes), dueDay);
-};
-
-/** D30b: a paid fatura is frozen. */
-export const faturaPaid = (): AppError => AppError.rule("fatura-paid", "This fatura is already paid.");
 
 /** SOL-30: the inclusive dates of a `YYYY-MM` or a `YYYY` (years 2000 to 2100), or `null` for `all`. */
 export const period = (text: string): [string, string] | null => {
@@ -152,11 +136,10 @@ export const period = (text: string): [string, string] | null => {
 
 const dayOf = (date: string): number => Number(date.slice(8, 10));
 
-const addDays = (date: string, days: number): string => utcDay(yearOf(date), monthIndexOf(date), dayOf(date) + days);
+const addDays = (date: string, days: number): string => utcDay(yearOf(date), monthOf(date), dayOf(date) + days);
 
 /** The month `months` after `date`'s, on `day` clamped to it. */
-const monthsAfter = (date: string, months: number, day: number): string =>
-  dueDate(utcDay(yearOf(date), monthIndexOf(date) + months, 1), day);
+const monthsAfter = (date: string, months: number, day: number): string => dueDate(addMonths(date, months), day);
 
 const steps = (count: number): number[] => Array.from({ length: Math.max(count, 0) }, (_slot, index) => index + 1);
 
@@ -166,8 +149,6 @@ const within2100 = (dates: string[]): string[] => {
 };
 
 const daysBetween = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / 86_400_000;
-
-const monthIndex = (date: string): number => yearOf(date) * 12 + monthIndexOf(date);
 
 /** `months::domain::horizon_end`: the last day of the month eleven months after `today`'s. */
 export const horizonEnd = (today: string): string => monthEnd(monthsAfter(today, 11, 1));
@@ -202,7 +183,7 @@ export const seriesDay = (last: string, before: string | undefined): number =>
 export const yearlyDay = (last: string, earlier: string[]): number => {
   if (last !== monthEnd(last)) return dayOf(last);
   return earlier
-    .filter((date) => monthIndexOf(date) === monthIndexOf(last))
+    .filter((date) => monthOf(date) === monthOf(last))
     .reduce((largest, date) => Math.max(largest, dayOf(date)), dayOf(last));
 };
 
