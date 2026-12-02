@@ -2,7 +2,6 @@ import type { IncomingHttpHeaders } from "node:http";
 import { describe, expect, it } from "vitest";
 
 import { trim } from "../../../../shared/http/problem.ts";
-
 import {
   checkName,
   checkPassword,
