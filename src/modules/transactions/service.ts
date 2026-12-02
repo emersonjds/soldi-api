@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
+import { cardIsLive, checkFaturaOpen, faturaIsPaid } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError, toAppError } from "../../shared/http/problem.ts";
@@ -16,17 +18,12 @@ import {
   checkRepeatable,
   checkSeriesLength,
   copyOf,
-  faturaDue,
-  faturaPaid,
-  firstOf,
   growthDates,
   installmentAmounts,
   MAX_ENTRIES,
-  monthEnd,
   moved,
   openDates,
   openUntil,
-  parseMonth,
   period,
   periodStart,
   quotaReached,
@@ -35,29 +32,25 @@ import {
 import * as repository from "./repository.ts";
 import type { CreateTransaction, RepeatEvery, Scope, Transaction, UpdateTransaction } from "./schemas.ts";
 
-/** D30b: whether a spend on the card dated one of `dates` lands in a paid fatura. */
-const faturaIsPaid = async (
-  db: Executor,
-  userId: string,
-  cardId: string | null | undefined,
-  dates: string[],
-): Promise<boolean> => {
-  if (cardId == null) return false;
-  const card = await repository.findAnyCard(db, userId, cardId);
-  if (card === undefined) return false;
-  const months = dates.map((date) => firstOf(faturaDue(date, card.closing_day, card.due_day)));
-  return repository.paidIn(db, userId, cardId, months);
-};
-
-/** D30b: refuses when a spend on the card dated one of `dates` lands in a paid fatura. */
-const checkFaturaOpen = async (
-  db: Executor,
-  userId: string,
-  cardId: string | null | undefined,
-  dates: string[],
-): Promise<void> => {
-  if (await faturaIsPaid(db, userId, cardId, dates)) throw faturaPaid();
-};
+export {
+  cannotBecomeBill,
+  check as checkEntry,
+  checkConvertible,
+  checkSeriesConvertible,
+  MAX_ENTRIES,
+  seriesSharedMonth,
+} from "./domain.ts";
+export {
+  countPeriod,
+  deletePayment,
+  findEntry,
+  insertAutoPayments,
+  insertEntry,
+  linkBill,
+  linkSeries,
+  lockSeries,
+  seriesBlockers,
+} from "./repository.ts";
 
 /** D30b: refuses when the fatura of any `[card, date]` is paid; one check per card, in card order. */
 const checkFaturasOpen = async (db: Executor, userId: string, spends: [string | null, string][]): Promise<void> => {
@@ -137,7 +130,7 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
 };
 
 /** The opening date, read under the settings row lock the D58 checks share. */
-const checkOpening = async (db: Executor, userId: string, date: string): Promise<string> => {
+export const checkOpening = async (db: Executor, userId: string, date: string): Promise<string> => {
   const { opening_date: opening } = await getSettings(db, userId);
   if (date < opening) throw AppError.rule("before-opening-date", "The date is before the opening date.");
   return opening;
@@ -145,7 +138,7 @@ const checkOpening = async (db: Executor, userId: string, date: string): Promise
 
 /** D28: one of the caller's unarchived cards. */
 const checkCard = async (db: Executor, userId: string, cardId: string): Promise<void> => {
-  if (!(await repository.cardIsLive(db, userId, cardId))) {
+  if (!(await cardIsLive(db, userId, cardId))) {
     throw AppError.invalid("card_id", "must be one of your cards");
   }
 };
@@ -184,7 +177,7 @@ const lockedEntry = async (db: Executor, userId: string, id: string, scope: Scop
 };
 
 /** The one unique index on entries holds a bill to one payment a month. */
-const paidOnce = (error: unknown): never => {
+export const paidOnce = (error: unknown): never => {
   const appError = toAppError(error);
   if (appError.problem.status === 409) {
     throw AppError.conflict("bill-already-paid", "This bill is already paid this month.");
