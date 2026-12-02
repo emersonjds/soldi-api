@@ -1,4 +1,5 @@
 import type { Executor } from "../../shared/db/client.ts";
+import { lockEntries } from "../../shared/db/locks.ts";
 import * as domain from "./domain.ts";
 import * as repository from "./repository.ts";
 
@@ -31,6 +32,8 @@ export const checkNeverNegative = async (
   before: domain.LowestDays,
 ): Promise<void> => domain.checkNeverNegative(before, await lowestDays(db, userId, opening, today));
 
+export { checkResgateDate } from "./domain.ts";
+
 /** D57: an empty cofrinho no conta fixa saves into loses its deposits and resgates, under the entry lock. */
 export const eraseMovements = async (
   db: Executor,
@@ -39,7 +42,7 @@ export const eraseMovements = async (
   opening: string,
   today: string,
 ): Promise<void> => {
-  await repository.lockEntries(db, userId);
+  await lockEntries(db, userId);
   domain.checkEmpty(await repository.balance(db, userId, id, opening, today));
   domain.checkNoBill(await repository.hasBill(db, userId, id));
   await repository.deleteMovements(db, userId, id);
