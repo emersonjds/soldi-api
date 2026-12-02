@@ -95,9 +95,15 @@ export const cardFaturaResponse = z.object({
   ahead: z.array(faturaAheadSchema),
 });
 
+export const forecastResponse = z.object({
+  today: calendarDate,
+  days: z.array(z.object({ date: calendarDate, projected_balance: z.string(), projected_tier: tier })),
+});
+
 export type Tier = z.infer<typeof tier>;
 export type Day = z.infer<typeof daySchema>;
 export type BillOfMonth = z.infer<typeof billOfMonthSchema>;
 export type MonthView = z.infer<typeof monthViewSchema>;
 export type CardFatura = z.infer<typeof cardFaturaResponse>;
+export type Forecast = z.infer<typeof forecastResponse>;
 export type UpdateMonthNote = z.infer<typeof updateMonthNoteBody>;

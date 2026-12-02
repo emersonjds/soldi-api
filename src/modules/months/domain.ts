@@ -6,6 +6,7 @@ import {
   earliest,
   faturaDue,
   firstOf,
+  horizonEnd,
   installmentOf,
   latest,
   monthEnd,
@@ -19,7 +20,7 @@ import { Money, percent, type Spending, totals } from "../../shared/money/money.
 import type { CategoryKind } from "../categories/schemas.ts";
 import type { Settings } from "../settings/schemas.ts";
 import type { Transaction } from "../transactions/schemas.ts";
-import type { BillOfMonth, CardFatura, Day, MonthView, Tier } from "./schemas.ts";
+import type { BillOfMonth, CardFatura, Day, Forecast, MonthView, Tier } from "./schemas.ts";
 
 /** What the ledger holds for one kind on one date; `withdrawn` marks the resgates' sum and `card_id` the spends on a card (D28). */
 export type DaySum = { date: string; kind: CategoryKind; withdrawn: boolean; card_id: string | null; amount: string };
@@ -367,7 +368,7 @@ export const monthView = (input: MonthInput): MonthView => {
   for (let date = month; date <= end; date = nextDay(date)) {
     const flow = flows.get(date) ?? noFlows();
     balance = balance.plus(net(flow));
-    pending = pending.plus(lands.get(date) ?? 0);
+    pending = pending.plus(lands.get(date) ?? new Money(0));
     const previsto = previstoOn(settings, today, date, flow.daily);
     estimated = estimated.plus(previsto);
     const projected = balance.minus(pending).minus(estimated);
@@ -401,4 +402,39 @@ export const monthView = (input: MonthInput): MonthView => {
     bills_of_month: billsOfMonth,
     savings: { saved: money(input.spending.saved), rate_pct: percent(input.spending.saved, input.spending.income) },
   };
+};
+
+/** `sums` cover the opening date (a card's spends `cardsFrom` it) to `horizonEnd(today)`, `payments` and `billMonths` the opening date's month to it. */
+export type ForecastInput = {
+  settings: Settings;
+  sums: DaySum[];
+  bills: MonthBill[];
+  billMonths: BillMonth[];
+  payments: Payment[];
+  today: string;
+};
+
+/** D16, D17: each day from today (the opening date, when later) to `horizonEnd`, walked like `monthView` with every unpaid month landed. */
+export const forecast = (input: ForecastInput): Forecast => {
+  const { settings, sums, bills, payments, today } = input;
+  const overrides = billMonths(input.billMonths);
+  const all = faturas(bills, sums, payments);
+  const flows = flowsByDay(sums, bills, settings.opening_date);
+  const from = latest(today, settings.opening_date);
+  const to = horizonEnd(today);
+  const unpaidMonths = unpaid(bills, all, overrides, payments, settings.opening_date, today, to);
+  const [landedBefore, lands] = landing(unpaidMonths, from, to);
+  let pending = landedBefore;
+  let estimated = estimatedBefore(settings, today, flows, from);
+  let balance = balanceOver(settings, flows, (date) => date < from);
+  const days: Forecast["days"] = [];
+  for (let date = from; date <= to; date = nextDay(date)) {
+    const flow = flows.get(date) ?? noFlows();
+    balance = balance.plus(net(flow));
+    pending = pending.plus(lands.get(date) ?? 0);
+    estimated = estimated.plus(previstoOn(settings, today, date, flow.daily));
+    const projected = balance.minus(pending).minus(estimated);
+    days.push({ date, projected_balance: money(projected), projected_tier: tier(projected, settings) });
+  }
+  return { today, days };
 };

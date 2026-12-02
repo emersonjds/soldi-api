@@ -962,7 +962,7 @@ describe("series on cards", () => {
 
     expect((fixed.series as Row).open_ended).toBe(true);
     expect([subscription.card_id, (subscription.series as Row).open_ended]).toEqual([porto, true]);
-    await month(ana, thisMonth());
+    expect((await ana.get("/api/forecast")).status).toBe(200);
     for (const series of [three, subscription]) {
       expect(await members(series)).toBe(12);
       expect((await member(ana, series, 12)).card_id).toBe(porto);
@@ -975,7 +975,7 @@ describe("series on cards", () => {
     const { status, body: problem } = await ana.patch(uri(two), { open_ended: true });
     expect(status, JSON.stringify(problem)).toBe(422);
     expect(firstField(problem)).toBe("card_id");
-    await month(ana, thisMonth());
+    expect((await ana.get("/api/forecast")).status).toBe(200);
     expect(await members(subscription)).toBe(behindNow);
     expect(await members(hers)).toBe(12);
     expect((await member(bia, hers, 12)).card_id).toBeNull();
@@ -1176,7 +1176,7 @@ describe("series scope all", () => {
 describe("open series", () => {
   /** Reads the ledger's current month, which grows the user's open series through the horizon. */
   const grow = async (user: Session) => {
-    const { status } = await user.get(`${TRANSACTIONS}?month=${thisMonth()}`);
+    const { status } = await user.get("/api/forecast");
     expect(status).toBe(200);
   };
 
@@ -1211,7 +1211,7 @@ describe("open series", () => {
     const lock = await holdSeries(salary);
 
     const [reads] = await Promise.all([
-      Promise.all([ana.get(`${TRANSACTIONS}?month=${thisMonth()}`), ana.get(`${TRANSACTIONS}?month=${thisMonth()}`)]),
+      Promise.all([ana.get("/api/forecast"), ana.get("/api/forecast")]),
       releaseWhenWaiting(lock, 2),
     ]);
 
