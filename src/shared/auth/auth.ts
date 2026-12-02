@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest, onRequestHookHandler } from "fastify";
+import type { FastifyInstance, FastifyRequest, onRequestHookHandler, preParsingHookHandler } from "fastify";
 
 import { hashToken, isCrossSiteWrite, sessionToken } from "../../modules/auth/domain.ts";
 import { findByToken } from "../../modules/auth/repository.ts";
@@ -33,6 +33,14 @@ export const signedIn =
   async (request: FastifyRequest): Promise<void> => {
     request.setDecorator(CURRENT_USER, await currentUser(request, db, limiter));
   };
+
+/** Route `preParsing` hook for routes the Rust server gives no `JsonBody`: whatever body arrives is never parsed. */
+export const ignoreBody: preParsingHookHandler = async (request, _reply, payload) => {
+  delete request.headers["content-type"];
+  delete request.headers["content-length"];
+  delete request.headers["transfer-encoding"];
+  return payload;
+};
 
 /** The caller resolved by `signedIn`. */
 export const userOf = (request: FastifyRequest): CurrentUser => request.getDecorator<CurrentUser>(CURRENT_USER);

@@ -150,6 +150,21 @@ describe("auth routes", () => {
     expect(me.body.type).toBe("urn:soldi:error:unauthorized");
   });
 
+  it("bodyless_routes_ignore_whatever_body_comes_with_them", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const cases = [
+      ["/api/me/tour-seen", ana.cookie, "application/json", ""],
+      ["/api/me/tour-seen", ana.cookie, "text/plain", "x"],
+      ["/api/auth/sign-out", ana.cookie, "application/json", "{"],
+      ["/api/auth/sign-out-everywhere", bia.cookie, "text/plain", "x"],
+    ] as const;
+    for (const [url, cookie = "", contentType, payload] of cases) {
+      const response = await send({ method: "POST", url, headers: { cookie, "content-type": contentType }, payload });
+      expect(response.statusCode, url).toBe(204);
+    }
+  });
+
   it("sign_up_seeds_settings_and_default_categories_in_its_transaction", async () => {
     await anotherUser("ana@example.com");
 
