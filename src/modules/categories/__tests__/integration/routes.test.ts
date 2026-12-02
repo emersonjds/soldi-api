@@ -73,8 +73,9 @@ const log = async (
 /** A conta fixa of the category's owner, by SQL until the bill routes are ported. */
 const insertBill = async (categoryIdValue: string, name: string): Promise<string> => {
   const { rows } = await db().execute<{ id: string }>(sql`
-    INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day)
-    SELECT user_id, id, ${name}, 200, 5 FROM categories WHERE id = ${categoryIdValue}::uuid RETURNING id`);
+    INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day, active_since, auto_paid_through)
+    SELECT user_id, id, ${name}, 200, 5, ${todaySaoPaulo()}::date, ${todaySaoPaulo()}::date - 1
+    FROM categories WHERE id = ${categoryIdValue}::uuid RETURNING id`);
   return String(rows[0]?.id);
 };
 
