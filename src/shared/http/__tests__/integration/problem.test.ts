@@ -78,7 +78,7 @@ describe("AppError", () => {
   });
 
   it("a_pool_timeout_is_busy_with_retry_after", async () => {
-    const pool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeoutMillis: 50 });
+    const pool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeoutMillis: 500 });
     const held = await pool.connect();
     const error = await caught(() => drizzle({ client: pool }).execute(sql`SELECT 1`));
     held.release();
@@ -91,7 +91,7 @@ describe("AppError", () => {
   });
 
   it("a_pool_timeout_opening_a_transaction_is_busy_with_retry_after", async () => {
-    const pool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeoutMillis: 50 });
+    const pool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeoutMillis: 500 });
     const held = await pool.connect();
     const error = await caught(() =>
       drizzle({ client: pool }).transaction((transaction) => transaction.execute(sql`SELECT 1`)),
