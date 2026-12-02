@@ -1,4 +1,5 @@
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
+import type { PgDatabase } from "drizzle-orm/pg-core";
 import { Pool } from "pg";
 
 export const createDatabase = (url: string) => {
@@ -7,3 +8,5 @@ export const createDatabase = (url: string) => {
 };
 
 export type Database = ReturnType<typeof createDatabase>["db"];
+/** The database or an open transaction: what sqlx's `&mut PgConnection` stands for. */
+export type Executor = PgDatabase<NodePgQueryResultHKT>;
