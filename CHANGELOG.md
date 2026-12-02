@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.6
+
+- `railway.json` fixes the Railway service config in the repo: Dockerfile builder, health check on `/api/health` with a 30 s timeout, restart on failure.
+- Staging is up on Railway at `soldi-api-staging.up.railway.app`, on a PostgreSQL 18 restored from a production snapshot. The steps are in `docs/specs/cards/SOL-218.md`.
+
 ## 0.17.5
 
 - The suite no longer depends on the day it runs: twelve tests that hard-coded calendar dates or read the database clock while the server reads `todaySaoPaulo()` now date everything from today, with every assertion kept. Same fixes as soldi-web SOL-232 and SOL-235.
