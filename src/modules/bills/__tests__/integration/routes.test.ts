@@ -746,6 +746,7 @@ describe("bills", () => {
       expect(await monthNumbers(first), first).toEqual(before[months]);
     }
     expect((await monthNumbers(nextMonth()))[1]).toBe(nextBefore);
+    await ana.get("/api/forecast");
     expect(await month(ana, monthText(nextMonth()))).toEqual([]);
     expect(await month(ana, monthText(lastMonth))).toEqual([]);
   });
