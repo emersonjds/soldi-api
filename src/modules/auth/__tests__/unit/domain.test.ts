@@ -1,6 +1,7 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { describe, expect, it } from "vitest";
 
+import { trim } from "../../../../shared/http/problem.ts";
 import {
   checkName,
   checkPassword,
@@ -15,6 +16,7 @@ import {
   isHttps,
   newSecret,
   normalizeEmail,
+  SESSION_COOKIE,
   sessionCookie,
   sessionToken,
   verifyPassword,
@@ -181,5 +183,19 @@ describe("auth domain", () => {
     expect(isCrossSiteWrite("POST", typedUrl, undefined)).toBe(false);
     expect(isCrossSiteWrite("POST", matchingOrigin, undefined)).toBe(false);
     expect(isCrossSiteWrite("POST", {}, undefined)).toBe(false);
+  });
+
+  it("trim_drops_rust_white_space_at_both_ends_only", () => {
+    expect(trim("\u0085\u3000 a b\t\n")).toBe("a b");
+    expect(trim("\ufeffa\u200b")).toBe("\ufeffa\u200b");
+    expect(trim("   ")).toBe("");
+  });
+
+  it("sol217_trim_stays_linear_on_a_long_inner_whitespace_run", () => {
+    const crafted = `x${" ".repeat(100_000)}x`;
+    const started = performance.now();
+    expect(trim(crafted)).toBe(crafted);
+    expect(sessionToken(headers({ cookie: `a=${crafted}; ${SESSION_COOKIE}=token` }))).toBe("token");
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

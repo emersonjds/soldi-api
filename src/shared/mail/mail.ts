@@ -26,7 +26,11 @@ export const track = (mailer: Mailer, task: Promise<void>): void => {
 /** A hosted run (`PORT` or `RAILWAY_ENVIRONMENT` set) must name its public URL; a local one defaults to `http://localhost:8080`. */
 export const publicUrl = (explicit: string | undefined, hosted: boolean): string => {
   const url = explicit?.trim();
-  if (url) return url.replace(/\/+$/, "");
+  if (url) {
+    let end = url.length;
+    while (url.charAt(end - 1) === "/") end -= 1;
+    return url.slice(0, end);
+  }
   if (hosted) throw new Error("SOLDI_PUBLIC_URL is required when PORT or RAILWAY_ENVIRONMENT is set");
   return "http://localhost:8080";
 };
