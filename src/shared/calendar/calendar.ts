@@ -5,11 +5,11 @@ import { AppError } from "../http/problem.ts";
  * (`months::domain` and `bills::domain` in Rust, which import each other).
  */
 
-const yearOf = (date: string): number => Number(date.slice(0, 4));
+export const yearOf = (date: string): number => Number(date.slice(0, 4));
 
-const monthOf = (date: string): number => Number(date.slice(5, 7)) - 1;
+export const monthOf = (date: string): number => Number(date.slice(5, 7)) - 1;
 
-const utcDay = (year: number, month: number, day: number): string =>
+export const utcDay = (year: number, month: number, day: number): string =>
   new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
 
 /** `months::domain::parse_month`: the first day of a `YYYY-MM` from 2000 to 2100. */

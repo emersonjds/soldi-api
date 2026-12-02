@@ -1,6 +1,15 @@
 import { Decimal } from "decimal.js";
 
-import { dueDate, firstOf, monthEnd } from "../../shared/calendar/calendar.ts";
+import {
+  addMonths,
+  dueDate,
+  firstOf,
+  monthEnd,
+  monthIndex,
+  monthOf,
+  utcDay,
+  yearOf,
+} from "../../shared/calendar/calendar.ts";
 import { AppError, rejectNul } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { Category, CategoryKind } from "../categories/schemas.ts";
@@ -8,8 +17,6 @@ import type { CreateTransaction, RepeatEvery, Transaction } from "./schemas.ts";
 
 /** SOL-137: the entries one account may hold. */
 export const MAX_ENTRIES = 50_000;
-
-const yearOf = (date: string): number => Number(date.slice(0, 4));
 
 const checkNote = (note: string): string | null => {
   rejectNul("note", note);
@@ -116,11 +123,6 @@ export const checkKind = (kind: CategoryKind, category: Category): void => {
   if (kind !== category.kind) throw AppError.invalid("category_id", "must be a category of the entry's kind");
 };
 
-const utcDay = (year: number, monthIndex: number, day: number): string =>
-  new Date(Date.UTC(year, monthIndex, day)).toISOString().slice(0, 10);
-
-const monthIndexOf = (date: string): number => Number(date.slice(5, 7)) - 1;
-
 /** SOL-30: the inclusive dates of a `YYYY-MM` or a `YYYY` (years 2000 to 2100), or `null` for `all`. */
 export const period = (text: string): [string, string] | null => {
   if (text === "all") return null;
@@ -134,11 +136,10 @@ export const period = (text: string): [string, string] | null => {
 
 const dayOf = (date: string): number => Number(date.slice(8, 10));
 
-const addDays = (date: string, days: number): string => utcDay(yearOf(date), monthIndexOf(date), dayOf(date) + days);
+const addDays = (date: string, days: number): string => utcDay(yearOf(date), monthOf(date), dayOf(date) + days);
 
 /** The month `months` after `date`'s, on `day` clamped to it. */
-const monthsAfter = (date: string, months: number, day: number): string =>
-  dueDate(utcDay(yearOf(date), monthIndexOf(date) + months, 1), day);
+const monthsAfter = (date: string, months: number, day: number): string => dueDate(addMonths(date, months), day);
 
 const steps = (count: number): number[] => Array.from({ length: Math.max(count, 0) }, (_slot, index) => index + 1);
 
@@ -148,8 +149,6 @@ const within2100 = (dates: string[]): string[] => {
 };
 
 const daysBetween = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / 86_400_000;
-
-const monthIndex = (date: string): number => yearOf(date) * 12 + monthIndexOf(date);
 
 /** `months::domain::horizon_end`: the last day of the month eleven months after `today`'s. */
 export const horizonEnd = (today: string): string => monthEnd(monthsAfter(today, 11, 1));
@@ -184,7 +183,7 @@ export const seriesDay = (last: string, before: string | undefined): number =>
 export const yearlyDay = (last: string, earlier: string[]): number => {
   if (last !== monthEnd(last)) return dayOf(last);
   return earlier
-    .filter((date) => monthIndexOf(date) === monthIndexOf(last))
+    .filter((date) => monthOf(date) === monthOf(last))
     .reduce((largest, date) => Math.max(largest, dayOf(date)), dayOf(last));
 };
 
