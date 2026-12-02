@@ -22,7 +22,7 @@ export const createTestDatabase = async () => {
   databaseUrl.pathname = `/${name}`;
   const { db, pool } = createDatabase(databaseUrl.href);
   const drop = async () => {
-    await pool.end();
+    if (!pool.ended) await pool.end();
     await runAdmin(`DROP DATABASE "${name}" WITH (FORCE)`);
   };
   return { db, pool, drop };

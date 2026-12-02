@@ -2,12 +2,15 @@ import fastifyCompress from "@fastify/compress";
 import Fastify from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
+import { authRoutes } from "./modules/auth/routes.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
+import { decorateCurrentUser, rejectCrossSiteWrites } from "./shared/auth/auth.ts";
 import type { Database } from "./shared/db/client.ts";
 import { redirectWww } from "./shared/http/extract.ts";
 import { setSecurityHeaders } from "./shared/http/headers.ts";
 import { registerOpenApi } from "./shared/http/openapi.ts";
 import { registerProblemHandlers } from "./shared/http/problem.ts";
+import { createLimiter } from "./shared/limits/limits.ts";
 
 type AppOptions = { db: Database; version: string; logger?: boolean };
 
@@ -18,10 +21,14 @@ export const buildApp = async ({ db, version, logger = false }: AppOptions) => {
   await app.register(fastifyCompress, { threshold: 32 });
   registerProblemHandlers(app);
   app.addHook("onRequest", redirectWww);
+  app.addHook("onRequest", rejectCrossSiteWrites);
   app.addHook("onSend", setSecurityHeaders);
   app.removeContentTypeParser("text/plain");
   registerOpenApi(app, version);
+  decorateCurrentUser(app);
+  const limiter = createLimiter();
   const zodApp = app.withTypeProvider<ZodTypeProvider>();
   zodApp.register(healthRoutes, { db, version });
+  zodApp.register(authRoutes, { db, limiter });
   return zodApp;
 };
