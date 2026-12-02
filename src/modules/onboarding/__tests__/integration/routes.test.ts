@@ -52,6 +52,17 @@ describe("onboarding", () => {
     expect(await user.list("/api/bills")).toHaveLength(2);
   });
 
+  it("two_concurrent_onboardings_save_the_bills_once", async () => {
+    const user = await anotherUser("ana@example.com");
+    const light = await categoryId(user, "Luz");
+    const body = { opening_balance: "1", opening_date: "2026-11-05", bills: [bill("Luz", "10", 10, light)] };
+
+    const responses = await Promise.all([user.post(ONBOARDING, body), user.post(ONBOARDING, body)]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect(await user.list("/api/bills")).toHaveLength(1);
+  });
+
   it("bills_are_optional", async () => {
     const user = await anotherUser("ana@example.com");
 
