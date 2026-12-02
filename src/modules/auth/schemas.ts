@@ -30,6 +30,8 @@ export const userResponse = z.object({
   email_verified: z.boolean(),
 });
 
+export type User = z.infer<typeof userResponse>;
+
 export const noContent = z.null();
 
 /** An empty body; `null` would be serialized for any status but 204. */

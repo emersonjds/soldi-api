@@ -31,11 +31,12 @@ import type {
   SignIn,
   SignUp,
   UpdateMe,
+  User,
 } from "./schemas.ts";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-type SignedIn = { user: repository.User; session: string };
+type SignedIn = { user: User; session: string };
 
 const startSession = async (db: Executor, userId: string): Promise<string> => {
   const token = newSecret();
@@ -96,7 +97,7 @@ export const signOutEverywhere = (db: Database, user: CurrentUser): Promise<void
     await repository.deleteTrustedDevices(transaction, user.id);
   });
 
-export const updateMe = (db: Database, user: CurrentUser, input: UpdateMe): Promise<repository.User> =>
+export const updateMe = (db: Database, user: CurrentUser, input: UpdateMe): Promise<User> =>
   repository.updateName(db, user.id, checkName(input.name));
 
 /** Other devices are signed out; the session that made the request stays. */
@@ -207,6 +208,6 @@ export const confirmEmailVerification = (db: Database, input: ConfirmEmailVerifi
     await repository.deleteEmailVerifications(transaction, userId);
   });
 
-export const me = (db: Database, user: CurrentUser): Promise<repository.User> => repository.findUser(db, user.id);
+export const me = (db: Database, user: CurrentUser): Promise<User> => repository.findUser(db, user.id);
 
 export const markTourSeen = (db: Database, user: CurrentUser): Promise<void> => repository.markTourSeen(db, user.id);

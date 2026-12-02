@@ -15,6 +15,11 @@ export const suggestion = async (db: Executor, userId: string): Promise<Suggesti
   return suggest(await repository.cashDaily(db, userId, ...window), ...window);
 };
 
+/** Onboarding's patch inside the caller's transaction; no D58 check, as Rust's `onboarding::service::complete`. */
+export const applySettings = async (db: Executor, userId: string, patch: UpdateSettings): Promise<void> => {
+  await repository.updateSettings(db, userId, apply(await repository.findSettings(db, userId), patch));
+};
+
 /** The settings after `patch`; D58: a later opening date can drop a deposit a resgate spent. */
 export const updateSettings = (db: Database, userId: string, patch: UpdateSettings): Promise<Settings> =>
   db.transaction(async (transaction) => {
