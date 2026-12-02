@@ -71,6 +71,18 @@ export const displayName = (input: string | null | undefined, email: string): st
 /** 32 random bytes as lowercase hex. */
 export const newSecret = (): string => randomBytes(32).toString("hex");
 
+/** 32 random bytes, base64url without padding (43 characters), for the link in the e-mail. */
+export const newResetToken = (): string => randomBytes(32).toString("base64url");
+
+export const invalidResetLink = (): AppError =>
+  AppError.rule("invalid-reset-link", "This link expired or was already used.");
+
+export const emailAlreadyVerified = (): AppError =>
+  AppError.rule("email-already-verified", "Este e-mail já foi verificado.");
+
+export const invalidVerificationLink = (): AppError =>
+  AppError.rule("invalid-verification-link", "Este link de verificação é inválido ou expirou.");
+
 export const hashToken = (token: string): Buffer => createHash("sha256").update(token).digest();
 
 /** `@node-rs/argon2` defaults are Rust's `Argon2::default()`: argon2id, m=19456, t=2, p=1. */

@@ -1,8 +1,15 @@
-import { and, eq, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, sql } from "drizzle-orm";
 
 import type { CurrentUser } from "../../shared/auth/auth.ts";
 import type { Executor } from "../../shared/db/client.ts";
-import { passwordResets, sessions, settings, trustedDevices, users } from "../../shared/db/schema.ts";
+import {
+  emailVerifications,
+  passwordResets,
+  sessions,
+  settings,
+  trustedDevices,
+  users,
+} from "../../shared/db/schema.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { DEVICE_DAYS } from "./domain.ts";
@@ -75,6 +82,80 @@ export const updatePasswordHash = async (
 
 export const deletePasswordResets = async (db: Executor, userId: string): Promise<void> => {
   await db.delete(passwordResets).where(eq(passwordResets.userId, userId));
+};
+
+export const setPasswordHash = async (db: Executor, userId: string, passwordHash: string): Promise<void> => {
+  await db.update(users).set({ passwordHash, updatedAt: sql`now()` }).where(eq(users.id, userId));
+};
+
+/** Expires in one hour. */
+export const insertPasswordReset = async (db: Executor, userId: string, tokenHash: Buffer): Promise<void> => {
+  await db.insert(passwordResets).values({ userId, tokenHash });
+};
+
+/** Serializes link requests of one user until the transaction ends, so only one link stays live. */
+export const lockPasswordResets = async (db: Executor, userId: string): Promise<void> => {
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('password_resets:' || ${userId}::text))`);
+};
+
+/** A live link of the user issued in the last 15 minutes. */
+export const hasRecentPasswordReset = async (db: Executor, userId: string): Promise<boolean> => {
+  const { rows } = await db.execute<{ recent: boolean }>(
+    sql`SELECT EXISTS (SELECT 1 FROM password_resets WHERE user_id = ${userId} AND expires_at > now()
+          AND created_at > now() - interval '15 minutes') AS recent`,
+  );
+  return expectRow(rows).recent;
+};
+
+/** Cheap check before the argon2 hash; `takePasswordReset` still decides in the transaction. */
+export const passwordResetIsLive = async (db: Executor, tokenHash: Buffer): Promise<boolean> => {
+  const { rows } = await db.execute<{ live: boolean }>(
+    sql`SELECT EXISTS (SELECT 1 FROM password_resets WHERE token_hash = ${tokenHash} AND expires_at > now()) AS live`,
+  );
+  return expectRow(rows).live;
+};
+
+/** Spends a live reset link; the owner's id, or `undefined` for an unknown, expired or used one. */
+export const takePasswordReset = async (db: Executor, tokenHash: Buffer): Promise<string | undefined> => {
+  const [row] = await db
+    .delete(passwordResets)
+    .where(and(eq(passwordResets.tokenHash, tokenHash), gt(passwordResets.expiresAt, sql`now()`)))
+    .returning({ userId: passwordResets.userId });
+  return row?.userId;
+};
+
+export const emailVerified = async (db: Executor, userId: string): Promise<boolean> =>
+  expectRow(await db.select({ verified: userColumns.email_verified }).from(users).where(eq(users.id, userId))).verified;
+
+/** Keeps the first time; a second confirmation changes nothing. */
+export const markEmailVerified = async (db: Executor, userId: string): Promise<void> => {
+  await db
+    .update(users)
+    .set({ emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, now())`, updatedAt: sql`now()` })
+    .where(eq(users.id, userId));
+};
+
+/** Serializes link requests of one user until the transaction ends, so only one link stays live. */
+export const lockEmailVerifications = async (db: Executor, userId: string): Promise<void> => {
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('email_verifications:' || ${userId}::text))`);
+};
+
+export const deleteEmailVerifications = async (db: Executor, userId: string): Promise<void> => {
+  await db.delete(emailVerifications).where(eq(emailVerifications.userId, userId));
+};
+
+/** Expires in 24 hours. */
+export const insertEmailVerification = async (db: Executor, userId: string, tokenHash: Buffer): Promise<void> => {
+  await db.insert(emailVerifications).values({ userId, tokenHash });
+};
+
+/** Spends a live verification link; the owner's id, or `undefined` for an unknown, expired or used one. */
+export const takeEmailVerification = async (db: Executor, tokenHash: Buffer): Promise<string | undefined> => {
+  const [row] = await db
+    .delete(emailVerifications)
+    .where(and(eq(emailVerifications.tokenHash, tokenHash), gt(emailVerifications.expiresAt, sql`now()`)))
+    .returning({ userId: emailVerifications.userId });
+  return row?.userId;
 };
 
 /** Keeps the user's 20 newest devices. */
