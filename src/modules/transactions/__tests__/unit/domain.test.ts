@@ -5,7 +5,6 @@ import type { Category } from "../../../categories/schemas.ts";
 import {
   check,
   checkKind,
-  checkRepeat,
   checkRepeatable,
   faturaDue,
   installmentAmounts,
@@ -13,7 +12,7 @@ import {
   parseMonth,
   period,
 } from "../../domain.ts";
-import type { CreateTransaction, Transaction } from "../../schemas.ts";
+import { type CreateTransaction, createTransactionBody, type Transaction } from "../../schemas.ts";
 
 const entry = (amount: string, note: string | null = null): CreateTransaction => ({
   date: "2026-11-05",
@@ -63,20 +62,26 @@ const field = (run: () => unknown): unknown => problemOf(run).errors?.[0]?.field
 
 const slug = (run: () => unknown): string => problemOf(run).type.replace("urn:soldi:error:", "");
 
+/** The first issue zod raises on the create body, as the 422 names it. */
+const bodyIssue = (extra: Record<string, unknown>) => {
+  const parsed = createTransactionBody.safeParse({ ...entry("10"), ...extra });
+  const issue = parsed.error?.issues[0];
+  return issue && { field: issue.path[0], message: issue.message };
+};
+
 const amounts = (total: string, count: number): string[] =>
   installmentAmounts(total, count).map((amount) => amount.toFixed(2));
 
 describe("transactions domain", () => {
   it("r2_a_repeat_counts_2_to_60_entries", () => {
-    expect(checkRepeat(2)).toBe(2);
-    expect(checkRepeat(60)).toBe(60);
+    expect(bodyIssue({ repeat_months: 2 })).toBeUndefined();
+    expect(bodyIssue({ repeat_months: 60 })).toBeUndefined();
     for (const months of [1, 61, 0, -1]) {
-      expect(
-        field(() => checkRepeat(months)),
-        String(months),
-      ).toBe("repeat_months");
+      expect(bodyIssue({ repeat_months: months }), String(months)).toEqual({
+        field: "repeat_months",
+        message: "must be 2 to 60",
+      });
     }
-    expect(field(() => check({ ...entry("10"), repeat_months: 1 }))).toBe("repeat_months");
   });
 
   it("r9_installments_truncate_each_to_cents_with_the_remainder_on_the_last", () => {
@@ -103,7 +108,13 @@ describe("transactions domain", () => {
     expect(() => check(split("10.00", 60))).not.toThrow();
     expect(() => check(split("0.06", 4))).not.toThrow();
     expect(() => check(split("0.02", 2))).not.toThrow();
-    for (const input of [split("10", 1), split("10", 61), split("10", 3, 3), split("0.05", 6), split("0.01", 2)]) {
+    for (const installments of [1, 61]) {
+      expect(bodyIssue({ installments }), String(installments)).toEqual({
+        field: "installments",
+        message: "must be 2 to 60",
+      });
+    }
+    for (const input of [split("10", 3, 3), split("0.05", 6), split("0.01", 2)]) {
       expect(
         field(() => check(input)),
         JSON.stringify(input),
@@ -183,6 +194,10 @@ describe("transactions domain", () => {
     expect(field(() => check({ ...entry("10"), first_installment: 2 }))).toBe("first_installment");
     expect(field(() => check({ ...entry("10"), installments: 3, first_installment: 4 }))).toBe("first_installment");
     expect(() => check({ ...entry("10"), installments: 3, first_installment: 3 })).not.toThrow();
+    expect(bodyIssue({ installments: 10, first_installment: 0 })).toEqual({
+      field: "first_installment",
+      message: "must be 1 to installments",
+    });
     expect(field(() => check({ ...entry("10"), open_ended: true, repeat_months: 3 }))).toBe("open_ended");
     expect(field(() => check({ ...entry("10"), open_ended: true, kind: "bill" }))).toBe("open_ended");
     expect(() => check({ ...entry("10"), open_ended: true, repeat_every: "week" })).not.toThrow();
