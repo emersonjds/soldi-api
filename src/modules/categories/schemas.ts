@@ -2,20 +2,9 @@ import { z } from "zod";
 
 import { isDecimal } from "../../shared/money/money.ts";
 import { isCalendarDate } from "../../shared/today/today.ts";
+import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 
 export const categoryKind = z.enum(["income", "bill", "daily"]);
-
-const uuid = z.string().meta({ format: "uuid" });
-
-/**
- * A hyphenated UUID, the form every client sends (`uuid` also parses the simple, braced and URN forms), lowercased as
- * PostgreSQL returns it, so ids compare as `Uuid` values do.
- */
-const uuidInput = uuid
-  .refine((text) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text), {
-    message: "must be a UUID",
-  })
-  .transform((text) => text.toLowerCase());
 
 /** `rust_decimal::serde::str_option`: a decimal string; a JSON number is refused. */
 const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });

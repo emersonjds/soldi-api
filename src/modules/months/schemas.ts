@@ -1,15 +1,7 @@
 import { z } from "zod";
 
+import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 import { transactionResponse } from "../transactions/schemas.ts";
-
-const uuid = z.string().meta({ format: "uuid" });
-
-/** A hyphenated UUID, lowercased as PostgreSQL returns it (same rule as the bills slice). */
-const uuidInput = uuid
-  .refine((text) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text), {
-    message: "must be a UUID",
-  })
-  .transform((text) => text.toLowerCase());
 
 const calendarDate = z.string().meta({ format: "date" });
 
