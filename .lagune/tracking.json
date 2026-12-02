@@ -1,0 +1,62 @@
+{
+  "entries": [
+    {
+      "name": "Unicode trim that can hang on crafted whitespace",
+      "paths": [
+        "src/modules/auth/domain.ts",
+        "src/modules/bills/domain.ts"
+      ]
+    },
+    {
+      "name": "Trailing-slash strip on the public URL setting",
+      "paths": [
+        "src/shared/mail/mail.ts"
+      ]
+    },
+    {
+      "name": "Client address and HTTPS taken from proxy headers",
+      "paths": [
+        "src/shared/limits/limits.ts",
+        "src/modules/auth/domain.ts"
+      ]
+    },
+    {
+      "name": "Authenticated JSON answers carry no cache directive",
+      "paths": [
+        "src/shared/http/headers.ts"
+      ]
+    },
+    {
+      "name": "Reset and verification links printed to the log without a mail key",
+      "paths": [
+        "src/shared/mail/mail.ts"
+      ]
+    },
+    {
+      "name": "Internal error causes written to the server log",
+      "paths": [
+        "src/shared/http/problem.ts",
+        "src/shared/observability/observability.ts"
+      ]
+    },
+    {
+      "name": "No time limit for a slow request to arrive",
+      "paths": [
+        "src/app.ts"
+      ]
+    },
+    {
+      "name": "Dependency advisories are not checked in CI",
+      "paths": [
+        ".github/workflows/ci.yml",
+        "package.json"
+      ]
+    },
+    {
+      "name": "Series lock keyed by the series id alone",
+      "paths": [
+        "src/modules/transactions/repository.ts"
+      ]
+    }
+  ]
+}
