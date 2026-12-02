@@ -4,13 +4,26 @@ import { AppError } from "../../../../shared/http/problem.ts";
 import type { Category } from "../../../categories/schemas.ts";
 import {
   check,
+  checkDayMove,
   checkKind,
+  checkMove,
   checkRepeatable,
+  checkSeriesLength,
   faturaDue,
+  followingDates,
+  growthDates,
   installmentAmounts,
   monthEnd,
+  moved,
+  movedDates,
+  openDates,
+  openUntil,
   parseMonth,
   period,
+  periodStart,
+  repeatDates,
+  seriesDay,
+  yearlyDay,
 } from "../../domain.ts";
 import { type CreateTransaction, createTransactionBody, type Transaction } from "../../schemas.ts";
 
@@ -222,5 +235,157 @@ describe("transactions domain", () => {
     expect(faturaDue("2026-11-20", 25, 5)).toBe("2026-12-05");
     expect(faturaDue("2026-12-26", 25, 5)).toBe("2027-02-05");
     expect(faturaDue("2027-02-28", 31, 31)).toBe("2027-04-30");
+  });
+});
+
+const message = (run: () => unknown): unknown => problemOf(run).errors?.[0]?.message;
+
+describe("series domain", () => {
+  it("r1_each_copy_clamps_the_original_day_to_its_own_month", () => {
+    expect(repeatDates("2027-01-31", 4, "month")).toEqual(["2027-02-28", "2027-03-31", "2027-04-30"]);
+    expect(repeatDates("2028-01-31", 2, "month")).toEqual(["2028-02-29"]);
+    expect(repeatDates("2026-11-30", 3, "month")).toEqual(["2026-12-30", "2027-01-30"]);
+  });
+
+  it("r2_twelve_entries_are_the_original_and_eleven_copies", () => {
+    const copies = repeatDates("2026-11-05", 12, "month");
+    expect(copies).toHaveLength(11);
+    expect([copies[0], copies[10]]).toEqual(["2026-12-05", "2027-10-05"]);
+  });
+
+  it("l3_l4_a_series_keeps_the_edited_member_and_2_to_60_entries", () => {
+    expect(checkSeriesLength(6, 3)).toBe(6);
+    expect(checkSeriesLength(5, 5)).toBe(5);
+    expect(checkSeriesLength(2, 1)).toBe(2);
+    expect(checkSeriesLength(60, 60)).toBe(60);
+    for (const [months, position] of [
+      [4, 5],
+      [1, 1],
+      [61, 3],
+      [0, 1],
+    ] as const) {
+      expect(
+        field(() => checkSeriesLength(months, position)),
+        `${months} from ${position}`,
+      ).toBe("repeat_months");
+    }
+  });
+
+  it("l1_m3_growth_takes_the_given_day_in_the_months_after_the_last_ones", () => {
+    expect(followingDates(31, "2027-04-30", 2)).toEqual(["2027-05-31", "2027-06-30"]);
+    expect(followingDates(5, "2027-10-20", 3)).toEqual(["2027-11-05", "2027-12-05", "2028-01-05"]);
+    expect(followingDates(10, "2027-10-10", 3)).toEqual(["2027-11-10", "2027-12-10", "2028-01-10"]);
+  });
+
+  it("l4_r2_every_date_of_a_series_stays_up_to_2100", () => {
+    expect(followingDates(5, "2100-11-05", 1)).toEqual(["2100-12-05"]);
+    expect(repeatDates("2100-01-31", 12, "month")).toHaveLength(11);
+    expect(field(() => followingDates(5, "2100-08-05", 5))).toBe("date");
+    expect(field(() => repeatDates("2100-06-05", 12, "month"))).toBe("date");
+  });
+
+  it("m3_growth_day_is_the_last_members_raised_by_the_one_before_when_clamped", () => {
+    expect(seriesDay("2029-04-30", "2029-03-31")).toBe(31);
+    expect(seriesDay("2026-11-30", "2026-10-30")).toBe(30);
+    expect(seriesDay("2027-02-10", "2026-12-05")).toBe(10);
+    expect(seriesDay("2027-02-28", "2027-01-31")).toBe(31);
+    expect(seriesDay("2027-02-28", "2027-01-20")).toBe(28);
+    expect(seriesDay("2027-04-30", undefined)).toBe(30);
+    expect(seriesDay("2027-10-10", "2027-09-05")).toBe(10);
+  });
+
+  it("m4_a_series_moves_its_day_only_inside_the_edited_members_month", () => {
+    expect(() => checkDayMove("2027-03-05", "2027-03-10")).not.toThrow();
+    expect(() => checkDayMove("2027-03-05", "2027-03-01")).not.toThrow();
+    for (const to of ["2027-04-05", "2028-03-05", "2027-02-28"]) {
+      expect(
+        field(() => checkDayMove("2027-03-05", to)),
+        to,
+      ).toBe("date");
+    }
+  });
+
+  it("m2_m5_each_moved_member_takes_the_day_clamped_to_its_own_month", () => {
+    expect(movedDates(["2027-01-10", "2027-02-10", "2027-03-10", "2027-04-10"], 31)).toEqual([
+      "2027-01-31",
+      "2027-02-28",
+      "2027-03-31",
+      "2027-04-30",
+    ]);
+    expect(movedDates(["2027-02-28", "2027-03-31"], 27)).toEqual(["2027-02-27", "2027-03-27"]);
+    expect(movedDates(["2028-01-31", "2028-02-29"], 30)).toEqual(["2028-01-30", "2028-02-29"]);
+    expect(field(() => movedDates(["2027-01-05", "2027-02-05", "2027-02-20"], 10))).toBe("date");
+    expect(movedDates([], 10)).toEqual([]);
+  });
+
+  it("d32_weekly_and_yearly_dates_by_step", () => {
+    const weekly = repeatDates("2026-11-12", 8, "week");
+    expect([weekly[0], weekly.at(-1), weekly.length]).toEqual(["2026-11-19", "2026-12-31", 7]);
+    expect(repeatDates("2024-02-29", 5, "year")).toEqual(["2025-02-28", "2026-02-28", "2027-02-28", "2028-02-29"]);
+    expect(repeatDates("2026-01-31", 2, "month")).toEqual(["2026-02-28"]);
+    expect(field(() => repeatDates("2099-01-01", 3, "year"))).toBe("date");
+    expect(field(() => repeatDates("2100-12-20", 3, "week"))).toBe("date");
+  });
+
+  it("d32_daily_dates_step_one_day_at_a_time", () => {
+    expect(repeatDates("2026-11-28", 5, "day")).toEqual(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02"]);
+    expect(field(() => repeatDates("2100-12-29", 5, "day"))).toBe("date");
+    expect(growthDates("day", ["2026-11-30", "2026-11-29"], 2)).toEqual(["2026-12-01", "2026-12-02"]);
+    expect(growthDates("day", [], 3)).toEqual([]);
+    expect(openDates("day", ["2026-11-29"], "2026-12-02")).toEqual(["2026-11-30", "2026-12-01", "2026-12-02"]);
+    expect(periodStart("day", "2026-11-15")).toBe("2026-11-15");
+    expect(() => checkMove("day", "2026-11-15", "2026-11-15")).not.toThrow();
+    expect(field(() => checkMove("day", "2026-11-15", "2026-11-16"))).toBe("date");
+  });
+
+  it("d32_growth_by_step", () => {
+    expect(growthDates("week", ["2026-12-31", "2026-12-24"], 2)).toEqual(["2027-01-07", "2027-01-14"]);
+    expect(growthDates("year", ["2027-02-28", "2026-02-28", "2025-02-28", "2024-02-29"], 1)).toEqual(["2028-02-29"]);
+    expect(growthDates("year", ["2026-11-12"], 2)).toEqual(["2027-11-12", "2028-11-12"]);
+    expect(growthDates("month", ["2026-02-28", "2026-01-31"], 1)).toEqual(["2026-03-31"]);
+    expect(growthDates("week", [], 2)).toEqual([]);
+    expect(yearlyDay("2027-02-28", ["2026-03-31"])).toBe(28);
+  });
+
+  it("d32_moves_stay_in_their_period", () => {
+    expect(() => checkMove("week", "2026-11-12", "2026-11-09")).not.toThrow();
+    expect(field(() => checkMove("week", "2026-11-12", "2026-11-16"))).toBe("date");
+    expect(field(() => checkMove("year", "2026-11-12", "2026-12-01"))).toBe("date");
+    expect(() => checkMove("month", "2026-11-12", "2026-11-30")).not.toThrow();
+    expect(moved("week", ["2026-11-12", "2026-11-19"], "2026-11-09")).toEqual(["2026-11-09", "2026-11-16"]);
+    expect(field(() => moved("week", ["2026-11-12", "2026-11-13"], "2026-11-09"))).toBe("date");
+    expect(moved("year", ["2026-03-10", "2027-03-10"], "2026-03-31")).toEqual(["2026-03-31", "2027-03-31"]);
+    expect(periodStart("week", "2026-11-15")).toBe("2026-11-09");
+    expect(periodStart("year", "2026-11-15")).toBe("2026-11-01");
+  });
+
+  it("d32_a_weekly_move_keeps_the_iso_week_and_2100", () => {
+    expect(field(() => checkMove("week", "2026-11-15", "2026-11-16"))).toBe("date");
+    expect(() => checkMove("week", "2026-11-15", "2026-11-09")).not.toThrow();
+    expect(() => checkMove("week", "2027-01-01", "2026-12-28")).not.toThrow();
+    expect(field(() => moved("week", ["2100-12-24", "2100-12-31"], "2100-12-26"))).toBe("date");
+  });
+
+  it("d32_the_2100_cap_names_no_step", () => {
+    for (const capped of [() => repeatDates("2100-12-20", 3, "week"), () => followingDates(5, "2100-08-05", 5)]) {
+      expect(message(capped)).toBe("must keep every entry up to 2100");
+    }
+  });
+
+  it("d36_open_series_reach_the_horizon_or_the_viewed_month_within_60_months", () => {
+    const today = "2026-11-12";
+    expect(openUntil(today, "2026-11-30")).toBe("2027-10-31");
+    expect(openUntil(today, "2028-03-31")).toBe("2028-03-31");
+    expect(openUntil(today, "2040-01-31")).toBe("2031-10-31");
+    expect(openUntil("2099-06-01", "2099-06-30")).toBe("2100-05-31");
+  });
+
+  it("d36_open_dates_fill_up_to_until_by_step", () => {
+    const until = "2027-10-31";
+    expect(openDates("month", ["2027-08-15"], until)).toEqual(["2027-09-15", "2027-10-15"]);
+    expect(openDates("month", ["2027-10-15"], until)).toEqual([]);
+    expect(openDates("week", ["2027-10-15"], until)).toEqual(["2027-10-22", "2027-10-29"]);
+    expect(openDates("year", ["2026-12-01"], until)).toEqual([]);
+    expect(openDates("week", [], until)).toEqual([]);
   });
 });
