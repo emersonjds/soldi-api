@@ -14,10 +14,11 @@ import { settingsRoutes } from "./modules/settings/routes.ts";
 import { transactionsRoutes } from "./modules/transactions/routes.ts";
 import { decorateCurrentUser, rejectCrossSiteWrites } from "./shared/auth/auth.ts";
 import type { Database } from "./shared/db/client.ts";
-import { redirectWww } from "./shared/http/extract.ts";
+import { JSON_SUFFIX, redirectWww, requireJsonContentType } from "./shared/http/extract.ts";
 import { setSecurityHeaders } from "./shared/http/headers.ts";
 import { registerOpenApi } from "./shared/http/openapi.ts";
 import { registerProblemHandlers } from "./shared/http/problem.ts";
+import { registerFallbacks } from "./shared/http/routing.ts";
 import { createLimiter } from "./shared/limits/limits.ts";
 import type { Mailer } from "./shared/mail/mail.ts";
 
@@ -43,8 +44,11 @@ export const buildApp = async ({
   registerProblemHandlers(app);
   app.addHook("onRequest", redirectWww);
   app.addHook("onRequest", rejectCrossSiteWrites);
+  registerFallbacks(app);
   app.addHook("onSend", setSecurityHeaders);
+  app.addHook("preValidation", requireJsonContentType);
   app.removeContentTypeParser("text/plain");
+  app.addContentTypeParser(JSON_SUFFIX, { parseAs: "string" }, app.getDefaultJsonParser("error", "error"));
   registerOpenApi(app, version);
   decorateCurrentUser(app);
   const limiter = createLimiter();
