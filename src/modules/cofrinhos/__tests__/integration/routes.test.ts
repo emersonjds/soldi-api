@@ -29,6 +29,7 @@ const {
   count,
   wipe,
   behind,
+  releaseWhenWaiting,
 } = useTransactions();
 
 const COFRINHOS = "/api/cofrinhos";
@@ -206,6 +207,22 @@ describe("cofrinhos", () => {
     expect((await withdraw(user, reserva, { date: today, amount: "100" })).status).toBe(201);
   });
 
+  it("concurrent_resgates_never_take_the_cofrinho_below_zero", async () => {
+    const { user, today, reserva } = await setup();
+    await deposit(user, reserva, today, "100");
+    const lock = await db().$client.connect();
+    await lock.query("BEGIN");
+    await lock.query("SELECT 1 FROM settings WHERE user_id = $1 FOR UPDATE", [await userId("ana@example.com")]);
+    const resgate = () => withdraw(user, reserva, { date: today, amount: "60" });
+
+    const [answers] = await Promise.all([Promise.all([resgate(), resgate()]), releaseWhenWaiting(lock, 2)]);
+
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 422]);
+    const refused = answers.find(({ status }) => status === 422);
+    expect(slug(refused?.body ?? {})).toBe("insufficient-cofrinho");
+    expect(await balanceOf(user, "Reserva")).toBe("40.00");
+  });
+
   it("movements_list_deposits_and_resgates_newest_first", async () => {
     const { user, today, reserva, viagem } = await setup();
     await deposit(user, reserva, firstOf(today), "500");
@@ -226,6 +243,11 @@ describe("cofrinhos", () => {
       const { status: refused, body: problem } = await user.get(`${path}?limit=${limit}`);
       expect(refused, limit).toBe(422);
       expect(firstField(problem)).toBe("limit");
+    }
+    for (const limit of ["abc", "1e2", ""]) {
+      const { status: malformed, body: problem } = await user.get(`${path}?limit=${limit}`);
+      expect(malformed, limit).toBe(400);
+      expect(slug(problem)).toBe("bad-request");
     }
     const bia = await anotherUser("bia@example.com");
     expect((await bia.get(path)).status).toBe(404);
