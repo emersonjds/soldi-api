@@ -1,4 +1,4 @@
-import type { FastifyRequest, onRequestHookHandler } from "fastify";
+import type { FastifyInstance, FastifyRequest, onRequestHookHandler } from "fastify";
 
 import { hashToken, isCrossSiteWrite, sessionToken } from "../../modules/auth/domain.ts";
 import { findByToken } from "../../modules/auth/repository.ts";
@@ -20,6 +20,22 @@ export const currentUser = async (request: FastifyRequest, db: Executor, limiter
   if (spendsWriteBudget(request.method, path)) limiter.check(writeKeys(user.id));
   return user;
 };
+
+const CURRENT_USER = "currentUser";
+
+export const decorateCurrentUser = (app: FastifyInstance): void => {
+  app.decorateRequest(CURRENT_USER, null);
+};
+
+/** Route `onRequest` hook: the caller is resolved before the body is read, as the Rust extractor runs before `JsonBody`. */
+export const signedIn =
+  (db: Executor, limiter: Limiter) =>
+  async (request: FastifyRequest): Promise<void> => {
+    request.setDecorator(CURRENT_USER, await currentUser(request, db, limiter));
+  };
+
+/** The caller resolved by `signedIn`. */
+export const userOf = (request: FastifyRequest): CurrentUser => request.getDecorator<CurrentUser>(CURRENT_USER);
 
 /** Answers 403 to cross-site browser writes before any handler runs. */
 export const rejectCrossSiteWrites: onRequestHookHandler = (request, _reply, done) => {
