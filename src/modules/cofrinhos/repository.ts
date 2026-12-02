@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 
 import type { Executor } from "../../shared/db/client.ts";
+import { expectRow } from "../../shared/http/problem.ts";
 
 type CofrinhoDay = { cofrinho: string; date: string; amount: string };
 
@@ -42,7 +43,7 @@ export const balance = async (
     FROM transactions
     WHERE user_id = ${userId} AND (category_id = ${id} OR cofrinho_id = ${id})
       AND date BETWEEN ${opening} AND ${today}`);
-  return rows[0]?.balance ?? "0";
+  return expectRow(rows).balance;
 };
 
 /** An unarchived conta fixa that saves into the cofrinho now, or did once through one of its payments. */
@@ -54,7 +55,7 @@ export const hasBill = async (db: Executor, userId: string, id: string): Promise
              OR EXISTS (SELECT 1 FROM transactions t
                         WHERE t.user_id = ${userId} AND t.recurring_bill_id = b.id
                           AND t.category_id = ${id}))) AS exists`);
-  return rows[0]?.exists === true;
+  return expectRow(rows).exists;
 };
 
 export const deleteMovements = async (db: Executor, userId: string, id: string): Promise<void> => {
