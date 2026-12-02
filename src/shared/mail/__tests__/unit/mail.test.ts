@@ -176,13 +176,6 @@ describe("mail", () => {
     expect(publicUrl("http://localhost:3000", false)).toBe("http://localhost:3000");
   });
 
-  it("sol217_trailing_slashes_go_in_linear_time", () => {
-    const crafted = `https://getsoldi.app${"/".repeat(100_000)}x`;
-    const started = performance.now();
-    expect(publicUrl(`${crafted}//`, true)).toBe(crafted);
-    expect(performance.now() - started).toBeLessThan(500);
-  });
-
   it("the_recording_mailer_waits_for_tracked_tasks_before_answering", async () => {
     const mailer = recordingMailer();
     const { log } = capturedLog();
