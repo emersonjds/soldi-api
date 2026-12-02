@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.5
+
+- The suite no longer depends on the day it runs: twelve tests that hard-coded calendar dates or read the database clock while the server reads `todaySaoPaulo()` now date everything from today, with every assertion kept. Same fixes as soldi-web SOL-232 and SOL-235.
+- CI runs the suite once more with `SOLDI_TEST_CLOCK=1` and `SOLDI_TODAY=2028-02-29`, so a new date-bound test fails on its pull request. Details in `docs/specs/cards/SOL-240.md`.
+
 ## 0.17.4
 
 - Stopping a bill (Parar) no longer loses a payment made at the same time: `PATCH /api/bills/{id}` runs in one transaction taking the settings row and the entries lock, in the same order as paying, so it waits for a pay ahead in flight. A pay queued behind a Parar that commits first now reads the stopped bill and answers 422 `bill-ended` instead of writing a month past its end (D35).
