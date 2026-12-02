@@ -113,6 +113,11 @@ describe("series create", () => {
     await spend(ana, "2026-11-05", "50", "Mercado");
     await repeat(bia, "2026-11-05", "50", 6);
 
+    const alone = await ana.get("/api/months/2026-11");
+    const repeated = await bia.get("/api/months/2026-11");
+
+    expect(alone.status, JSON.stringify(alone.body)).toBe(200);
+    expect(alone.body).toEqual(repeated.body);
     expect(place(await only(bia, "2027-04"))).toEqual([6, 6]);
     expect((await only(ana, "2026-11")).series).toBeNull();
   });
@@ -1237,6 +1242,8 @@ describe("open series", () => {
     expect(await members(years)).toBe(1);
 
     const threeYears = monthsAhead(36);
+    const view = await ana.get(`/api/months/${threeYears}`);
+    expect(view.status, JSON.stringify(view.body)).toBe(200);
     const entry = (await month(ana, threeYears)).find((found) => seriesId(found) === seriesId(years)) as Row;
     expect([place(entry), entry.amount]).toEqual([[4, 4], "30.00"]);
     expect(await members(hers)).toBe(behindHers);
@@ -1284,7 +1291,7 @@ describe("open series", () => {
     expect(await members(salary, true)).toBe(12);
     await grow(ana);
     expect(await members(salary)).toBe(12);
-    expect((await ana.get(`${TRANSACTIONS}?month=${monthsAhead(14)}`)).status).toBe(200);
+    expect((await ana.get(`/api/months/${monthsAhead(14)}`)).status).toBe(200);
     expect(place((await run(ana, thisMonth(), 15))[14] as Row)).toEqual([15, 15]);
     expect([await members(hers), await members(hers, true)]).toEqual([12, 0]);
   });

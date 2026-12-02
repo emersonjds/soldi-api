@@ -3,7 +3,9 @@ import { Decimal } from "decimal.js";
 import {
   addMonths,
   dueDate,
+  earliest,
   firstOf,
+  latest,
   monthEnd,
   monthIndex,
   monthOf,
@@ -199,10 +201,6 @@ export const growthDates = (every: RepeatEvery, end: string[], count: number): s
   }
   return followingDates(seriesDay(last, earlier[0]), last, count);
 };
-
-const earliest = (first: string, second: string): string => (first < second ? first : second);
-
-const latest = (first: string, second: string): string => (first > second ? first : second);
 
 /** D36: open series are written through the forecast horizon, or `viewed` when later, never past 60 months from today nor 2100. */
 export const openUntil = (today: string, viewed: string): string =>

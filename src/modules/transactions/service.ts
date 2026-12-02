@@ -38,6 +38,7 @@ export {
   checkConvertible,
   checkSeriesConvertible,
   MAX_ENTRIES,
+  openUntil,
   seriesSharedMonth,
 } from "./domain.ts";
 export {
@@ -48,6 +49,7 @@ export {
   insertEntry,
   linkBill,
   linkSeries,
+  listEntries,
   lockSeries,
   seriesBlockers,
 } from "./repository.ts";
@@ -98,7 +100,7 @@ export const listTransactions = async (
   const first = parseMonth(month);
   const to = monthEnd(first);
   await extendOpenSeries(db, userId, openUntil(todaySaoPaulo(), to));
-  return repository.listEntries(db, userId, first, to, categoryId);
+  return repository.listEntries(db, userId, first, to, categoryId, null);
 };
 
 /**
