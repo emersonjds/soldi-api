@@ -178,6 +178,8 @@ describe("transactions domain", () => {
   it("notes_are_trimmed_bounded_and_blank_means_none", () => {
     expect(check(entry("1", "  feira ")).note).toBe("feira");
     expect(check(entry("1", "   ")).note).toBeNull();
+    expect(check(entry("1", "\ufeff")).note).toBe("\ufeff");
+    expect(check(entry("1", "\u0085feira\u0085")).note).toBe("feira");
     expect(() => check(entry("1", "é".repeat(500)))).not.toThrow();
     expect(field(() => check(entry("1", "x".repeat(501))))).toBe("note");
     expect(field(() => check(entry("1", "a\0b")))).toBe("note");
