@@ -1668,7 +1668,7 @@ describe("bills auto-pay (D55)", () => {
     const ana = await anotherUser("ana@example.com");
     const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
     const uri = billUri(bill);
-    const yesterdayInDb = () => scalar(sql`SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date - 1)::text AS value`);
+    const yesterday = new Date(Date.parse(`${today()}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
     await ana.patch(uri, { active: false });
     await endLastMonth();
     await ana.get(BILLS);
@@ -1676,14 +1676,14 @@ describe("bills auto-pay (D55)", () => {
 
     const resumed = await ana.patch(uri, { active: true });
     expect(resumed.status, JSON.stringify(resumed.body)).toBe(200);
-    expect(await autoPaidThrough(bill)).toBe(await yesterdayInDb());
+    expect(await autoPaidThrough(bill)).toBe(yesterday);
     await ana.patch(uri, { variable: true });
     expect(await autoPaidThrough(bill)).toBe(today());
     await ana.patch(uri, { name: "Casa" });
     expect(await autoPaidThrough(bill)).toBe(today());
     const fixed = await ana.patch(uri, { variable: false });
     expect(fixed.status, JSON.stringify(fixed.body)).toBe(200);
-    expect(await autoPaidThrough(bill)).toBe(await yesterdayInDb());
+    expect(await autoPaidThrough(bill)).toBe(yesterday);
   });
 });
 
