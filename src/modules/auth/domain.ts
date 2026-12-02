@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import { hash, verify } from "@node-rs/argon2";
 
-import { AppError, rejectNul } from "../../shared/http/problem.ts";
+import { AppError, rejectNul, trim } from "../../shared/http/problem.ts";
 
 /** D6. Over plain HTTP (local development) browsers may refuse a `Secure` cookie, so the session rides in `soldi_session` there. */
 export const SESSION_COOKIE = "__Host-soldi_session";
@@ -19,16 +19,6 @@ const DUMMY_PASSWORD_HASH =
 
 export const MAX_EMAIL_BYTES = 254;
 
-// Rust's `str::trim` and `char::is_whitespace` use Unicode White_Space; JS `trim` and `\s` differ on U+0085 and U+FEFF.
-// SOL-217: a scan, not `^\s+|\s+$`, which is quadratic on a long inner run. Every White_Space code point is one UTF-16 unit.
-const WHITE_SPACE = /^\p{White_Space}$/u;
-export const trim = (text: string): string => {
-  let start = 0;
-  let end = text.length;
-  while (start < end && WHITE_SPACE.test(text.charAt(start))) start += 1;
-  while (end > start && WHITE_SPACE.test(text.charAt(end - 1))) end -= 1;
-  return text.slice(start, end);
-};
 const characterCount = (text: string): number => [...text].length;
 
 export const normalizeEmail = (input: string): string => {

@@ -1,4 +1,4 @@
-import { AppError, rejectNul } from "../../shared/http/problem.ts";
+import { AppError, rejectNul, trim } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { Category, CategoryKind } from "./schemas.ts";
 
@@ -124,7 +124,7 @@ export const pickColor = (requested: string | undefined, taken: string[]): strin
 
 export const checkName = (name: string): string => {
   rejectNul("name", name);
-  const trimmed = name.trim();
+  const trimmed = trim(name);
   if (trimmed === "" || [...trimmed].length > 50) throw AppError.invalid("name", "must have 1 to 50 characters");
   return trimmed;
 };
