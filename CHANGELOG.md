@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0
+
+- Onboarding ported from the Rust server: `POST /api/onboarding` marks the user onboarded, applies the settings and inserts up to 50 bills in one transaction, answers 409 `already-onboarded` the second time (also under two concurrent requests) and names a refused bill field as `bills[i].<field>`.
+- A wrong-shaped JSON body now names the unknown or missing key itself at any depth, as Rust's `wrong_shape` does, instead of the top-level key.
+
 ## 0.13.0
 
 - Months ported from the Rust server: `GET /api/months/{month}`, `GET /api/months/{month}/faturas/{card_id}` and `PUT /api/months/{month}/note`, with the same days, running balance (one `GROUP BY date` query), projection, faturas with the D30a carry, unpaid bills and spending percentages.
