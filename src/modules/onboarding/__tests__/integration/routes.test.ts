@@ -123,4 +123,18 @@ describe("onboarding", () => {
     expect(unknown.body.errors).toMatchObject([{ field: "currency" }]);
     expect((await send({ method: "POST", url: ONBOARDING, payload: {} })).statusCode).toBe(401);
   });
+
+  it("a_nested_unknown_or_missing_bill_field_is_named_by_its_own_key", async () => {
+    const user = await anotherUser("ana@example.com");
+    const light = await categoryId(user, "Luz");
+    const onboard = (bills: unknown[]) =>
+      user.post(ONBOARDING, { opening_balance: "1", opening_date: "2026-11-05", bills });
+
+    const unknown = await onboard([{ ...bill("Luz", "1", 1, light), foo: 1 }]);
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.errors).toMatchObject([{ field: "foo" }]);
+    const missing = await onboard([{ amount: "1", due_day: 1, category_id: light }]);
+    expect(missing.status).toBe(422);
+    expect(missing.body.errors).toMatchObject([{ field: "name" }]);
+  });
 });

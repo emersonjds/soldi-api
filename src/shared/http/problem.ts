@@ -86,18 +86,21 @@ export const expectRow = <Row>(rows: Row[]): Row => {
   return row;
 };
 
-const topLevelField = (issue: FastifySchemaValidationError): string => {
-  const [, topKey = ""] = issue.instancePath.split("/");
+/** Rust's `wrong_shape`: an unknown or missing key names itself at any depth; any other issue names its top-level key. */
+const shapeField = (issue: FastifySchemaValidationError): string => {
+  const path = issue.instancePath.split("/").slice(1);
   const unknownKeys = issue.params.keys;
-  if (issue.keyword === "unrecognized_keys" && topKey === "" && Array.isArray(unknownKeys))
-    return String(unknownKeys[0]);
+  if (issue.keyword === "unrecognized_keys" && Array.isArray(unknownKeys)) return String(unknownKeys[0]);
+  const lastKey = path.at(-1);
+  if (issue.message?.endsWith("received undefined") && lastKey !== undefined) return lastKey;
+  const [topKey = ""] = path;
   return topKey === "" || /^\d+$/.test(topKey) ? "body" : topKey;
 };
 
-/** Valid JSON of the wrong shape is a 422 naming the top-level key it concerns. */
+/** Valid JSON of the wrong shape is a 422 naming the key it concerns. */
 export const wrongShape = (issue: FastifySchemaValidationError): AppError =>
   AppError.wrongShape({
-    field: topLevelField(issue),
+    field: shapeField(issue),
     message: (issue.message ?? "").replace("expected object", "expected a JSON object"),
   });
 
@@ -151,7 +154,7 @@ export const toAppError = (error: unknown): AppError => {
     if (firstIssue && context === "body") return wrongShape(firstIssue);
     if (firstIssue) {
       return AppError.badRequest(
-        `${validationPrefixes[context] ?? ""}${topLevelField(firstIssue)}: ${firstIssue.message}`,
+        `${validationPrefixes[context] ?? ""}${shapeField(firstIssue)}: ${firstIssue.message}`,
       );
     }
   }
