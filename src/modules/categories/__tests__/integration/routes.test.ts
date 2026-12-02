@@ -385,6 +385,19 @@ describe("categories routes", () => {
     expect((await send({ method: "GET", url: CATEGORIES })).statusCode).toBe(401);
   });
 
+  it("a_bad_id_without_a_body_is_the_url_400_not_the_content_type_one", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    const response = await send({
+      method: "PATCH",
+      url: `${CATEGORIES}/not-a-uuid`,
+      headers: { cookie: user.cookie ?? "" },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json<{ detail: string }>().detail).toMatch(/^Invalid URL: id: /);
+  });
+
   it("a_subcategory_is_listed_under_its_parent", async () => {
     const user = await anotherUser("ana@example.com");
     const gasto = await categoryId(user, "Gasto");
@@ -1302,5 +1315,22 @@ describe("deleting a cofrinho", () => {
 
     expect(await countEntries(user)).toBe(0);
     expect(await countEntries(bia)).toBe(1);
+  });
+});
+
+describe("ids", () => {
+  it("ids_take_the_simple_braced_and_urn_forms", async () => {
+    const user = await anotherUser("ana@example.com");
+    const gasto = await categoryId(user, "Gasto");
+
+    const { status, body: moveis } = await createChild(user, "Móveis", "daily", `{${gasto.toUpperCase()}}`);
+    const simple = await user.patch(`${CATEGORIES}/${idOf(moveis).replaceAll("-", "")}`, { name: "Sofás" });
+    const urn = await user.patch(`${CATEGORIES}/URN:UUID:${idOf(moveis)}`, { name: "Mesas" });
+
+    expect(status, JSON.stringify(moveis)).toBe(201);
+    expect(moveis.parent_id).toBe(gasto);
+    expect(simple.status, JSON.stringify(simple.body)).toBe(200);
+    expect(urn.status, JSON.stringify(urn.body)).toBe(200);
+    expect(urn.body.id).toBe(idOf(moveis));
   });
 });

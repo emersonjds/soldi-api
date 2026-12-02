@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { calendarDate, dateInput, decimal, repeatEvery, uuid, uuidInput } from "../transactions/schemas.ts";
+import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
+import { calendarDate, dateInput, decimal, repeatEvery } from "../transactions/schemas.ts";
 
 export const listQuery = z.object({ month: z.string().optional() });
 
