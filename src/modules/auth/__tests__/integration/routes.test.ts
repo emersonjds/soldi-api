@@ -7,6 +7,7 @@ import { buildApp } from "../../../../app.ts";
 import type { Database } from "../../../../shared/db/client.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import { hashToken } from "../../domain.ts";
+import { bodyOf, expectRateLimited } from "./harness.ts";
 
 const PASSWORD = "correct horse";
 // The Rust server's argon2id PHC string for "correct horse" (see the card spec).
@@ -55,16 +56,6 @@ const signInRequest = (email: string, password: string): InjectOptions =>
 
 const signUpRequest = (email: string): InjectOptions =>
   jsonRequest("POST", "/api/auth/sign-up", undefined, { email, password: PASSWORD });
-
-const expectRateLimited = (response: LightMyRequestResponse, windowSeconds: number) => {
-  expect(response.statusCode).toBe(429);
-  const retryAfter = Number(response.headers["retry-after"]);
-  expect(retryAfter).toBeGreaterThanOrEqual(1);
-  expect(retryAfter).toBeLessThanOrEqual(windowSeconds);
-  expect(response.json()).toMatchObject({ type: "urn:soldi:error:rate-limited" });
-};
-
-const bodyOf = (response: LightMyRequestResponse): unknown => (response.body === "" ? null : response.json());
 
 const createSession = (app: App, cookie: string | undefined) => {
   const call = async (method: Method, url: string, body?: Body) => {
