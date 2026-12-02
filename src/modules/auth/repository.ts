@@ -80,6 +80,14 @@ export const updatePasswordHash = async (
   return updated.rowCount === 1;
 };
 
+/** Every row of the user goes with it (FK cascades). False when the stored hash is no longer `checked`. */
+export const deleteUser = async (db: Executor, userId: string, checked: string | null): Promise<boolean> => {
+  const deleted = await db
+    .delete(users)
+    .where(and(eq(users.id, userId), sql`${users.passwordHash} IS NOT DISTINCT FROM ${checked}`));
+  return deleted.rowCount === 1;
+};
+
 export const deletePasswordResets = async (db: Executor, userId: string): Promise<void> => {
   await db.delete(passwordResets).where(eq(passwordResets.userId, userId));
 };
