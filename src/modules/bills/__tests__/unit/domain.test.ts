@@ -1,18 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { installmentOf } from "../../../../shared/calendar/calendar.ts";
 import { AppError } from "../../../../shared/http/problem.ts";
-import {
-  autoPaid,
-  billMonths,
-  check,
-  checkMonth,
-  checkOccurrence,
-  checkPlan,
-  installmentOf,
-  type MonthBill,
-  planPatch,
-  stopMonth,
-} from "../../domain.ts";
+import type { MonthBill } from "../../../months/service.ts";
+import { check, checkMonth, checkOccurrence, checkPlan, planPatch, stopMonth } from "../../domain.ts";
 import type { CreateBill } from "../../schemas.ts";
 
 const NIL = "00000000-0000-0000-0000-000000000000";
@@ -202,62 +193,5 @@ describe("bills domain", () => {
     expect(() => checkOccurrence(parcelada, "2027-02-01")).not.toThrow();
     expect(slug(() => checkOccurrence(parcelada, "2027-03-01"))).toBe("month-outside-bill");
     expect(slug(() => checkOccurrence(monthBill(3, null, null), "2026-12-01"))).toBe("card-month");
-  });
-});
-
-/** `months/domain.rs` fixtures: a conta fixa owing since 2026-01-01, a card, and a skipped month. */
-const fixed = (amount: string, dueDay: number): MonthBill => ({
-  ...monthBill(null, null, null),
-  amount,
-  due_day: dueDay,
-  active_since: "2026-01-01",
-});
-
-const auto = (owing: MonthBill, after: string, today: string): string[] =>
-  autoPaid(owing, billMonths([]), after, "2026-01-01", today);
-
-describe("auto-pay domain", () => {
-  it("d56_auto_pay_never_pays_a_skipped_month", () => {
-    const overrides = billMonths([{ bill_id: NIL, month: "2026-10-01", amount: null, skipped: true }]);
-    expect(autoPaid(fixed("1500", 10), overrides, "2026-09-20", "2026-01-01", "2026-11-25")).toEqual(["2026-11-10"]);
-  });
-
-  it("d55_a_fixed_conta_pays_on_each_due_day_after_the_watermark", () => {
-    const on = (dueDay: number) => auto(fixed("1500", dueDay), "2026-09-20", "2026-11-25");
-    expect(on(10)).toEqual(["2026-10-10", "2026-11-10"]);
-    expect(on(20)).toEqual(["2026-10-20", "2026-11-20"]);
-    expect(on(25)).toEqual(["2026-09-25", "2026-10-25", "2026-11-25"]);
-    expect(on(26)).toEqual(["2026-09-26", "2026-10-26"]);
-  });
-
-  it("d55_variable_and_cards_never_pay_themselves", () => {
-    expect(auto({ ...fixed("200", 10), variable: true }, "2026-09-20", "2026-11-25")).toEqual([]);
-    const nubank: MonthBill = { ...fixed("0", 10), amount: null, closing_day: 3 };
-    expect(auto(nubank, "2026-09-20", "2026-11-25")).toEqual([]);
-  });
-
-  it("d55_auto_pay_keeps_the_owed_gates", () => {
-    const rent = fixed("1500", 10);
-    expect(autoPaid(rent, billMonths([]), "2026-08-01", "2026-10-01", "2026-11-25")).toEqual([
-      "2026-10-10",
-      "2026-11-10",
-    ]);
-    expect(auto({ ...rent, active_since: "2026-10-11" }, "2026-08-01", "2026-11-25")).toEqual(["2026-11-10"]);
-    expect(auto({ ...rent, last_month: "2026-09-01" }, "2026-08-01", "2026-11-25")).toEqual([
-      "2026-08-10",
-      "2026-09-10",
-    ]);
-    expect(auto({ ...rent, last_month: "2027-01-01", installments: 3 }, "2026-08-01", "2026-11-25")).toEqual([
-      "2026-11-10",
-    ]);
-    const february = { ...rent, due_day: 31 };
-    expect(auto(february, "2027-02-01", "2027-03-01")).toEqual(["2027-02-28"]);
-    expect(auto(february, "2028-02-01", "2028-03-01")).toEqual(["2028-02-29"]);
-  });
-
-  it("d55_the_watermark_day_itself_is_never_paid_again", () => {
-    const rent = fixed("1500", 10);
-    expect(auto(rent, "2026-10-10", "2026-11-25")).toEqual(["2026-11-10"]);
-    expect(auto(rent, "2026-11-10", "2026-11-25")).toEqual([]);
   });
 });
