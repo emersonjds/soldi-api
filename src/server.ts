@@ -4,8 +4,8 @@ import { z } from "zod";
 
 import { buildApp } from "./app.ts";
 import { createDatabase } from "./shared/db/client.ts";
-import { parseEnv } from "./shared/env.ts";
-import { sentryOptions } from "./shared/observability.ts";
+import { parseEnv } from "./shared/env/env.ts";
+import { sentryOptions } from "./shared/observability/observability.ts";
 
 const env = parseEnv(process.env);
 const { version } = z

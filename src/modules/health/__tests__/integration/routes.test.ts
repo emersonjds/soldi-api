@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import packageJson from "../../../package.json" with { type: "json" };
-import { buildApp } from "../../app.ts";
-import { createDatabase } from "../../shared/db/client.ts";
+import packageJson from "../../../../../package.json" with { type: "json" };
+import { buildApp } from "../../../../app.ts";
+import { createDatabase } from "../../../../shared/db/client.ts";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgres://soldi:soldi@127.0.0.1:5442/soldi";
 const unreachableDatabaseUrl = "postgres://soldi:soldi@127.0.0.1:1/soldi";
