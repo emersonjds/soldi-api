@@ -34,7 +34,7 @@ const {
   archiveCard,
   insertBill,
   insertPayment,
-  insertResgate,
+  withdraw,
   balanceOf,
   createReserva,
   deposit,
@@ -346,7 +346,7 @@ describe("transactions routes", () => {
     const reserva = await createReserva(user);
     await deposit(user, reserva, "2026-10-15", "100");
     await deposit(user, reserva, "2026-11-03", "500");
-    await insertResgate(reserva, "2026-11-04", "200");
+    await withdraw(user, reserva, "2026-11-04", "200");
     const categories = await user.list("/api/categories");
 
     expect(await count(user, "2026-11")).toBe(2);
@@ -672,7 +672,7 @@ describe("cofrinho entries", () => {
     const user = await opened("ana@example.com", `${today.slice(0, 7)}-01`);
     const reserva = await createReserva(user, { target: "10000", deadline: "2027-06-30" });
     const saved = await deposit(user, reserva, today, "3000");
-    const resgate = await insertResgate(reserva, today, "3000");
+    const resgate = await withdraw(user, reserva, today, "3000");
     await db().execute(sql`UPDATE categories SET archived_at = now() WHERE id = ${reserva}::uuid`);
 
     for (const id of [resgate, String(saved.id)]) {
@@ -695,7 +695,10 @@ describe("cofrinho entries", () => {
     const user = await opened("ana@example.com", `${today.slice(0, 7)}-01`);
     const reserva = await createReserva(user);
     await deposit(user, reserva, today, "100");
-    const resgate = await insertResgate(reserva, today, "10");
+    const future = await user.post(`/api/cofrinhos/${reserva}/withdraw`, { date: addDays(today, 1), amount: "10" });
+    expect(future.status, JSON.stringify(future.body)).toBe(422);
+    expect(slug(future.body)).toBe("future-resgate");
+    const resgate = await withdraw(user, reserva, today, "10");
 
     const { status, body: problem } = await user.patch(`${TRANSACTIONS}/${resgate}`, { date: addDays(today, 1) });
 
@@ -713,7 +716,7 @@ describe("cofrinho entries", () => {
     const user = await opened("ana@example.com", lastMonth);
     const reserva = await createReserva(user);
     const saved = uri(await deposit(user, reserva, lastMonth, "500"));
-    const resgate = `${TRANSACTIONS}/${await insertResgate(reserva, today, "500")}`;
+    const resgate = `${TRANSACTIONS}/${await withdraw(user, reserva, today, "500")}`;
     const aluguel = await categoryId(user, "Aluguel");
 
     const refused = [
@@ -794,7 +797,7 @@ describe("cofrinho entries", () => {
     const series = await gymSeries(user, first);
     const moved = await user.patch(uri(series), { category_id: viagem });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-    await insertResgate(viagem, today, "90");
+    await withdraw(user, viagem, today, "90");
     await db().execute(sql`UPDATE categories SET archived_at = now() WHERE id = ${viagem}::uuid`);
     const second = await seriesMember(user, monthsFrom(first, 2)[1] ?? "", series);
 
@@ -812,7 +815,7 @@ describe("cofrinho entries", () => {
     const user = await opened("ana@example.com", lastMonth);
     const reserva = await createReserva(user, { target: "10000", deadline: "2027-06-30" });
     const head = await repeatBill(user, lastMonth, reserva, "500", 12);
-    await insertResgate(reserva, today, "1000");
+    await withdraw(user, reserva, today, "1000");
 
     const { status, body: problem } = await user.delete(`${uri(head)}?scope=following`);
 
@@ -853,10 +856,22 @@ describe("entry ceiling", () => {
 
   it("a_bill_payment_a_resgate_and_a_series_growth_stop_at_the_ceiling", async () => {
     const ana = await opened("ana@example.com", "2026-01-01");
+    const reserva = await createReserva(ana, {});
+    const bill = await ana.post("/api/bills", {
+      name: "Aluguel",
+      amount: "100",
+      due_day: 5,
+      category_id: await categoryId(ana, "Escola"),
+    });
+    expect(bill.status, JSON.stringify(bill.body)).toBe(201);
     const { status, body: series } = await spendToday(ana, { repeat_months: 2 });
     expect(status, JSON.stringify(series)).toBe(201);
-    await fillTo(ana, series, CEILING);
+    const { status: depositStatus, body: deposited } = await spendToday(ana, { kind: "bill", category_id: reserva });
+    expect(depositStatus, JSON.stringify(deposited)).toBe(201);
+    await fillTo(ana, deposited, CEILING);
 
+    expectQuota(await ana.post(`/api/bills/${String(bill.body.id)}/pay`, { date: todaySaoPaulo() }));
+    expectQuota(await ana.post(`/api/cofrinhos/${reserva}/withdraw`, { date: todaySaoPaulo(), amount: "10" }));
     expectQuota(await ana.patch(uri(series), { repeat_months: 4 }));
     expect(await count(ana, "all")).toBe(CEILING);
   });

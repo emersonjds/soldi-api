@@ -100,6 +100,24 @@ export const listEntries = async (
   return rows.map(toTransaction);
 };
 
+/** A cofrinho's entries and resgates, Economia's with its subcategories', newest date first, then newest entry first. */
+export const movements = async (
+  db: Executor,
+  userId: string,
+  cofrinhoId: string,
+  limit: number,
+): Promise<Transaction[]> => {
+  const { rows } = await db.execute<Row>(sql`${selectEntries}
+    CROSS JOIN (
+      SELECT array_agg(k.id) AS ids FROM categories k
+      WHERE k.user_id = ${userId} AND (k.id = ${cofrinhoId} OR k.parent_id = ${cofrinhoId})
+    ) o
+    WHERE t.user_id = ${userId} AND (t.category_id = ANY(o.ids) OR t.cofrinho_id = ANY(o.ids))
+    ORDER BY t.date DESC, t.created_at DESC, t.id DESC
+    LIMIT ${limit}`);
+  return rows.map(toTransaction);
+};
+
 export const findEntry = async (db: Executor, userId: string, id: string): Promise<Transaction | undefined> => {
   const { rows } = await db.execute<Row>(sql`${selectEntries} WHERE t.user_id = ${userId} AND t.id = ${id}`);
   const [row] = rows;
@@ -113,6 +131,7 @@ export const insertEntry = async (
   seriesId: string | null,
   every: RepeatEvery | null,
   billId: string | null = null,
+  cofrinhoId: string | null = null,
 ): Promise<string> => {
   const rows = await db
     .insert(transactions)
@@ -125,6 +144,7 @@ export const insertEntry = async (
       note: input.note ?? null,
       cardId: input.card_id ?? null,
       recurringBillId: billId,
+      cofrinhoId,
       seriesId,
       seriesEvery: every,
       seriesOffset: (input.first_installment ?? 1) - 1,

@@ -205,13 +205,12 @@ export const useTransactions = () => {
       SELECT user_id, ${date}::date, ${amount}::numeric, 'bill', category_id, id
       FROM recurring_bills WHERE id = ${billId}::uuid RETURNING id`);
 
-  /** A resgate from the cofrinho, as `POST /api/cofrinhos/{id}/withdraw` writes it. */
-  const insertResgate = (cofrinhoId: string, date: string, amount: string): Promise<string> =>
-    insertedId(sql`
-      INSERT INTO transactions (user_id, date, amount, kind, category_id, cofrinho_id)
-      SELECT c.user_id, ${date}::date, ${amount}::numeric, 'income', r.id, c.id
-      FROM categories c JOIN categories r ON r.user_id = c.user_id AND r.kind = 'income' AND r.is_savings
-      WHERE c.id = ${cofrinhoId}::uuid RETURNING id`);
+  /** A resgate from the cofrinho through `POST /api/cofrinhos/{id}/withdraw`; returns its id. */
+  const withdraw = async (user: Session, cofrinhoId: string, date: string, amount: string): Promise<string> => {
+    const { status, body } = await user.post(`/api/cofrinhos/${cofrinhoId}/withdraw`, { date, amount });
+    expect(status, JSON.stringify(body)).toBe(201);
+    return String(body.id);
+  };
 
   /** The cofrinho's deposits less its resgates, every date. */
   const balanceOf = async (cofrinhoId: string): Promise<string> => {
@@ -353,7 +352,7 @@ export const useTransactions = () => {
     archiveCard,
     insertBill,
     insertPayment,
-    insertResgate,
+    withdraw,
     balanceOf,
     createReserva,
     deposit,

@@ -25,7 +25,7 @@ const {
   openAt,
   created: entry,
   month,
-  insertResgate,
+  withdraw,
   waiting,
   commit,
   holdSeries,
@@ -896,7 +896,7 @@ describe("bills", () => {
       repeat_every: "week",
     });
     await entry(ana, { date: "2026-11-01", amount: "100", kind: "bill", category_id: economia });
-    const resgate = { id: await insertResgate(economia, "2026-11-02", "50") };
+    const resgate = { id: await withdraw(ana, economia, "2026-11-02", "50") };
     const theirs = await entry(bia, {
       date: "2026-11-07",
       amount: "10",
