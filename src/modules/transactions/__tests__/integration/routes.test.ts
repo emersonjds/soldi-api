@@ -1,0 +1,758 @@
+import { sql } from "drizzle-orm";
+import type { PoolClient } from "pg";
+import { describe, expect, it } from "vitest";
+
+import { type Session, useApp } from "../../../../../test/harness.ts";
+import { todaySaoPaulo } from "../../../../shared/today/today.ts";
+
+const { db, send, anotherUser } = useApp();
+
+type Row = Record<string, unknown>;
+
+const TRANSACTIONS = "/api/transactions";
+const CEILING = 50_000;
+
+const slug = (problem: Row): string => String(problem.type).replace("urn:soldi:error:", "");
+
+const firstField = (problem: Row): unknown => (problem.errors as Row[] | undefined)?.[0]?.field;
+
+const uri = (entry: Row): string => `${TRANSACTIONS}/${String(entry.id)}`;
+
+const categoryId = async (user: Session, name: string): Promise<string> => {
+  const found = (await user.list("/api/categories?include_system=true")).find((category) => category.name === name);
+  if (found === undefined) throw new Error(`no category ${name}`);
+  return String(found.id);
+};
+
+const openAt = async (user: Session, balance: string, date: string) => {
+  const { status, body } = await user.patch("/api/settings", { opening_balance: balance, opening_date: date });
+  expect(status, JSON.stringify(body)).toBe(200);
+};
+
+const opened = async (email: string, date = "2026-10-01"): Promise<Session> => {
+  const user = await anotherUser(email);
+  await openAt(user, "0", date);
+  return user;
+};
+
+const spend = async (user: Session, date: string, amount: string, category: string): Promise<Row> => {
+  const body = { date, amount, kind: "daily", category_id: await categoryId(user, category) };
+  const { status, body: created } = await user.post(TRANSACTIONS, body);
+  expect(status, JSON.stringify(created)).toBe(201);
+  return created;
+};
+
+const month = (user: Session, value: string): Promise<Row[]> => user.list(`${TRANSACTIONS}?month=${value}`);
+
+const count = async (user: Session, period: string): Promise<unknown> => {
+  const { status, body } = await user.get(`${TRANSACTIONS}/count?period=${period}`);
+  expect(status, JSON.stringify(body)).toBe(200);
+  return body.count;
+};
+
+const wipe = async (user: Session, period: string): Promise<unknown> => {
+  const { status, body } = await user.delete(`${TRANSACTIONS}?period=${period}`);
+  expect(status, JSON.stringify(body)).toBe(200);
+  return body.deleted;
+};
+
+const insertedId = async (statement: ReturnType<typeof sql>): Promise<string> => {
+  const { rows } = await db().execute<{ id: string }>(statement);
+  return String(rows[0]?.id);
+};
+
+/** A card (a bill with a closing day) of the category's owner, by SQL until the bill routes are ported. */
+const insertCard = (cardsCategoryId: string, name: string): Promise<string> =>
+  insertedId(sql`
+    INSERT INTO recurring_bills (user_id, category_id, name, due_day, closing_day)
+    SELECT user_id, id, ${name}, 10, 3 FROM categories WHERE id = ${cardsCategoryId}::uuid RETURNING id`);
+
+/** A conta fixa of the category's owner, by SQL until the bill routes are ported. */
+const insertBill = (billCategoryId: string, name: string): Promise<string> =>
+  insertedId(sql`
+    INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day)
+    SELECT user_id, id, ${name}, 100, 5 FROM categories WHERE id = ${billCategoryId}::uuid RETURNING id`);
+
+/** A payment of the bill or card on `date`, as `POST /api/bills/{id}/pay` writes it. */
+const insertPayment = (billId: string, date: string, amount: string): Promise<string> =>
+  insertedId(sql`
+    INSERT INTO transactions (user_id, date, amount, kind, category_id, recurring_bill_id)
+    SELECT user_id, ${date}::date, ${amount}::numeric, 'bill', category_id, id
+    FROM recurring_bills WHERE id = ${billId}::uuid RETURNING id`);
+
+/** A resgate from the cofrinho, as `POST /api/cofrinhos/{id}/withdraw` writes it. */
+const insertResgate = (cofrinhoId: string, date: string, amount: string): Promise<string> =>
+  insertedId(sql`
+    INSERT INTO transactions (user_id, date, amount, kind, category_id, cofrinho_id)
+    SELECT c.user_id, ${date}::date, ${amount}::numeric, 'income', r.id, c.id
+    FROM categories c JOIN categories r ON r.user_id = c.user_id AND r.kind = 'income' AND r.is_savings
+    WHERE c.id = ${cofrinhoId}::uuid RETURNING id`);
+
+/** The cofrinho's deposits less its resgates, every date. */
+const balanceOf = async (cofrinhoId: string): Promise<string> => {
+  const { rows } = await db().execute<{ balance: string }>(sql`
+    SELECT COALESCE(SUM(CASE WHEN category_id = ${cofrinhoId}::uuid THEN amount ELSE -amount END), 0)::numeric(12,2)::text
+      AS balance
+    FROM transactions WHERE category_id = ${cofrinhoId}::uuid OR cofrinho_id = ${cofrinhoId}::uuid`);
+  return String(rows[0]?.balance);
+};
+
+const createReserva = async (user: Session, goal: Row = { target: "1000" }): Promise<string> => {
+  const economia = await categoryId(user, "Economia");
+  const { status, body } = await user.post("/api/categories", {
+    name: "Reserva",
+    kind: "bill",
+    parent_id: economia,
+    ...goal,
+  });
+  expect(status, JSON.stringify(body)).toBe(201);
+  return String(body.id);
+};
+
+const deposit = async (user: Session, cofrinhoId: string, date: string, amount: string): Promise<Row> => {
+  const { status, body } = await user.post(TRANSACTIONS, { date, amount, kind: "bill", category_id: cofrinhoId });
+  expect(status, JSON.stringify(body)).toBe(201);
+  return body;
+};
+
+const addDays = (date: string, days: number): string =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Copies `entry` (alone, out of any series) until its owner holds `total` entries. */
+const fillTo = async (user: Session, entry: Row, total: number) => {
+  const held = Number(await count(user, "all"));
+  await db().execute(sql`
+    INSERT INTO transactions (user_id, date, amount, kind, category_id)
+    SELECT user_id, date, amount, kind, category_id
+    FROM transactions, generate_series(1, ${total - held}) WHERE id = ${String(entry.id)}::uuid`);
+};
+
+/** Commits `client` once `waiters` connections of this database wait on a lock. */
+const releaseWhenWaiting = async (client: PoolClient, waiters: number): Promise<void> => {
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    const { rows } = await db().execute<{ waiting: number }>(sql`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+    if ((rows[0]?.waiting ?? 0) >= waiters) {
+      await client.query("COMMIT");
+      client.release();
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  await client.query("ROLLBACK");
+  client.release();
+  throw new Error("the requests did not wait on the lock");
+};
+
+describe("transactions routes", () => {
+  it("create_answers_the_entry_with_its_category_and_list_orders_the_month", async () => {
+    const user = await opened("ana@example.com");
+    const salary = await categoryId(user, "Salário");
+
+    const { status, body: created } = await user.post(TRANSACTIONS, {
+      date: "2026-11-03",
+      amount: "5000.5",
+      kind: "income",
+      category_id: salary,
+      note: "  novembro ",
+    });
+
+    expect(status, JSON.stringify(created)).toBe(201);
+    expect(created.amount).toBe("5000.50");
+    expect(created.kind).toBe("income");
+    expect(created.note).toBe("novembro");
+    expect(created.date).toBe("2026-11-03");
+    expect(created.category).toMatchObject({
+      id: salary,
+      name: "Salário",
+      icon: "briefcase",
+      color: "cat-11",
+      kind: "income",
+    });
+    const market = await spend(user, "2026-11-05", "12", "Mercado");
+    expect(market.note).toBeNull();
+    await spend(user, "2026-10-31", "7", "Mercado");
+    await spend(user, "2026-12-01", "8", "Mercado");
+
+    const { status: listed } = await user.get(`${TRANSACTIONS}?month=2026-11`);
+
+    expect(listed).toBe(200);
+    const november = await month(user, "2026-11");
+    expect(november.map((entry) => entry.date)).toEqual(["2026-11-05", "2026-11-03"]);
+    expect(november[0]).toEqual(market);
+    expect(november[1]).toEqual(created);
+    expect(await month(user, "2026-10")).toHaveLength(1);
+  });
+
+  it("entries_of_one_day_come_newest_first", async () => {
+    const user = await opened("ana@example.com");
+    const ids: unknown[] = [];
+    for (const amount of ["1", "2", "3", "4", "5"]) {
+      ids.push((await spend(user, "2026-11-05", amount, "Mercado")).id);
+    }
+
+    const listed = await month(user, "2026-11");
+
+    expect(listed.map((entry) => entry.id)).toEqual(ids.reverse());
+  });
+
+  it("an_entry_before_the_opening_date_is_refused", async () => {
+    const user = await anotherUser("ana@example.com");
+    await openAt(user, "0", "2026-11-05");
+    const market = await categoryId(user, "Mercado");
+
+    const { status, body: problem } = await user.post(TRANSACTIONS, {
+      date: "2026-11-04",
+      amount: "10",
+      kind: "daily",
+      category_id: market,
+    });
+
+    expect(status).toBe(422);
+    expect(slug(problem)).toBe("before-opening-date");
+    const created = await spend(user, "2026-11-05", "10", "Mercado");
+    const patched = await user.patch(uri(created), { date: "2026-10-31" });
+    expect(patched.status).toBe(422);
+    expect(slug(patched.body)).toBe("before-opening-date");
+    expect((await month(user, "2026-11"))[0]?.date).toBe("2026-11-05");
+  });
+
+  it("create_refuses_bad_amounts_notes_and_kinds", async () => {
+    const user = await opened("ana@example.com");
+    const market = await categoryId(user, "Mercado");
+    const body = (amount: unknown, kind: string, note: unknown) => ({
+      date: "2026-11-05",
+      amount,
+      kind,
+      category_id: market,
+      note,
+    });
+
+    for (const [request, field] of [
+      [body("10.005", "daily", null), "amount"],
+      [body("0", "daily", null), "amount"],
+      [body("-5", "daily", null), "amount"],
+      [body("10000000000", "daily", null), "amount"],
+      [body(10, "daily", null), "amount"],
+      [body("10", "daily", "x".repeat(501)), "note"],
+      [body("10", "daily", "a\0b"), "note"],
+      [body("10", "income", null), "category_id"],
+      [body("10", "bill", null), "category_id"],
+    ] as const) {
+      const { status, body: problem } = await user.post(TRANSACTIONS, request);
+      expect(status, JSON.stringify(request)).toBe(422);
+      expect(firstField(problem), JSON.stringify(request)).toBe(field);
+    }
+    const { status } = await user.post(TRANSACTIONS, body("10.500", "daily", "x".repeat(500)));
+    expect(status).toBe(201);
+    expect(await month(user, "2026-11")).toHaveLength(1);
+  });
+
+  it("an_archived_unknown_or_foreign_category_is_not_found", async () => {
+    const ana = await opened("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const pets = await categoryId(ana, "Pets");
+    expect((await ana.delete(`/api/categories/${pets}`)).status).toBe(204);
+    const theirs = await categoryId(bia, "Mercado");
+
+    for (const category of [pets, theirs, "00000000-0000-0000-0000-000000000000"]) {
+      const { status } = await ana.post(TRANSACTIONS, {
+        date: "2026-11-05",
+        amount: "10",
+        kind: "daily",
+        category_id: category,
+      });
+      expect(status).toBe(404);
+    }
+  });
+
+  it("patch_changes_only_the_given_fields_and_keeps_kind_and_category_together", async () => {
+    const user = await opened("ana@example.com");
+    const created = await spend(user, "2026-11-05", "12", "Mercado");
+    const path = uri(created);
+
+    const { status, body: noted } = await user.patch(path, { amount: "15.25", note: "feira" });
+    expect(status, JSON.stringify(noted)).toBe(200);
+    expect(noted.amount).toBe("15.25");
+    expect(noted.note).toBe("feira");
+    expect(noted.date).toBe("2026-11-05");
+    expect((noted.category as Row).name).toBe("Mercado");
+
+    expect((await user.patch(path, {})).body).toEqual(noted);
+    expect((await user.patch(path, { note: null })).body.note).toBeNull();
+
+    const kind = await user.patch(path, { kind: "bill" });
+    expect(kind.status).toBe(422);
+    expect(firstField(kind.body)).toBe("category_id");
+    const amount = await user.patch(path, { amount: "1.001" });
+    expect(amount.status).toBe(422);
+    expect(firstField(amount.body)).toBe("amount");
+
+    const rent = await categoryId(user, "Aluguel");
+    const { status: movedStatus, body: moved } = await user.patch(path, {
+      kind: "bill",
+      category_id: rent,
+      date: "2026-11-01",
+    });
+    expect(movedStatus, JSON.stringify(moved)).toBe(200);
+    expect(moved.kind).toBe("bill");
+    expect((moved.category as Row).name).toBe("Aluguel");
+    expect(moved.date).toBe("2026-11-01");
+    expect((await month(user, "2026-11"))[0]).toEqual(moved);
+  });
+
+  it("an_entry_keeps_its_archived_category_until_moved", async () => {
+    const user = await opened("ana@example.com");
+    const created = await spend(user, "2026-11-05", "12", "Pets");
+    const pets = String((created.category as Row).id);
+    await user.delete(`/api/categories/${pets}`);
+
+    const { status, body: edited } = await user.patch(uri(created), { amount: "13" });
+    expect(status, JSON.stringify(edited)).toBe(200);
+    expect((edited.category as Row).name).toBe("Pets");
+    expect((await user.patch(uri(created), { category_id: pets })).status).toBe(404);
+  });
+
+  it("delete_removes_the_entry", async () => {
+    const user = await opened("ana@example.com");
+    const created = await spend(user, "2026-11-05", "12", "Mercado");
+
+    expect((await user.delete(uri(created))).status).toBe(204);
+
+    expect((await user.delete(uri(created))).status).toBe(404);
+    expect((await user.patch(uri(created), { amount: "1" })).status).toBe(404);
+    expect(await month(user, "2026-11")).toEqual([]);
+  });
+
+  it("another_users_entry_is_not_found", async () => {
+    const ana = await opened("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const created = await spend(ana, "2026-11-05", "12", "Mercado");
+
+    expect((await bia.patch(uri(created), { amount: "1" })).status).toBe(404);
+    expect((await bia.delete(uri(created))).status).toBe(404);
+    expect(await month(bia, "2026-11")).toEqual([]);
+    expect((await month(ana, "2026-11"))[0]?.amount).toBe("12.00");
+  });
+
+  it("a_bad_month_is_422_a_missing_one_400_and_no_session_401", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    for (const value of ["2026-13", "2026-1", "26-11", "2026/11", "2026-11-01", "abcd-ef"]) {
+      const { status, body: problem } = await user.get(`${TRANSACTIONS}?month=${value}`);
+      expect(status, value).toBe(422);
+      expect(firstField(problem)).toBe("month");
+    }
+    const { status, body: problem } = await user.get(TRANSACTIONS);
+    expect(status).toBe(400);
+    expect(problem.type).toBe("urn:soldi:error:bad-request");
+    expect((await user.delete(`${TRANSACTIONS}/not-a-uuid`)).status).toBe(400);
+    expect((await send({ method: "GET", url: `${TRANSACTIONS}?month=2026-11` })).statusCode).toBe(401);
+  });
+
+  it("the_list_filters_by_category_and_a_foreign_category_lists_nothing", async () => {
+    const ana = await opened("ana@example.com");
+    const bia = await opened("bia@example.com");
+    const market = await spend(ana, "2026-11-05", "12", "Mercado");
+    await spend(ana, "2026-11-06", "30", "Comer fora");
+    await spend(ana, "2026-10-06", "9", "Mercado");
+    await spend(bia, "2026-11-05", "40", "Mercado");
+    const category = String((market.category as Row).id);
+
+    const { status, body: listed } = await ana.get(`${TRANSACTIONS}?month=2026-11&category_id=${category}`);
+
+    expect(status, JSON.stringify(listed)).toBe(200);
+    expect(listed).toEqual([market]);
+    const theirs = await bia.get(`${TRANSACTIONS}?month=2026-11&category_id=${category}`);
+    expect([theirs.status, theirs.body]).toEqual([200, []]);
+    expect((await ana.get(`${TRANSACTIONS}?month=2026-11&category_id=nope`)).status).toBe(400);
+  });
+
+  it("sol30_a_month_counts_and_deletes_only_its_days_bill_payments_included", async () => {
+    const ana = await opened("ana@example.com");
+    const bia = await opened("bia@example.com");
+    await spend(ana, "2026-10-31", "1", "Mercado");
+    await spend(ana, "2026-11-01", "2", "Mercado");
+    await spend(ana, "2026-11-30", "3", "Mercado");
+    await spend(ana, "2026-12-01", "4", "Mercado");
+    const bill = await insertBill(await categoryId(ana, "Aluguel"), "Aluguel");
+    await insertPayment(bill, "2026-11-05", "100");
+    await spend(bia, "2026-11-10", "9", "Mercado");
+
+    expect(await count(ana, "2026-11")).toBe(3);
+    expect(await wipe(ana, "2026-11")).toBe(3);
+
+    expect(await count(ana, "2026-11")).toBe(0);
+    expect(await month(ana, "2026-10")).toHaveLength(1);
+    expect(await month(ana, "2026-12")).toHaveLength(1);
+    expect(await count(bia, "2026-11")).toBe(1);
+    const { rows } = await db().execute<{ live: number }>(
+      sql`SELECT count(*)::int AS live FROM recurring_bills WHERE id = ${bill}::uuid AND archived_at IS NULL`,
+    );
+    expect(rows[0]?.live).toBe(1);
+    expect(await wipe(ana, "2026-11")).toBe(0);
+  });
+
+  it("sol30_a_year_spans_january_to_december_and_all_takes_every_date", async () => {
+    const ana = await opened("ana@example.com", "2025-12-31");
+    const bia = await opened("bia@example.com");
+    for (const date of ["2025-12-31", "2026-01-01", "2026-12-31", "2027-01-01"]) {
+      await spend(ana, date, "1", "Mercado");
+    }
+    await spend(bia, "2026-11-10", "9", "Mercado");
+
+    expect(await count(ana, "2026")).toBe(2);
+    expect(await count(ana, "2025")).toBe(1);
+    expect(await count(ana, "all")).toBe(4);
+    expect(await wipe(ana, "2026")).toBe(2);
+    expect(await count(ana, "all")).toBe(2);
+    expect(await wipe(ana, "all")).toBe(2);
+
+    expect(await count(ana, "all")).toBe(0);
+    expect(await wipe(ana, "all")).toBe(0);
+    expect(await count(bia, "all")).toBe(1);
+  });
+
+  it("sol30_a_bad_or_missing_period_is_400", async () => {
+    const user = await opened("ana@example.com");
+    await spend(user, "2026-11-05", "1", "Mercado");
+
+    for (const query of [
+      "?period=2026-13",
+      "?period=99",
+      "?period=",
+      "?period=1999",
+      "?period=2101",
+      "?period=1999-01",
+      "?period=2101-01",
+      "?period=ALL",
+      "?period=2026-1",
+      "",
+    ]) {
+      const { status, body: problem } = await user.get(`${TRANSACTIONS}/count${query}`);
+      expect(status, `count ${query}`).toBe(400);
+      expect(problem.type).toBe("urn:soldi:error:bad-request");
+      expect((await user.delete(`${TRANSACTIONS}${query}`)).status, `delete ${query}`).toBe(400);
+    }
+    expect(await count(user, "2100")).toBe(0);
+    expect(await count(user, "2100-12")).toBe(0);
+    expect(await wipe(user, "2100-12")).toBe(0);
+    expect(await count(user, "all")).toBe(1);
+  });
+
+  it("sol30_cofrinho_deposits_and_resgates_go_but_the_cofrinho_and_categories_stay", async () => {
+    const user = await opened("ana@example.com");
+    const reserva = await createReserva(user);
+    await deposit(user, reserva, "2026-10-15", "100");
+    await deposit(user, reserva, "2026-11-03", "500");
+    await insertResgate(reserva, "2026-11-04", "200");
+    const categories = await user.list("/api/categories");
+
+    expect(await count(user, "2026-11")).toBe(2);
+    expect(await wipe(user, "2026-11")).toBe(2);
+
+    expect(await balanceOf(reserva)).toBe("100.00");
+    expect(await user.list("/api/categories")).toEqual(categories);
+  });
+
+  it("sol30_a_leap_day_counts_under_its_month_and_year", async () => {
+    const user = await opened("ana@example.com");
+    await spend(user, "2028-02-29", "1", "Mercado");
+    await spend(user, "2028-03-01", "2", "Mercado");
+
+    expect(await count(user, "2028-02")).toBe(1);
+    expect(await count(user, "2028")).toBe(2);
+    expect(await wipe(user, "2028-02")).toBe(1);
+    expect(await count(user, "2028")).toBe(1);
+  });
+
+  it("d28_only_a_daily_entry_goes_on_one_of_your_cards", async () => {
+    const ana = await opened("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const porto = await insertCard(await categoryId(ana, "Cartão"), "Porto");
+    const theirs = await insertCard(await categoryId(bia, "Cartão"), "Nubank");
+    const light = await categoryId(ana, "Luz");
+    const conta = await insertBill(light, "Luz");
+    const market = await categoryId(ana, "Mercado");
+    const onCard = (kind: string, category: string, card: string) => ({
+      date: "2026-11-05",
+      amount: "30",
+      kind,
+      category_id: category,
+      card_id: card,
+    });
+
+    for (const body of [
+      onCard("bill", light, porto),
+      onCard("daily", market, conta),
+      onCard("daily", market, theirs),
+    ]) {
+      const { status, body: problem } = await ana.post(TRANSACTIONS, body);
+      expect(status, JSON.stringify(body)).toBe(422);
+      expect(firstField(problem), JSON.stringify(body)).toBe("card_id");
+    }
+    const { status, body: spent } = await ana.post(TRANSACTIONS, onCard("daily", market, porto));
+    expect(status, JSON.stringify(spent)).toBe(201);
+    expect(spent.card_id).toBe(porto);
+    expect((await month(ana, "2026-11"))[0]?.card_id).toBe(porto);
+  });
+
+  it("d28_card_entries_outlive_an_archived_card", async () => {
+    const ana = await opened("ana@example.com");
+    const porto = await insertCard(await categoryId(ana, "Cartão"), "Porto");
+    const gasto = await categoryId(ana, "Gasto");
+    const plain = await spend(ana, "2026-11-05", "30", "Gasto");
+    const { body: spent } = await ana.post(TRANSACTIONS, {
+      date: "2026-11-06",
+      amount: "30",
+      kind: "daily",
+      category_id: gasto,
+      card_id: porto,
+    });
+    await db().execute(sql`UPDATE recurring_bills SET archived_at = now() WHERE id = ${porto}::uuid`);
+
+    for (const patch of [{ amount: "12" }, { card_id: porto }]) {
+      const { status, body: kept } = await ana.patch(uri(spent), patch);
+      expect(status, JSON.stringify(kept)).toBe(200);
+      expect(kept.card_id).toBe(porto);
+    }
+    const light = await categoryId(ana, "Luz");
+    for (const [entry, patch] of [
+      [plain, { card_id: porto }],
+      [spent, { kind: "bill", category_id: light }],
+    ] as const) {
+      const { status, body: problem } = await ana.patch(uri(entry), patch);
+      expect(status, JSON.stringify(patch)).toBe(422);
+      expect(firstField(problem), JSON.stringify(patch)).toBe("card_id");
+    }
+  });
+
+  it("d30b_a_paid_fatura_is_frozen_and_an_unpaid_one_still_changes", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", "2026-10-01");
+    const cards = await categoryId(ana, "Cartão");
+    const card = await insertCard(cards, "Porto");
+    const other = await insertCard(cards, "Nubank");
+    const mercado = await categoryId(ana, "Mercado");
+    const spendOn = (date: string, cardId: string) => ({
+      date,
+      amount: "50",
+      kind: "daily",
+      category_id: mercado,
+      card_id: cardId,
+    });
+    const entry = async (body: Row): Promise<Row> => {
+      const { status, body: created } = await ana.post(TRANSACTIONS, body);
+      expect(status, JSON.stringify(created)).toBe(201);
+      return created;
+    };
+    const paid = await entry(spendOn("2026-11-02", card));
+    const open = await entry(spendOn("2026-11-05", card));
+    const plain = await entry({ date: "2026-11-02", amount: "10", kind: "daily", category_id: mercado });
+    await insertPayment(card, "2026-11-10", "50");
+    await insertPayment(other, "2026-10-10", "5");
+
+    for (const [path, body] of [
+      [uri(paid), { amount: "60" }],
+      [uri(paid), { date: "2026-11-01" }],
+      [uri(paid), { card_id: null }],
+      [uri(paid), { card_id: other }],
+      [uri(open), { date: "2026-11-02" }],
+      [uri(plain), { card_id: card }],
+    ] as const) {
+      const { status, body: problem } = await ana.patch(path, body);
+      expect(status, `${path} ${JSON.stringify(body)}`).toBe(422);
+      expect(slug(problem), JSON.stringify(body)).toBe("fatura-paid");
+    }
+    const created = await ana.post(TRANSACTIONS, spendOn("2026-11-01", card));
+    expect(created.status, JSON.stringify(created.body)).toBe(422);
+    expect(slug(created.body)).toBe("fatura-paid");
+    const deleted = await ana.delete(uri(paid));
+    expect(deleted.status, JSON.stringify(deleted.body)).toBe(422);
+    expect(slug(deleted.body)).toBe("fatura-paid");
+
+    for (const [path, body] of [
+      [uri(paid), { note: "feira" }],
+      [uri(open), { amount: "45" }],
+      [uri(plain), { card_id: other }],
+    ] as const) {
+      const { status, body: changed } = await ana.patch(path, body);
+      expect(status, `${path} ${JSON.stringify(body)} ${JSON.stringify(changed)}`).toBe(200);
+    }
+    await entry(spendOn("2026-11-05", card));
+    expect((await ana.delete(uri(open))).status).toBe(204);
+  });
+
+  it("a_conta_fixa_payment_stays_a_saida_and_a_month_holds_one", async () => {
+    const ana = await opened("ana@example.com");
+    const rent = await categoryId(ana, "Aluguel");
+    const bill = await insertBill(rent, "Aluguel");
+    const payment = await insertPayment(bill, "2026-11-05", "100");
+    const other = await insertPayment(bill, "2026-12-05", "100");
+    const path = `${TRANSACTIONS}/${payment}`;
+
+    const kind = await ana.patch(path, { kind: "daily", category_id: await categoryId(ana, "Mercado") });
+    expect(kind.status).toBe(422);
+    expect(firstField(kind.body)).toBe("kind");
+    const twice = await ana.patch(`${TRANSACTIONS}/${other}`, { date: "2026-11-20" });
+    expect(twice.status, JSON.stringify(twice.body)).toBe(409);
+    expect(slug(twice.body)).toBe("bill-already-paid");
+    const { status, body: moved } = await ana.patch(path, { amount: "120", date: "2026-11-06" });
+    expect(status, JSON.stringify(moved)).toBe(200);
+    expect([moved.amount, moved.recurring_bill_id]).toEqual(["120.00", bill]);
+  });
+
+  it("a_series_waits_for_sol_211", async () => {
+    const ana = await opened("ana@example.com");
+    const market = await categoryId(ana, "Mercado");
+    const body = { date: "2026-11-05", amount: "30", kind: "daily", category_id: market };
+    for (const extra of [{ repeat_months: 3 }, { installments: 3 }, { open_ended: true }]) {
+      const { status, body: problem } = await ana.post(TRANSACTIONS, { ...body, ...extra });
+      expect(status, JSON.stringify(extra)).toBe(422);
+      expect(slug(problem)).toBe("series-not-ported");
+    }
+    const single = await spend(ana, "2026-11-05", "30", "Mercado");
+    for (const patch of [{ repeat_months: 3 }, { open_ended: true }]) {
+      const { status, body: problem } = await ana.patch(uri(single), patch);
+      expect(status, JSON.stringify(patch)).toBe(422);
+      expect(slug(problem)).toBe("series-not-ported");
+    }
+    const { status, body: problem } = await ana.patch(uri(single), { repeat_every: "week" });
+    expect([status, firstField(problem)]).toEqual([422, "repeat_every"]);
+    expect((await ana.patch(`${uri(single)}?scope=following`, { note: "x" })).body.note).toBe("x");
+    expect((await ana.patch(`${uri(single)}?scope=nope`, { note: "x" })).status).toBe(400);
+    const seriesId = "00000000-0000-0000-0000-0000000000aa";
+    await db().execute(
+      sql`UPDATE transactions SET series_id = ${seriesId}::uuid, series_every = 'month' WHERE id = ${String(single.id)}::uuid`,
+    );
+    const member = await ana.patch(uri(single), { note: "y" });
+    expect(member.status, JSON.stringify(member.body)).toBe(200);
+    expect(member.body.series).toEqual({
+      id: seriesId,
+      position: 1,
+      total: 1,
+      last_date: "2026-11-05",
+      every: "month",
+      open_ended: false,
+    });
+    for (const scope of ["following", "all"]) {
+      expect(slug((await ana.patch(`${uri(single)}?scope=${scope}`, { note: "z" })).body)).toBe("series-not-ported");
+      expect(slug((await ana.delete(`${uri(single)}?scope=${scope}`)).body)).toBe("series-not-ported");
+    }
+    expect((await ana.delete(`${uri(single)}?scope=this`)).status).toBe(204);
+  });
+});
+
+describe("cofrinho entries", () => {
+  it("the_movements_of_a_deleted_cofrinho_are_read_only", async () => {
+    const today = todaySaoPaulo();
+    const user = await opened("ana@example.com", `${today.slice(0, 7)}-01`);
+    const reserva = await createReserva(user, { target: "10000", deadline: "2027-06-30" });
+    const saved = await deposit(user, reserva, today, "3000");
+    const resgate = await insertResgate(reserva, today, "3000");
+    await db().execute(sql`UPDATE categories SET archived_at = now() WHERE id = ${reserva}::uuid`);
+
+    for (const id of [resgate, String(saved.id)]) {
+      const path = `${TRANSACTIONS}/${id}`;
+      for (const { status, body: problem } of [
+        await user.delete(path),
+        await user.patch(path, { amount: "1" }),
+        await user.patch(path, { note: "x" }),
+      ]) {
+        expect(status, JSON.stringify(problem)).toBe(422);
+        expect(slug(problem)).toBe("archived-cofrinho");
+      }
+    }
+    const movements = await month(user, today.slice(0, 7));
+    expect(movements.map((entry) => entry.amount)).toEqual(["3000.00", "3000.00"]);
+  });
+
+  it("d58_a_resgate_is_dated_today_or_earlier", async () => {
+    const today = todaySaoPaulo();
+    const user = await opened("ana@example.com", `${today.slice(0, 7)}-01`);
+    const reserva = await createReserva(user);
+    await deposit(user, reserva, today, "100");
+    const resgate = await insertResgate(reserva, today, "10");
+
+    const { status, body: problem } = await user.patch(`${TRANSACTIONS}/${resgate}`, { date: addDays(today, 1) });
+
+    expect(status, JSON.stringify(problem)).toBe(422);
+    expect(slug(problem)).toBe("future-resgate");
+    expect(await count(user, "all")).toBe(2);
+    expect(await balanceOf(reserva)).toBe("90.00");
+  });
+
+  it("d58_a_write_that_leaves_a_cofrinho_negative_on_any_day_changes_nothing", async () => {
+    const today = todaySaoPaulo();
+    const firstOfMonth = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+    firstOfMonth.setUTCMonth(firstOfMonth.getUTCMonth() - 1);
+    const lastMonth = firstOfMonth.toISOString().slice(0, 10);
+    const user = await opened("ana@example.com", lastMonth);
+    const reserva = await createReserva(user);
+    const saved = uri(await deposit(user, reserva, lastMonth, "500"));
+    const resgate = `${TRANSACTIONS}/${await insertResgate(reserva, today, "500")}`;
+    const aluguel = await categoryId(user, "Aluguel");
+
+    const refused = [
+      await user.delete(saved),
+      await user.patch(saved, { amount: "100" }),
+      await user.patch(saved, { category_id: aluguel }),
+      await user.patch(saved, { date: addDays(today, 1) }),
+      await user.patch(resgate, { amount: "600" }),
+      await user.delete(`${TRANSACTIONS}?period=${lastMonth.slice(0, 7)}`),
+    ];
+
+    for (const { status, body: problem } of refused) {
+      expect(status, JSON.stringify(problem)).toBe(422);
+      expect(slug(problem)).toBe("insufficient-cofrinho");
+    }
+    expect(await count(user, "all")).toBe(2);
+    expect(await balanceOf(reserva)).toBe("0.00");
+    expect((await user.delete(resgate)).status).toBe(204);
+    expect((await user.delete(saved)).status).toBe(204);
+  });
+});
+
+describe("entry ceiling", () => {
+  const spendToday = async (user: Session): Promise<{ status: number; body: Row }> =>
+    user.post(TRANSACTIONS, {
+      date: todaySaoPaulo(),
+      amount: "10",
+      kind: "daily",
+      category_id: await categoryId(user, "Mercado"),
+    });
+
+  it("new_entries_stop_at_the_account_ceiling_and_other_accounts_go_on", async () => {
+    const ana = await opened("ana@example.com", "2026-01-01");
+    const bia = await opened("bia@example.com", "2026-01-01");
+    const { body: first } = await spendToday(ana);
+    await fillTo(ana, first, CEILING - 1);
+
+    expect((await spendToday(ana)).status).toBe(201);
+    const { status, body: problem } = await spendToday(ana);
+    expect(status, JSON.stringify(problem)).toBe(422);
+    expect(problem.type).toBe("urn:soldi:error:quota");
+
+    expect(await count(ana, "all")).toBe(CEILING);
+    expect((await spendToday(bia)).status).toBe(201);
+  });
+
+  it("concurrent_creates_at_the_ceiling_never_pass_it", async () => {
+    const ana = await opened("ana@example.com", "2026-01-01");
+    const { body: first } = await spendToday(ana);
+    await fillTo(ana, first, CEILING - 1);
+    const { body: me } = await ana.get("/api/auth/me");
+    const lock = await db().$client.connect();
+    await lock.query("BEGIN");
+    await lock.query("SELECT pg_advisory_xact_lock(hashtextextended('entries:' || $1, 0))", [String(me.id)]);
+
+    const [statuses] = await Promise.all([
+      Promise.all([spendToday(ana), spendToday(ana), spendToday(ana)]),
+      releaseWhenWaiting(lock, 3),
+    ]);
+
+    expect(statuses.filter(({ status }) => status === 201)).toHaveLength(1);
+    expect(await count(ana, "all")).toBe(CEILING);
+  });
+});
