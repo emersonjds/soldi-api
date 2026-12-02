@@ -127,6 +127,31 @@ const fillTo = async (user: Session, entry: Row, total: number) => {
     FROM transactions, generate_series(1, ${total - held}) WHERE id = ${String(entry.id)}::uuid`);
 };
 
+/** Makes `entry` the first of a `total`-entry series one `every` apart, by SQL until SOL-211 ports the series writes. */
+const seedSeries = async (entry: Row, total: number, every = "month", open = false): Promise<void> => {
+  await db().execute(sql`
+    UPDATE transactions SET series_id = gen_random_uuid(), series_every = ${every}, series_open = ${open}
+    WHERE id = ${String(entry.id)}::uuid`);
+  await db().execute(sql`
+    INSERT INTO transactions (user_id, date, amount, kind, category_id, series_id, series_every, series_open)
+    SELECT user_id, (date + step * ('1 ' || series_every)::interval)::date, amount, kind, category_id, series_id,
+           series_every, series_open
+    FROM transactions, generate_series(1, ${total - 1}) AS step WHERE id = ${String(entry.id)}::uuid`);
+};
+
+/** `total` months as `YYYY-MM`, from `first` on. */
+const monthsFrom = (first: string, total: number): string[] =>
+  Array.from({ length: total }, (_slot, index) =>
+    new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1 + index, 1)).toISOString().slice(0, 7),
+  );
+
+/** The month's one entry. */
+const only = async (user: Session, value: string): Promise<Row> => {
+  const entries = await month(user, value);
+  expect(entries, value).toHaveLength(1);
+  return entries[0] as Row;
+};
+
 /** Commits `client` once `waiters` connections of this database wait on a lock. */
 const releaseWhenWaiting = async (client: PoolClient, waiters: number): Promise<void> => {
   for (let attempt = 0; attempt < 1000; attempt += 1) {
@@ -280,6 +305,7 @@ describe("transactions routes", () => {
     expect((noted.category as Row).name).toBe("Mercado");
 
     expect((await user.patch(path, {})).body).toEqual(noted);
+    expect((await user.patch(path, { amount: null, date: null })).body).toEqual(noted);
     expect((await user.patch(path, { note: null })).body.note).toBeNull();
 
     const kind = await user.patch(path, { kind: "bill" });
@@ -607,16 +633,17 @@ describe("transactions routes", () => {
     const ana = await opened("ana@example.com");
     const market = await categoryId(ana, "Mercado");
     const body = { date: "2026-11-05", amount: "30", kind: "daily", category_id: market };
+    const guarded = async (call: Promise<{ status: number; body: Row }>, held: number, label: string) => {
+      const { status, body: problem } = await call;
+      expect([status, slug(problem)], label).toEqual([422, "series-not-ported"]);
+      expect(await count(ana, "all"), label).toBe(held);
+    };
     for (const extra of [{ repeat_months: 3 }, { installments: 3 }, { open_ended: true }]) {
-      const { status, body: problem } = await ana.post(TRANSACTIONS, { ...body, ...extra });
-      expect(status, JSON.stringify(extra)).toBe(422);
-      expect(slug(problem)).toBe("series-not-ported");
+      await guarded(ana.post(TRANSACTIONS, { ...body, ...extra }), 0, JSON.stringify(extra));
     }
     const single = await spend(ana, "2026-11-05", "30", "Mercado");
     for (const patch of [{ repeat_months: 3 }, { open_ended: true }]) {
-      const { status, body: problem } = await ana.patch(uri(single), patch);
-      expect(status, JSON.stringify(patch)).toBe(422);
-      expect(slug(problem)).toBe("series-not-ported");
+      await guarded(ana.patch(uri(single), patch), 1, JSON.stringify(patch));
     }
     const { status, body: problem } = await ana.patch(uri(single), { repeat_every: "week" });
     expect([status, firstField(problem)]).toEqual([422, "repeat_every"]);
@@ -637,10 +664,157 @@ describe("transactions routes", () => {
       open_ended: false,
     });
     for (const scope of ["following", "all"]) {
-      expect(slug((await ana.patch(`${uri(single)}?scope=${scope}`, { note: "z" })).body)).toBe("series-not-ported");
-      expect(slug((await ana.delete(`${uri(single)}?scope=${scope}`)).body)).toBe("series-not-ported");
+      await guarded(ana.patch(`${uri(single)}?scope=${scope}`, { note: "z" }), 1, scope);
+      await guarded(ana.delete(`${uri(single)}?scope=${scope}`), 1, scope);
     }
     expect((await ana.delete(`${uri(single)}?scope=this`)).status).toBe(204);
+
+    const head = await spend(ana, "2026-11-05", "30", "Mercado");
+    await seedSeries(head, 3, "month", true);
+    await guarded(ana.patch(uri(head), { open_ended: false }), 3, "open_ended: false");
+    const resized = await ana.patch(uri(head), { repeat_months: 3 });
+    expect(resized.status).toBe(422);
+    expect((resized.body.errors as Row[])[0]).toEqual({
+      field: "repeat_months",
+      message: "an open series has no length; stop it instead",
+    });
+    const before = await only(ana, "2026-11");
+    const { status: reopenedStatus, body: reopened } = await ana.patch(uri(head), { open_ended: true });
+    expect(reopenedStatus, JSON.stringify(reopened)).toBe(200);
+    expect(reopened).toEqual(before);
+    expect(await count(ana, "all")).toBe(3);
+  });
+
+  it("repeat_months_outside_2_to_60_is_refused", async () => {
+    const user = await opened("ana@example.com");
+    const market = await categoryId(user, "Mercado");
+
+    for (const months of [1, 61, 0]) {
+      const { status, body: problem } = await user.post(TRANSACTIONS, {
+        date: "2026-11-05",
+        amount: "10",
+        kind: "daily",
+        category_id: market,
+        repeat_months: months,
+      });
+      expect(status, String(months)).toBe(422);
+      expect((problem.errors as Row[])[0]).toEqual({ field: "repeat_months", message: "must be 2 to 60" });
+    }
+    expect(await month(user, "2026-11")).toEqual([]);
+  });
+
+  it("installments_out_of_range_with_repeat_or_too_small_are_refused", async () => {
+    const user = await opened("ana@example.com");
+    const market = await categoryId(user, "Mercado");
+
+    for (const [amount, extra, message] of [
+      ["10", { installments: 1 }, "must be 2 to 60"],
+      ["10", { installments: 61 }, "must be 2 to 60"],
+      ["10", { installments: 3, repeat_months: 3 }, "cannot be combined with repeat_months"],
+      ["0.05", { installments: 6 }, "must leave every installment above zero"],
+    ] as const) {
+      const request = { date: "2026-11-05", amount, kind: "daily", category_id: market, ...extra };
+      const { status, body: problem } = await user.post(TRANSACTIONS, request);
+      expect(status, JSON.stringify(problem)).toBe(422);
+      expect((problem.errors as Row[])[0]).toEqual({ field: "installments", message });
+    }
+    expect(await month(user, "2026-11")).toEqual([]);
+  });
+
+  it("sol118_first_installment_needs_installments_and_stays_inside_them", async () => {
+    const user = await opened("ana@example.com");
+    const market = await categoryId(user, "Mercado");
+
+    for (const [installments, first] of [
+      [null, 2],
+      [10, 0],
+      [10, 11],
+    ]) {
+      const { status, body: problem } = await user.post(TRANSACTIONS, {
+        date: "2026-11-05",
+        amount: "100",
+        kind: "daily",
+        category_id: market,
+        installments,
+        first_installment: first,
+      });
+      expect(status, JSON.stringify(problem)).toBe(422);
+      expect(firstField(problem)).toBe("first_installment");
+    }
+    expect(await month(user, "2026-11")).toEqual([]);
+  });
+
+  it("a_date_after_2100_is_refused", async () => {
+    const user = await opened("ana@example.com");
+    const market = await categoryId(user, "Mercado");
+
+    const { status, body: problem } = await user.post(TRANSACTIONS, {
+      date: "2101-01-31",
+      amount: "100",
+      kind: "daily",
+      category_id: market,
+      installments: 10,
+    });
+
+    expect(status, JSON.stringify(problem)).toBe(422);
+    expect(firstField(problem)).toBe("date");
+  });
+
+  it("d36_open_ended_is_for_entradas_and_diario_alone", async () => {
+    const user = await opened("ana@example.com");
+    const market = await categoryId(user, "Mercado");
+    const rent = await categoryId(user, "Aluguel");
+    const today = todaySaoPaulo();
+    const fixo: Row = { date: today, amount: "30", kind: "daily", category_id: market, open_ended: true };
+
+    for (const [extra, field] of [
+      [{ kind: "bill", category_id: rent }, "open_ended"],
+      [{ repeat_months: 6 }, "open_ended"],
+      [{ installments: 6 }, "open_ended"],
+      [{ installments: 6, first_installment: 2 }, "open_ended"],
+      [{ first_installment: 2 }, "first_installment"],
+    ] as const) {
+      const { status, body: problem } = await user.post(TRANSACTIONS, { ...fixo, ...extra });
+      expect(status, JSON.stringify(problem)).toBe(422);
+      expect(firstField(problem), JSON.stringify(problem)).toBe(field);
+    }
+    expect(await month(user, today.slice(0, 7))).toEqual([]);
+  });
+
+  it("sol67_a_period_cutting_a_series_in_half_leaves_the_rest_ranked", async () => {
+    const user = await opened("ana@example.com");
+    await seedSeries(await spend(user, "2026-11-05", "10", "Mercado"), 12);
+
+    expect(await wipe(user, "2026")).toBe(2);
+
+    for (const value of monthsFrom("2026-11", 2)) expect(await month(user, value), value).toEqual([]);
+    const rest = monthsFrom("2027-01", 10);
+    for (const [index, value] of rest.entries()) {
+      const series = (await only(user, value)).series as Row;
+      expect([series.position, series.total], value).toEqual([index + 1, 10]);
+    }
+  });
+
+  it("d32_a_member_keeps_its_series_step", async () => {
+    const user = await opened("ana@example.com");
+    const first = await spend(user, "2026-11-12", "150", "Mercado");
+    await seedSeries(first, 3, "week");
+
+    const { status, body: problem } = await user.patch(uri(first), { repeat_every: "month", note: "x" });
+
+    expect(status, JSON.stringify(problem)).toBe(422);
+    expect((problem.errors as Row[])[0]).toEqual({ field: "repeat_every", message: "a series keeps its step" });
+    const entries = await month(user, "2026-11");
+    expect(entries).toHaveLength(3);
+    expect(entries.every((entry) => entry.note === null)).toBe(true);
+    const { status: sameStatus, body: same } = await user.patch(uri(first), { repeat_every: "week", note: "diarista" });
+    expect(sameStatus, JSON.stringify(same)).toBe(200);
+    expect((same.series as Row).every).toBe("week");
+
+    const standalone = await spend(user, "2026-11-05", "40", "Mercado");
+    const yearly = await user.patch(uri(standalone), { repeat_every: "year" });
+    expect(yearly.status, JSON.stringify(yearly.body)).toBe(422);
+    expect(firstField(yearly.body)).toBe("repeat_every");
   });
 });
 
