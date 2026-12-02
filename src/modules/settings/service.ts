@@ -1,6 +1,6 @@
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { checkNeverNegative, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
-import { checkNeverNegative, lowestDays } from "../cofrinhos/service.ts";
 import { apply, suggest, suggestionWindow } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Settings, Suggestion, UpdateSettings } from "./schemas.ts";

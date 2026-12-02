@@ -63,6 +63,15 @@ export const findActive = async (
   return row;
 };
 
+/** The user's `Economia` (`bill`) or `Resgate` (`income`). */
+export const savings = async (db: Executor, userId: string, kind: CategoryKind): Promise<Category> =>
+  expectRow(
+    await db
+      .select(categoryColumns)
+      .from(categories)
+      .where(and(eq(categories.userId, userId), eq(categories.kind, kind), eq(categories.isSavings, true))),
+  );
+
 /** The user's category, archived too unless `active`, share-locked so a concurrent kind change finishes first. */
 export const findShared = async (
   db: Executor,

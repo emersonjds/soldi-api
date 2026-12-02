@@ -1,70 +1,89 @@
 import { describe, expect, it } from "vitest";
 
-import { AppError } from "../../../../shared/http/problem.ts";
-import { Money } from "../../../../shared/money/money.ts";
-import { checkNeverNegative, type LowestDays, lowest } from "../../domain.ts";
+import { type Balance, cofrinho, cofrinhos, monthsLeft } from "../../domain.ts";
+import type { Cofrinhos } from "../../schemas.ts";
 
-const slug = (run: () => unknown): string => {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof AppError) return error.problem.type.replace("urn:soldi:error:", "");
-    throw error;
-  }
-  throw new Error("expected an error");
-};
+const NIL = "00000000-0000-0000-0000-000000000000";
+
+const row = (name: string, target: string | null, deadline: string | null, balance: string): Balance => ({
+  category_id: NIL,
+  name,
+  icon: "plane",
+  color: "cat-3",
+  target,
+  deadline,
+  note: null,
+  parent: false,
+  balance,
+});
 
 describe("cofrinhos domain", () => {
-  it("d58_the_lowest_day_nets_each_day_from_the_opening_to_today", () => {
-    const opening = "2026-11-01";
-    const today = "2026-11-30";
-    const rows: [string, string][] = [
-      ["2026-11-10", "500"],
-      ["2026-11-05", "-300"],
-      ["2026-11-10", "-100"],
-      ["2026-10-31", "-50"],
-      ["2026-12-01", "-900"],
-    ];
-    const low = (days: [string, string][]) => lowest(days, opening, today).toFixed(2);
+  it("deposits_500_and_a_resgate_of_200_leave_300_at_three_percent", () => {
+    const reserva = cofrinho(row("Reserva", "10000", "2027-06-30", "300"), "2026-11-05");
 
-    expect(low(rows)).toBe("-300.00");
-    expect(low(rows.slice(0, 1))).toBe("0.00");
-    expect(
-      low([
-        ["2026-11-10", "-500"],
-        ["2026-11-10", "500"],
-      ]),
-    ).toBe("0.00");
-    expect(
-      low([
-        ["2026-11-02", "500"],
-        ["2026-11-20", "-600"],
-      ]),
-    ).toBe("-100.00");
-    expect(low([])).toBe("0.00");
+    expect(reserva.balance).toBe("300.00");
+    expect(reserva.progress_pct).toBe("3.0");
+    expect(reserva.done).toBe(false);
+    expect(reserva.monthly_suggestion).toBe("1212.50");
   });
 
-  it("d58_a_write_is_refused_only_below_zero_and_below_the_lowest_day_before", () => {
-    const reserva = "00000000-0000-0000-0000-000000000001";
-    const viagem = "00000000-0000-0000-0000-000000000002";
-    const days = (rows: [string, string][]): LowestDays => new Map(rows.map(([id, low]) => [id, new Money(low)]));
-    const check = (before: [string, string][], after: [string, string][]) => () =>
-      checkNeverNegative(days(before), days(after));
+  it("a_suggestion_counts_this_month_and_the_deadlines_and_rounds_half_even", () => {
+    expect(monthsLeft("2026-11-05", "2027-06-30")).toBe(8);
+    expect(monthsLeft("2026-11-05", "2026-11-30")).toBe(1);
+    expect(monthsLeft("2026-11-05", "2025-01-01")).toBe(1);
+    const suggestion = (balance: string) =>
+      cofrinho(row("Carro", "100.05", "2027-01-31", balance), "2026-11-05").monthly_suggestion;
+    expect(suggestion("0")).toBe("33.35");
+    expect(suggestion("100.04")).toBe("0.00");
+    expect(cofrinho(row("Casa", "0.25", "2026-12-31", "0"), "2026-11-05").monthly_suggestion).toBe("0.12");
+    expect(cofrinho(row("Casa", "10", null, "0"), "2026-11-05").monthly_suggestion).toBeNull();
+  });
 
-    expect(check([[reserva, "0"]], [[reserva, "0"]])).not.toThrow();
-    expect(check([[reserva, "0"]], [])).not.toThrow();
-    expect(slug(check([[reserva, "0"]], [[reserva, "-0.01"]]))).toBe("insufficient-cofrinho");
-    expect(slug(check([], [[viagem, "-1"]]))).toBe("insufficient-cofrinho");
-    expect(check([[reserva, "-400"]], [[reserva, "-300"]])).not.toThrow();
-    expect(
-      check(
-        [
-          [reserva, "-400"],
-          [viagem, "0"],
-        ],
-        [[reserva, "-400"]],
-      ),
-    ).not.toThrow();
-    expect(slug(check([[reserva, "-400"]], [[reserva, "-400.01"]]))).toBe("insufficient-cofrinho");
+  it("done_is_a_balance_at_the_target_and_progress_stops_at_100", () => {
+    const today = "2026-11-05";
+    const at = cofrinho(row("Viagem", "100", "2027-01-31", "100"), today);
+    const over = cofrinho(row("Viagem", "100", null, "250"), today);
+    const none = cofrinho(row("Estudos", null, null, "250"), today);
+
+    expect([at.done, over.done, none.done]).toEqual([true, true, false]);
+    expect(at.monthly_suggestion).toBeNull();
+    expect(over.progress_pct).toBe("100.0");
+    expect(none.progress_pct).toBeNull();
+  });
+
+  it("the_list_puts_done_last_then_names_and_economia_only_with_money", () => {
+    const economia = (balance: string): Balance => ({ ...row("Economia", null, null, balance), parent: true });
+    const rows = (parent: string): Balance[] => [
+      row("viagem", "10", null, "10"),
+      row("Reserva", null, null, "5"),
+      economia(parent),
+      row("Carro", null, null, "-2"),
+    ];
+
+    const list = cofrinhos(rows("0"), "7", new Map(), "2026-11-05");
+    const withMoney = cofrinhos(rows("3"), "7", new Map(), "2026-11-05");
+
+    const names = (value: Cofrinhos) => value.items.map((item) => item.name);
+    expect(names(list)).toEqual(["Carro", "Reserva", "viagem"]);
+    expect(list.total_saved).toBe("13.00");
+    expect(list.saved_this_month).toBe("7.00");
+    expect(names(withMoney)).toEqual(["Carro", "Reserva", "Sem objetivo", "viagem"]);
+    expect(withMoney.items[2]?.parent).toBe(true);
+    expect(withMoney.total_saved).toBe("16.00");
+  });
+
+  it("names_equal_ignoring_case_keep_their_order", () => {
+    const sorted = cofrinhos(
+      [row("viagem", null, null, "1"), row("Viagem", null, null, "2"), row("Carro", null, null, "3")],
+      "0",
+      new Map(),
+      "2026-11-05",
+    );
+
+    expect(sorted.items.map((item) => [item.name, item.balance])).toEqual([
+      ["Carro", "3.00"],
+      ["viagem", "1.00"],
+      ["Viagem", "2.00"],
+    ]);
   });
 });
