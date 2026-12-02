@@ -1,13 +1,20 @@
+import type { FastifyBaseLogger } from "fastify";
+
 import type { CurrentUser } from "../../shared/auth/auth.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { AppError, toAppError } from "../../shared/http/problem.ts";
+import { type Mailer, sendEmailVerification, sendPasswordReset } from "../../shared/mail/mail.ts";
 import {
   checkName,
   checkPassword,
   displayName,
   dummyPasswordHash,
+  emailAlreadyVerified,
   hashPassword,
   hashToken,
+  invalidResetLink,
+  invalidVerificationLink,
+  newResetToken,
   newSecret,
   normalizeEmail,
   SESSION_DAYS,
@@ -16,7 +23,14 @@ import {
   wrongPassword,
 } from "./domain.ts";
 import * as repository from "./repository.ts";
-import type { ChangePassword, SignIn, SignUp, UpdateMe } from "./schemas.ts";
+import type {
+  ChangePassword,
+  ConfirmEmailVerification,
+  ConfirmPasswordReset,
+  SignIn,
+  SignUp,
+  UpdateMe,
+} from "./schemas.ts";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -97,6 +111,93 @@ export const changePassword = async (db: Database, user: CurrentUser, input: Cha
     await repository.deleteTrustedDevices(transaction, user.id);
   });
 };
+
+/**
+ * Runs after the request was answered: an unknown or malformed e-mail does nothing, and a link issued in the last
+ * 15 minutes stays the only one, so an account gets at most 4 mails an hour.
+ */
+export const requestPasswordReset = async (
+  db: Database,
+  mailer: Mailer,
+  publicUrl: string,
+  log: FastifyBaseLogger,
+  input: string,
+): Promise<void> => {
+  let email: string;
+  try {
+    email = normalizeEmail(input);
+  } catch {
+    return;
+  }
+  const issued = await db.transaction(async (transaction) => {
+    const found = await repository.findUserByEmail(transaction, email);
+    if (found === undefined) return undefined;
+    await repository.lockPasswordResets(transaction, found.user.id);
+    if (await repository.hasRecentPasswordReset(transaction, found.user.id)) return undefined;
+    const token = newResetToken();
+    await repository.deletePasswordResets(transaction, found.user.id);
+    await repository.insertPasswordReset(transaction, found.user.id, hashToken(token));
+    return { user: found.user, token };
+  });
+  if (issued === undefined) return;
+  const link = `${publicUrl}/redefinir-senha#token=${issued.token}`;
+  await sendPasswordReset(mailer, log, issued.user.email, issued.user.name, link).catch((error: unknown) => {
+    throw AppError.internal("mail", error);
+  });
+};
+
+/** Sets the password, verifies the e-mail and ends every session and every pending link of the user. */
+export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordReset): Promise<void> => {
+  checkPassword(input.new_password);
+  const tokenHash = hashToken(input.token);
+  if (!(await repository.passwordResetIsLive(db, tokenHash))) throw invalidResetLink();
+  const passwordHash = await hashPassword(input.new_password);
+  await db.transaction(async (transaction) => {
+    const userId = await repository.takePasswordReset(transaction, tokenHash);
+    if (userId === undefined) throw invalidResetLink();
+    await repository.setPasswordHash(transaction, userId, passwordHash);
+    await repository.markEmailVerified(transaction, userId);
+    await repository.deleteAllSessions(transaction, userId);
+    await repository.deletePasswordResets(transaction, userId);
+    await repository.deleteEmailVerifications(transaction, userId);
+    await repository.deleteTrustedDevices(transaction, userId);
+  });
+};
+
+/** Runs before the request is answered, so an already verified e-mail gets the 422. */
+export const checkUnverified = async (db: Database, user: CurrentUser): Promise<void> => {
+  if (await repository.emailVerified(db, user.id)) throw emailAlreadyVerified();
+};
+
+/** Runs after the request was answered: voids the user's older links and mails a new one. */
+export const requestEmailVerification = async (
+  db: Database,
+  mailer: Mailer,
+  publicUrl: string,
+  log: FastifyBaseLogger,
+  user: CurrentUser,
+): Promise<void> => {
+  const token = newResetToken();
+  const found = await db.transaction(async (transaction) => {
+    await repository.lockEmailVerifications(transaction, user.id);
+    await repository.deleteEmailVerifications(transaction, user.id);
+    await repository.insertEmailVerification(transaction, user.id, hashToken(token));
+    return repository.findUser(transaction, user.id);
+  });
+  const link = `${publicUrl}/verificar-email#token=${token}`;
+  await sendEmailVerification(mailer, log, found.email, link).catch((error: unknown) => {
+    throw AppError.internal("mail", error);
+  });
+};
+
+/** Verifies the owner of the link; signs nobody in and ends no session. */
+export const confirmEmailVerification = (db: Database, input: ConfirmEmailVerification): Promise<void> =>
+  db.transaction(async (transaction) => {
+    const userId = await repository.takeEmailVerification(transaction, hashToken(input.token));
+    if (userId === undefined) throw invalidVerificationLink();
+    await repository.markEmailVerified(transaction, userId);
+    await repository.deleteEmailVerifications(transaction, userId);
+  });
 
 export const me = (db: Database, user: CurrentUser): Promise<repository.User> => repository.findUser(db, user.id);
 
