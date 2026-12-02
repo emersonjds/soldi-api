@@ -30,6 +30,11 @@ export const checkNeverNegative = (before: LowestDays, after: LowestDays): void 
   if (worse) throw AppError.rule("insufficient-cofrinho", "The cofrinho would hold less than nothing on some day.");
 };
 
+/** D58: a resgate is dated today or earlier. */
+export const checkResgateDate = (date: string, today: string): void => {
+  if (date > today) throw AppError.rule("future-resgate", "A resgate is dated today or earlier.");
+};
+
 export const checkEmpty = (balance: string): void => {
   if (new Money(balance).gt(0)) {
     throw AppError.rule("cofrinho-not-empty", "Withdraw everything before archiving the cofrinho.");
