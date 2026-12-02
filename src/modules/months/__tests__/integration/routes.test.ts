@@ -84,10 +84,6 @@ const faturas = (month: Row): unknown[][] =>
 
 const row = (name: string, amount: string, due: string, paid: boolean): unknown[] => [name, amount, due, true, paid];
 
-/** The month's own fatura rows: from 2026-12 on, the current month also carries November's unpaid one (D17). */
-const ownFaturas = (month: Row): unknown[][] =>
-  faturas(month).filter((fatura) => String(fatura[2]).startsWith(String(month.month)));
-
 /** The user's stored notes, `[YYYY-MM, note]` by month. */
 const notes = async (user: Session): Promise<[string, string][]> => {
   const id = String((await user.get("/api/auth/me")).body.id);
@@ -515,32 +511,34 @@ describe("GET /api/months/{month}: cards", () => {
   it("d28_card_spends_move_the_balance_on_the_faturas_due_date_only", async () => {
     const ana = await anotherUser("ana@example.com");
     const bia = await anotherUser("bia@example.com");
-    await openAt(ana, "1000", "2026-11-01");
-    await openAt(bia, "1000", "2026-11-01");
+    await openAt(ana, "1000", `${monthsAhead(0)}-01`);
+    await openAt(bia, "1000", `${monthsAhead(0)}-01`);
     const porto = await card(ana, "Porto");
     const nubank = await card(bia, "Nubank");
-    await spend(ana, "2026-11-02", "50", porto);
-    await spend(ana, "2026-11-04", "30", porto);
-    await spend(bia, "2026-11-02", "70", nubank);
-    await owingSince("2026-12-01");
+    await spend(ana, `${monthsAhead(1)}-02`, "50", porto);
+    await spend(ana, `${monthsAhead(1)}-04`, "30", porto);
+    await spend(bia, `${monthsAhead(1)}-02`, "70", nubank);
+    await owingSince(`${monthsAhead(2)}-01`);
 
-    const november = await view(ana, "2026-11");
-    const december = await view(ana, "2026-12");
-    const theirs = await view(bia, "2026-11");
+    const month = await view(ana, monthsAhead(1));
+    const next = await view(ana, monthsAhead(2));
+    const theirs = await view(bia, monthsAhead(1));
 
-    expect(faturas(november)).toEqual([row("Porto", "50.00", "2026-11-10", false)]);
-    expect(balances(november, 30).every((balance) => balance === "1000.00")).toBe(true);
-    expect(field(november, "totals").spent).toBe("80.00");
-    expect(november.projected_balance).toBe("950.00");
-    expect(ownFaturas(december)).toEqual([row("Porto", "30.00", "2026-12-10", false)]);
-    expect(december.projected_balance).toBe("920.00");
-    expect(faturas(theirs)).toEqual([row("Nubank", "70.00", "2026-11-10", false)]);
+    expect(faturas(month)).toEqual([row("Porto", "50.00", due(1), false)]);
+    expect(billsOf(month).map((bill) => bill.lands_on)).toEqual([due(1)]);
+    expect(balances(month, 31).every((balance) => balance === "1000.00")).toBe(true);
+    expect(field(month, "totals").spent).toBe("80.00");
+    expect(month.projected_balance).toBe("950.00");
+    expect(faturas(next)).toEqual([row("Porto", "30.00", due(2), false)]);
+    expect(billsOf(next).map((bill) => bill.lands_on)).toEqual([due(2)]);
+    expect(next.projected_balance).toBe("920.00");
+    expect(faturas(theirs)).toEqual([row("Nubank", "70.00", due(1), false)]);
     expect(theirs.projected_balance).toBe("930.00");
 
-    await payCard(ana, porto, "2026-11", "2026-11-10", "52");
-    const paid = await view(ana, "2026-11");
+    await payCard(ana, porto, monthsAhead(1), due(1), "52");
+    const paid = await view(ana, monthsAhead(1));
 
-    expect(faturas(paid)).toEqual([row("Porto", "52.00", "2026-11-10", true)]);
+    expect(faturas(paid)).toEqual([row("Porto", "52.00", due(1), true)]);
     expect(balances(paid, 10).slice(8)).toEqual(["1000.00", "948.00"]);
     expect(field(paid, "totals").spent).toBe("80.00");
     expect(paid.projected_balance).toBe("948.00");
@@ -655,10 +653,10 @@ describe("GET /api/months/{month}: cards", () => {
 
   it("d32_a_weekly_series_on_a_card_lands_each_member_in_its_own_fatura", async () => {
     const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-11-01");
+    await openAt(ana, "1000", `${monthsAhead(0)}-01`);
     const porto = await card(ana, "Porto");
     await created(ana, {
-      date: "2026-11-02",
+      date: `${monthsAhead(1)}-02`,
       amount: "50",
       kind: "daily",
       category_id: await categoryId(ana, "Mercado"),
@@ -666,13 +664,10 @@ describe("GET /api/months/{month}: cards", () => {
       repeat_months: 4,
       repeat_every: "week",
     });
-    await owingSince("2026-12-01");
+    await owingSince(`${monthsAhead(2)}-01`);
 
-    const november = await view(ana, "2026-11");
-    const december = await view(ana, "2026-12");
-
-    expect(faturas(november)).toEqual([row("Porto", "50.00", "2026-11-10", false)]);
-    expect(ownFaturas(december)).toEqual([row("Porto", "150.00", "2026-12-10", false)]);
+    expect(faturas(await view(ana, monthsAhead(1)))).toEqual([row("Porto", "50.00", due(1), false)]);
+    expect(faturas(await view(ana, monthsAhead(2)))).toEqual([row("Porto", "150.00", due(2), false)]);
   });
 });
 

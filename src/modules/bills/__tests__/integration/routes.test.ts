@@ -491,7 +491,7 @@ describe("bills", () => {
 
   it("sol161_a_parcelada_ending_this_month_owes_next_month", async () => {
     const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-11-01");
+    await openAt(ana, "1000", thisMonth());
     const plan = await create(ana, fies(await categoryId(ana, "Internet"), thisMonth()));
     await setActiveSince("2026-01-01");
     expect(await billIdsIn(ana, nextMonth())).toEqual([]);
@@ -502,9 +502,7 @@ describe("bills", () => {
     expect(fixa.last_month).toBeNull();
     expect(await activeSince()).toBe("2026-01-01");
     expect(await billIdsIn(ana, nextMonth())).toEqual([[plan.id, false]]);
-    // From 2026-12 the current month also carries November's unpaid month (D17): only this month's own row counts.
-    const own = rowsOf(await monthView(ana, thisMonth())).filter((row) => String(row.due_date) >= thisMonth());
-    expect(own.map((row) => [row.bill_id, row.paid])).toEqual([[plan.id, false]]);
+    expect(await billIdsIn(ana, thisMonth())).toEqual([[plan.id, false]]);
   });
 
   it("sol161_an_ended_parcelada_owes_from_today", async () => {
