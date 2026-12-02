@@ -1,6 +1,8 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { describe, expect, it } from "vitest";
 
+import { trim } from "../../../../shared/http/problem.ts";
+
 import {
   checkName,
   checkPassword,
@@ -18,7 +20,6 @@ import {
   SESSION_COOKIE,
   sessionCookie,
   sessionToken,
-  trim,
   verifyPassword,
 } from "../../domain.ts";
 
@@ -186,8 +187,8 @@ describe("auth domain", () => {
   });
 
   it("trim_drops_rust_white_space_at_both_ends_only", () => {
-    expect(trim("\u0085　 a b\t\n")).toBe("a b");
-    expect(trim("﻿a​")).toBe("﻿a​");
+    expect(trim("\u0085\u3000 a b\t\n")).toBe("a b");
+    expect(trim("\ufeffa\u200b")).toBe("\ufeffa\u200b");
     expect(trim("   ")).toBe("");
   });
 
