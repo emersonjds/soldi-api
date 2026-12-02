@@ -195,8 +195,9 @@ export const useTransactions = () => {
   /** A conta fixa of the category's owner, by SQL until the bill routes are ported. */
   const insertBill = (billCategoryId: string, name: string): Promise<string> =>
     insertedId(sql`
-      INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day)
-      SELECT user_id, id, ${name}, 100, 5 FROM categories WHERE id = ${billCategoryId}::uuid RETURNING id`);
+      INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day, active_since, auto_paid_through)
+      SELECT user_id, id, ${name}, 100, 5, ${todaySaoPaulo()}::date, ${todaySaoPaulo()}::date - 1
+      FROM categories WHERE id = ${billCategoryId}::uuid RETURNING id`);
 
   /** A payment of the bill or card on `date`, as `POST /api/bills/{id}/pay` writes it. */
   const insertPayment = (billId: string, date: string, amount: string): Promise<string> =>
@@ -259,7 +260,7 @@ export const useTransactions = () => {
   const trim = async (series: Row) => {
     await db().execute(sql`
       DELETE FROM transactions WHERE series_id = ${seriesId(series)}::uuid
-        AND date > (now() AT TIME ZONE 'America/Sao_Paulo')::date + interval '1 month'`);
+        AND date > ${todaySaoPaulo()}::date + interval '1 month'`);
   };
 
   const lockWaiters = async (): Promise<number> => {
