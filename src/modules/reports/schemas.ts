@@ -1,9 +1,8 @@
 import { z } from "zod";
 
+import { uuid } from "../../shared/uuid/uuid.ts";
 import { categoryKind } from "../categories/schemas.ts";
 import { totalsSchema } from "../months/schemas.ts";
-
-const uuid = z.string().meta({ format: "uuid" });
 
 export const monthQuery = z.object({ month: z.string() });
 

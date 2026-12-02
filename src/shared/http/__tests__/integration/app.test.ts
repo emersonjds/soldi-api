@@ -173,4 +173,134 @@ describe("app", () => {
     expect(query.statusCode).toBe(400);
     expect(query.json<{ detail: string }>().detail).toMatch(/^Failed to deserialize query string: month: /);
   });
+
+  it("a_wrong_method_on_a_known_path_is_an_empty_405_with_allow", async () => {
+    const response = await (await buildTestApp()).inject({ method: "DELETE", url: "/api/health" });
+
+    expect(response.statusCode).toBe(405);
+    expect(response.body).toBe("");
+    expect(response.headers["content-type"]).toBeUndefined();
+    expect(response.headers.allow).toBe("GET,HEAD");
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers["content-security-policy"]).toBe(jsonPolicy);
+  });
+
+  it("allow_lists_each_paths_methods_in_the_rust_order", async () => {
+    const app = await buildTestApp();
+    const id = "2d1f3c4e-0000-4000-8000-000000000000";
+    for (const [method, url, allow] of [
+      ["PUT", "/api/me", "PATCH,DELETE"],
+      ["PUT", "/api/bills", "GET,HEAD,POST"],
+      ["PUT", `/api/bills/${id}`, "PATCH,DELETE"],
+      ["PUT", `/api/bills/${id}/pay`, "POST,DELETE"],
+      ["POST", `/api/bills/${id}/months/2026-11`, "PUT,DELETE"],
+      ["PUT", "/api/categories", "GET,HEAD,POST"],
+      ["POST", "/api/categories/pins", "GET,HEAD,PUT"],
+      ["PUT", `/api/categories/${id}`, "PATCH,DELETE"],
+      ["PUT", "/api/settings", "GET,HEAD,PATCH"],
+      ["PUT", "/api/transactions", "GET,HEAD,POST,DELETE"],
+      ["PUT", `/api/transactions/${id}`, "PATCH,DELETE"],
+    ] as const) {
+      const response = await app.inject({ method, url });
+
+      expect(response.statusCode, url).toBe(405);
+      expect(response.headers.allow, url).toBe(allow);
+    }
+  });
+
+  it("a_static_segment_wins_over_a_parameter", async () => {
+    const app = await buildTestApp();
+
+    const pins = await app.inject({ method: "PATCH", url: "/api/categories/pins" });
+    const count = await app.inject({ method: "DELETE", url: "/api/transactions/count" });
+
+    expect(pins.statusCode).toBe(405);
+    expect(pins.headers.allow).toBe("GET,HEAD,PUT");
+    expect(count.statusCode).toBe(405);
+    expect(count.headers.allow).toBe("GET,HEAD");
+  });
+
+  it("a_wrong_method_under_a_wildcard_route_is_a_405", async () => {
+    const response = await (await buildTestApp()).inject({ method: "POST", url: "/api/docs/static/x" });
+
+    expect(response.statusCode).toBe(405);
+    expect(response.headers.allow).toBe("GET,HEAD");
+  });
+
+  it("a_missing_docs_asset_is_the_404_problem", async () => {
+    const response = await (await buildTestApp()).inject({ method: "GET", url: "/api/docs/static/nothing.js" });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.headers["content-type"]).toBe("application/problem+json");
+    expect(response.json<{ type: string }>().type).toBe("urn:soldi:error:not-found");
+  });
+
+  it("the_not_found_reply_is_compressed", async () => {
+    const app = await buildTestApp();
+
+    const compressed = await app.inject({
+      method: "GET",
+      url: "/api/nothing",
+      headers: { "accept-encoding": "gzip" },
+    });
+    const malformed = await app.inject({
+      method: "POST",
+      url: "/api/nothing",
+      payload: "{",
+      headers: { "content-type": "application/json" },
+    });
+
+    expect(compressed.statusCode).toBe(404);
+    expect(compressed.headers["content-encoding"]).toBe("gzip");
+    expect(compressed.headers["content-type"]).toBe("application/problem+json");
+    expect(malformed.statusCode).toBe(404);
+    expect(malformed.json<{ type: string }>().type).toBe("urn:soldi:error:not-found");
+  });
+
+  it("json_suffix_bodies_are_json", async () => {
+    const app = await buildTestApp();
+    app.post(
+      "/test/body",
+      { schema: { body: z.strictObject({ email: z.string() }) } },
+      async (request) => request.body,
+    );
+    const post = (contentType: string) =>
+      app.inject({
+        method: "POST",
+        url: "/test/body",
+        payload: '{"email":"a"}',
+        headers: { "content-type": contentType },
+      });
+
+    for (const contentType of ["application/merge-patch+json", "application/vnd.api+json; charset=utf-8"]) {
+      const response = await post(contentType);
+
+      expect(response.statusCode, contentType).toBe(200);
+      expect(response.json(), contentType).toEqual({ email: "a" });
+    }
+    for (const contentType of ["text/json", "application/json+xml"]) {
+      const response = await post(contentType);
+
+      expect(response.statusCode, contentType).toBe(400);
+      expect(response.json<{ detail: string }>().detail, contentType).toBe(
+        "Expected request with `Content-Type: application/json`",
+      );
+    }
+  });
+
+  it("a_bodyless_request_without_content_type_is_400_on_a_json_route", async () => {
+    const app = await buildTestApp();
+    app.post("/test/body", { schema: { body: z.strictObject({ email: z.string() }) } }, async () => ({}));
+
+    const response = await app.inject({ method: "POST", url: "/test/body" });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.headers["content-type"]).toBe("application/problem+json");
+    expect(response.json()).toEqual({
+      type: "urn:soldi:error:bad-request",
+      title: "Malformed request",
+      status: 400,
+      detail: "Expected request with `Content-Type: application/json`",
+    });
+  });
 });
