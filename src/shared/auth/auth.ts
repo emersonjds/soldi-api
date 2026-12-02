@@ -2,15 +2,18 @@ import type { FastifyInstance, FastifyRequest, onRequestHookHandler, preParsingH
 
 import { hashToken, isCrossSiteWrite, sessionToken } from "../../modules/auth/domain.ts";
 import { findByToken } from "../../modules/auth/repository.ts";
+import { autoPay } from "../../modules/bills/service.ts";
 import type { Executor } from "../db/client.ts";
 import { spendsWriteBudget } from "../http/extract.ts";
-import { AppError } from "../http/problem.ts";
+import { AppError, logCause, toAppError } from "../http/problem.ts";
 import { type Limiter, writeKeys } from "../limits/limits.ts";
+import { reportError } from "../observability/observability.ts";
+import { todaySaoPaulo } from "../today/today.ts";
 
 /** The signed-in caller, from the session cookie. */
 export type CurrentUser = { id: string; sessionId: string };
 
-/** The Rust extractor also runs the bills auto-pay catch-up here; SOL-212 adds it with the bills slice. */
+/** The signed-in caller; D55: the bills auto-pay catch-up runs first, and its failure only logs. */
 export const currentUser = async (request: FastifyRequest, db: Executor, limiter: Limiter): Promise<CurrentUser> => {
   const token = sessionToken(request.headers);
   if (token === undefined) throw AppError.unauthorized();
@@ -18,6 +21,11 @@ export const currentUser = async (request: FastifyRequest, db: Executor, limiter
   if (user === undefined) throw AppError.unauthorized();
   const [path = ""] = request.url.split("?", 1);
   if (spendsWriteBudget(request.method, path)) limiter.check(writeKeys(user.id));
+  try {
+    await autoPay(db, user.id, todaySaoPaulo());
+  } catch (error) {
+    reportError(request, `auto-pay catch-up failed error=${logCause(request.log, toAppError(error))}`);
+  }
   return user;
 };
 
