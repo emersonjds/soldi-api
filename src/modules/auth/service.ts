@@ -27,6 +27,7 @@ import type {
   ChangePassword,
   ConfirmEmailVerification,
   ConfirmPasswordReset,
+  DeleteAccount,
   SignIn,
   SignUp,
   UpdateMe,
@@ -110,6 +111,13 @@ export const changePassword = async (db: Database, user: CurrentUser, input: Cha
     await repository.deletePasswordResets(transaction, user.id);
     await repository.deleteTrustedDevices(transaction, user.id);
   });
+};
+
+/** Deletes the user and, by cascade, every row they own. */
+export const deleteAccount = async (db: Database, user: CurrentUser, input: DeleteAccount): Promise<void> => {
+  const storedHash = await repository.findPasswordHash(db, user.id);
+  if (!(await verifyPassword(input.password, storedHash ?? dummyPasswordHash()))) throw wrongPassword();
+  if (!(await repository.deleteUser(db, user.id, storedHash))) throw wrongPassword();
 };
 
 /**
