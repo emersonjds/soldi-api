@@ -217,6 +217,7 @@ describe("limits", () => {
     expect(clientIp(forwarded("1.2.3.4, 203.0.113.7 "), peer)).toBe("203.0.113.7");
     expect(clientIp(forwarded("203.0.113.9", "1.2.3.4, 203.0.113.8"), undefined)).toBe("203.0.113.8");
     expect(clientIp(forwarded("not-an-ip"), peer)).toBe(peer);
+    expect(clientIp(forwarded("1.2.3.4, 203.0.113.7\u00a0"), peer)).toBe(peer);
     expect(clientIp({}, peer)).toBe(peer);
     expect(clientIp(forwarded("not-an-ip"), undefined)).toBeUndefined();
   });
