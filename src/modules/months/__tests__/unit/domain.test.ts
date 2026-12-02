@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { addMonths, firstOf, horizonEnd, latest } from "../../../../shared/calendar/calendar.ts";
 import { AppError } from "../../../../shared/http/problem.ts";
 import { Money, type Spending } from "../../../../shared/money/money.ts";
 import type { CategoryKind } from "../../../categories/schemas.ts";
@@ -12,12 +13,13 @@ import {
   checkOpening,
   type DaySum,
   faturas,
+  forecast,
   type MonthBill,
   monthView,
   type Payment,
   tier,
 } from "../../domain.ts";
-import type { MonthView } from "../../schemas.ts";
+import type { Forecast, MonthView } from "../../schemas.ts";
 
 /** `Uuid::from_u128`. */
 const uuid = (value: number): string => `00000000-0000-0000-0000-${String(value).padStart(12, "0")}`;
@@ -182,6 +184,27 @@ const slug = (run: () => unknown): string => {
   return "none";
 };
 
+const ahead = (opening: Settings, sums: DaySum[], bills: MonthBill[], today: string): Forecast =>
+  forecast({ settings: opening, sums, bills, billMonths: [], payments: [], today });
+
+const at = (year: Forecast, on: string): [string, string] => {
+  const found = year.days.find((each) => each.date === on);
+  if (found === undefined) throw new Error(`no forecast day ${on}`);
+  return [found.projected_balance, found.projected_tier];
+};
+
+const ownersSums = (): DaySum[] => [
+  sum("2026-11-23", "bill", "1925"),
+  sum("2026-11-25", "daily", "241"),
+  sum("2026-11-30", "income", "4575"),
+];
+
+const ownersBills = (): MonthBill[] => [
+  bill(1, "Cartão", "4900", 23),
+  bill(2, "Financiamento", "2000", 28),
+  bill(3, "Condomínio", "1168", 30),
+];
+
 describe("months domain: cards", () => {
   it("d28_card_spends_leave_the_balance_until_their_fatura_is_due", () => {
     const spends = () => [spend("2026-11-02", 1, "50"), spend("2026-11-04", 1, "30")];
@@ -189,6 +212,7 @@ describe("months domain: cards", () => {
     const opening = () => settings("1000", "2026-11-01");
     const november = withBills("2026-11", opening(), spends(), porto(), [], "2026-11-05");
     const december = withBills("2026-12", opening(), spends(), porto(), [], "2026-11-05");
+    const year = ahead(opening(), spends(), porto(), "2026-11-05");
 
     expect(november.days.slice(0, 5).every((each) => each.balance === "1000.00" && each.daily === "0.00")).toBe(true);
     expect(faturaRows(november)).toEqual([["Porto", "50.00", "2026-11-10", true, false, false]]);
@@ -199,6 +223,10 @@ describe("months domain: cards", () => {
     expect(faturaRows(december)).toEqual([["Porto", "30.00", "2026-12-10", true, false, false]]);
     expect(day(december, 0).projected_balance).toBe("950.00");
     expect(december.projected_balance).toBe("920.00");
+    expect(at(year, "2026-11-09")[0]).toBe("1000.00");
+    expect(at(year, "2026-11-10")[0]).toBe("950.00");
+    expect(at(year, "2026-12-10")[0]).toBe("920.00");
+    expect(at(year, "2027-10-31")[0]).toBe("920.00");
   });
 
   it("d28_a_paid_fatura_shows_its_paid_amount_and_a_card_month_without_spends_is_not_listed", () => {
@@ -701,12 +729,14 @@ describe("months domain: bills", () => {
   it("d35_the_carry_and_the_forecast_stop_at_the_last_month", () => {
     const stopped: MonthBill = { ...since(1, "Inglês", 20, "2026-01-01"), last_month: "2026-10-01" };
     const november = withBills("2026-11", settings("1000", "2026-09-01"), [], [stopped], [], "2026-11-12");
+    const coming = ahead(settings("1000", "2026-09-01"), [], [stopped], "2026-11-12");
 
     expect(rows(november)).toEqual([
       ["2026-09-20", true, "2026-11-12"],
       ["2026-10-20", true, "2026-11-12"],
     ]);
     expect(november.projected_balance).toBe("800.00");
+    expect(coming.days.at(-1)?.projected_balance).toBe("800.00");
   });
 
   it("d35_each_row_holds_the_parcela_of_its_own_month", () => {
@@ -922,6 +952,127 @@ describe("months domain: balance", () => {
   });
 });
 
+describe("months domain: forecast (D16)", () => {
+  it("d56_the_forecast_lands_the_override_and_never_a_skipped_month", () => {
+    const run = (overrides: BillMonth[]) =>
+      forecast({
+        settings: settings("1000", "2026-11-01"),
+        sums: [],
+        bills: [bill(1, "Aluguel", "1000", 28)],
+        billMonths: overrides,
+        payments: [],
+        today: "2026-11-27",
+      });
+
+    const adjustedRun = run([adjusted(1, "2026-12-01", "400")]);
+    expect(at(adjustedRun, "2026-12-28")[0]).toBe("-400.00");
+    const skippedRun = run([skipped(1, "2026-12-01")]);
+    expect(at(skippedRun, "2026-12-28")[0]).toBe("0.00");
+    expect(at(skippedRun, "2027-01-28")[0]).toBe("-1000.00");
+  });
+
+  it("sol51_the_horizon_runs_from_today_to_the_end_of_the_eleventh_month_after", () => {
+    const flat = ahead(settings("1000", "2026-11-01"), [], [], "2026-11-10");
+
+    expect(flat.today).toBe("2026-11-10");
+    expect(flat.days).toHaveLength(356);
+    expect(flat.days[0]?.date).toBe("2026-11-10");
+    expect(flat.days.at(-1)?.date).toBe("2027-10-31");
+    expect(
+      flat.days.every((each) => each.projected_balance === "1000.00" && each.projected_tier === "light_green"),
+    ).toBe(true);
+    expect(horizonEnd("2027-03-31")).toBe("2028-02-29");
+  });
+
+  it("sol51_the_owners_november_runs_into_a_red_december_without_a_salary", () => {
+    const year = ahead(settings("6150", "2026-11-01"), ownersSums(), ownersBills(), "2026-11-10");
+
+    expect(at(year, "2026-11-22")).toEqual(["6150.00", "green"]);
+    expect(at(year, "2026-11-23")).toEqual(["-675.00", "red"]);
+    expect(at(year, "2026-11-28")).toEqual(["-2916.00", "red"]);
+    expect(at(year, "2026-11-30")).toEqual(["491.00", "yellow"]);
+    expect(at(year, "2026-12-22")).toEqual(["491.00", "yellow"]);
+    expect(at(year, "2026-12-23")).toEqual(["-4409.00", "red"]);
+    expect(at(year, "2026-12-31")).toEqual(["-7577.00", "red"]);
+  });
+
+  it("sol51_every_forecast_day_equals_its_month_views_day", () => {
+    type Scenario = () => [Settings, DaySum[], MonthBill[], Payment[], string];
+    const carried: Scenario = () => [
+      settings("1200", "2026-10-01"),
+      [sum("2026-10-25", "bill", "90"), sum("2026-12-05", "income", "3000")],
+      [bill(1, "Aluguel", "1800", 10), bill(2, "Luz", "100", 25)],
+      [payment(2, 9, "90", "2026-10-25")],
+      "2026-11-20",
+    ];
+    const owners: Scenario = () => [settings("6150", "2026-11-01"), ownersSums(), ownersBills(), [], "2026-11-10"];
+    const later: Scenario = () => [
+      settings("800", "2027-01-15"),
+      [sum("2027-02-03", "bill", "450"), sum("2027-02-05", "income", "3000"), sum("2027-03-10", "daily", "200")],
+      [bill(1, "Internet", "450", 3), bill(2, "Aluguel", "1800", 20)],
+      [payment(1, 9, "450", "2026-12-03"), payment(1, 10, "450", "2027-02-03")],
+      "2026-11-10",
+    ];
+    const cards: Scenario = () => [
+      settings("1000", "2026-10-01"),
+      [
+        spend("2026-10-20", 1, "40"),
+        spend("2026-11-02", 1, "50"),
+        spend("2026-11-15", 1, "30"),
+        sum("2026-11-10", "bill", "52"),
+      ],
+      [card(1, "Porto", 3, 10), bill(2, "Luz", "100", 25)],
+      [payment(1, 9, "52", "2026-11-10")],
+      "2026-11-20",
+    ];
+    for (const scenario of [owners, carried, later, cards]) {
+      for (const estimating of [false, true]) {
+        const declared = (base: Settings): Settings => (estimating ? estimate(base, "50") : base);
+        const [opening, sums, bills, payments, today] = scenario();
+        const from = latest(today, opening.opening_date);
+        const year = forecast({ settings: declared(opening), sums, bills, billMonths: [], payments, today });
+        let checked = 0;
+        for (let month = firstOf(today); month <= horizonEnd(today); month = addMonths(month, 1)) {
+          const [again, monthSums, monthBills, monthPayments] = scenario();
+          const monthDays = withBills(
+            month.slice(0, 7),
+            declared(again),
+            monthSums,
+            monthBills,
+            monthPayments,
+            today,
+          ).days;
+          for (const each of monthDays.filter((viewDay) => viewDay.date >= from)) {
+            expect(at(year, each.date), `${today} ${estimating} ${each.date}`).toEqual([
+              each.projected_balance,
+              each.projected_tier,
+            ]);
+            checked += 1;
+          }
+        }
+        expect(checked, `${today} ${estimating}`).toBe(year.days.length);
+      }
+    }
+  });
+
+  it("sol51_a_carried_bill_lands_today_and_the_next_months_on_their_due_day", () => {
+    const year = ahead(settings("1200", "2026-10-01"), [], [bill(1, "Aluguel", "1800", 10)], "2026-11-20");
+
+    expect(at(year, "2026-11-20")).toEqual(["-2400.00", "red"]);
+    expect(at(year, "2026-12-09")[0]).toBe("-2400.00");
+    expect(at(year, "2026-12-10")[0]).toBe("-4200.00");
+  });
+
+  it("sol51_a_later_opening_date_starts_the_horizon_and_one_past_it_leaves_none", () => {
+    const later = ahead(settings("500", "2027-01-15"), [], [], "2026-11-10");
+    const beyond = ahead(settings("500", "2028-01-01"), [], [], "2026-11-10");
+
+    expect(later.days[0]?.date).toBe("2027-01-15");
+    expect(later.days[0]?.projected_balance).toBe("500.00");
+    expect(beyond.days).toEqual([]);
+  });
+});
+
 const T = "2026-11-28";
 
 const e1 = (): Settings => estimate(settings("1000", "2026-10-01"), "50");
@@ -962,21 +1113,28 @@ describe("months domain: Diário previsto (SOL-164)", () => {
   });
 
   it("e1_the_forecast_ends_337_previstos_down_like_its_last_month", () => {
+    const year = ahead(e1(), [], [], T);
     const october = view("2027-10", e1(), [], T);
 
+    expect(year.days[0]?.date).toBe(T);
+    expect(at(year, T)).toEqual(["1000.00", "light_green"]);
+    expect(year.days.at(-1)?.date).toBe("2027-10-31");
+    expect(at(year, "2027-10-31")).toEqual(["-15850.00", "red"]);
     expect([october.projected_balance, october.projected_tier]).toEqual(["-15850.00", "red"]);
   });
 
   it("e2_r9_off_keeps_the_value_and_reads_exactly_the_d16_numbers", () => {
     const off: Settings = { ...estimate(settings("6150", "2026-11-01"), "50"), daily_estimate_on: false };
-    const december = withBills(
-      "2026-12",
-      off,
-      [sum("2026-11-23", "bill", "1925"), sum("2026-11-25", "daily", "241"), sum("2026-11-30", "income", "4575")],
-      [bill(1, "Cartão", "4900", 23), bill(2, "Financiamento", "2000", 28), bill(3, "Condomínio", "1168", 30)],
-      [],
-      "2026-11-10",
-    );
+    const year = ahead(off, ownersSums(), ownersBills(), "2026-11-10");
+
+    expect(at(year, "2026-11-22")).toEqual(["6150.00", "green"]);
+    expect(at(year, "2026-11-23")).toEqual(["-675.00", "red"]);
+    expect(at(year, "2026-11-28")).toEqual(["-2916.00", "red"]);
+    expect(at(year, "2026-11-30")).toEqual(["491.00", "yellow"]);
+    expect(at(year, "2026-12-22")).toEqual(["491.00", "yellow"]);
+    expect(at(year, "2026-12-23")).toEqual(["-4409.00", "red"]);
+    expect(at(year, "2026-12-31")).toEqual(["-7577.00", "red"]);
+    const december = withBills("2026-12", off, ownersSums(), ownersBills(), [], "2026-11-10");
     expect(december.projected_balance).toBe("-7577.00");
     expect(december.days.every((each) => each.previsto === "0.00")).toBe(true);
 
@@ -1082,13 +1240,16 @@ describe("months domain: Diário previsto (SOL-164)", () => {
   });
 
   it("e14_a_future_opening_date_takes_previstos_from_itself_on", () => {
-    const december = view("2026-12", estimate(settings("1000", "2026-12-15"), "50"), [], T);
+    const later = estimate(settings("1000", "2026-12-15"), "50");
+    const december = view("2026-12", later, [], T);
+    const year = ahead(later, [], [], T);
 
     expect(
       december.days.slice(0, 14).every((each) => each.projected_balance === "1000.00" && each.previsto === "0.00"),
     ).toBe(true);
     expect(projected(december, "2026-12-15")[0]).toBe("950.00");
     expect(projected(december, "2026-12-31")).toEqual(["150.00", "yellow"]);
+    expect([year.days[0]?.date, year.days[0]?.projected_balance]).toEqual(["2026-12-15", "950.00"]);
   });
 
   it("e15_a_past_month_reads_the_same_on_and_off", () => {
