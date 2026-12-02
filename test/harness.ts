@@ -2,10 +2,10 @@ import { sql } from "drizzle-orm";
 import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 
-import { createTestDatabase } from "./database.ts";
 import { buildApp } from "../src/app.ts";
 import type { Database } from "../src/shared/db/client.ts";
 import { type Mailer, type RecordingMailer, recordingMailer, sentMessages } from "../src/shared/mail/mail.ts";
+import { createTestDatabase } from "./database.ts";
 
 export const PASSWORD = "correct horse";
 
