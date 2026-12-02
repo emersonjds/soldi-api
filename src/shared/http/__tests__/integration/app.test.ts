@@ -220,6 +220,21 @@ describe("app", () => {
     expect(count.headers.allow).toBe("GET,HEAD");
   });
 
+  it("a_wrong_method_under_a_wildcard_route_is_a_405", async () => {
+    const response = await (await buildTestApp()).inject({ method: "POST", url: "/api/docs/static/x" });
+
+    expect(response.statusCode).toBe(405);
+    expect(response.headers.allow).toBe("GET,HEAD");
+  });
+
+  it("a_missing_docs_asset_is_the_404_problem", async () => {
+    const response = await (await buildTestApp()).inject({ method: "GET", url: "/api/docs/static/nothing.js" });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.headers["content-type"]).toBe("application/problem+json");
+    expect(response.json<{ type: string }>().type).toBe("urn:soldi:error:not-found");
+  });
+
   it("the_not_found_reply_is_compressed", async () => {
     const app = await buildTestApp();
 
