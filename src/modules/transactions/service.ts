@@ -180,17 +180,18 @@ export const updateTransaction = (
       card_id: patch.card_id === undefined ? current.card_id : patch.card_id,
     });
     checkKind(next.kind, category);
+    const cardId = next.card_id ?? null;
+    // `open_ended: true` on an open series is a no-op, except on a card, where the series' growth is checked (D28).
+    const alreadyOpen = current.series?.open_ended === true;
     if (
       next.repeat_months != null ||
-      next.open_ended === true ||
-      (patch.open_ended === false && current.series?.open_ended)
+      (next.open_ended === true && !(alreadyOpen && cardId === null)) ||
+      (patch.open_ended === false && alreadyOpen)
     ) {
       throw seriesNotPorted();
     }
-    const cardId = next.card_id ?? null;
-    // D28: a kind change also rewrites the card; an entry keeps a since-archived card, a new one must be live.
-    const writesCard = cardId !== current.card_id || next.kind !== current.kind;
-    if (cardId !== null && writesCard && cardId !== current.card_id) await checkCard(transaction, userId, cardId);
+    // D28: an entry keeps a since-archived card; a new one must be live.
+    if (cardId !== null && cardId !== current.card_id) await checkCard(transaction, userId, cardId);
     const opening = await checkOpening(transaction, userId, next.date);
     if (current.cofrinho_id !== null) checkResgateDate(next.date, today);
     // D30b: when the amount, date or card changes, against its own card and the one it ends on.
