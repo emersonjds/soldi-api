@@ -1,6 +1,6 @@
 import type { Executor } from "../../shared/db/client.ts";
 import * as domain from "./domain.ts";
-import { cofrinhoDays } from "./repository.ts";
+import * as repository from "./repository.ts";
 
 /**
  * D58: each cofrinho's lowest day from `opening`, read under the caller's settings lock (B6), so a write checked
@@ -14,7 +14,7 @@ export const lowestDays = async (
   today: string,
 ): Promise<domain.LowestDays> => {
   const days = new Map<string, [string, string][]>();
-  for (const { cofrinho, date, amount } of await cofrinhoDays(db, userId, opening, today)) {
+  for (const { cofrinho, date, amount } of await repository.cofrinhoDays(db, userId, opening, today)) {
     const rows = days.get(cofrinho) ?? [];
     rows.push([date, amount]);
     days.set(cofrinho, rows);
@@ -30,3 +30,17 @@ export const checkNeverNegative = async (
   today: string,
   before: domain.LowestDays,
 ): Promise<void> => domain.checkNeverNegative(before, await lowestDays(db, userId, opening, today));
+
+/** D57: an empty cofrinho no conta fixa saves into loses its deposits and resgates, under the entry lock. */
+export const eraseMovements = async (
+  db: Executor,
+  userId: string,
+  id: string,
+  opening: string,
+  today: string,
+): Promise<void> => {
+  await repository.lockEntries(db, userId);
+  domain.checkEmpty(await repository.balance(db, userId, id, opening, today));
+  domain.checkNoBill(await repository.hasBill(db, userId, id));
+  await repository.deleteMovements(db, userId, id);
+};
