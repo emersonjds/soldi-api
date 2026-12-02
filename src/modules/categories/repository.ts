@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull, ne, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../../shared/db/client.ts";
 import { categories } from "../../shared/db/schema.ts";
 import { expectRow } from "../../shared/http/problem.ts";
+import { CARD_GROUP } from "./domain.ts";
 import type { Category, CategoryKind } from "./schemas.ts";
 
 const categoryColumns = {
@@ -276,4 +277,43 @@ export const setPins = async (db: Executor, userId: string, ids: string[]): Prom
     UPDATE categories c SET pin_rank = p.rank::smallint
     FROM UNNEST(${uuids(ids)}) WITH ORDINALITY AS p (id, rank)
     WHERE c.user_id = ${userId} AND c.id = p.id`);
+};
+
+/** Serializes one user's card-group lookups until the transaction ends: concurrent first cards share one group. */
+export const lockCardGroup = async (db: Executor, userId: string): Promise<void> => {
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('card-group:' || ${userId}::text, 0))`);
+};
+
+const firstId = (rows: { id: string }[]): string | undefined => rows[0]?.id;
+
+export const findCardGroup = async (db: Executor, userId: string): Promise<string | undefined> => {
+  const { rows } = await db.execute<{ id: string }>(
+    sql`SELECT id FROM categories WHERE user_id = ${userId} AND is_card_group AND archived_at IS NULL`,
+  );
+  return firstId(rows);
+};
+
+/** D43: flags the active top-level `bill` named `Cartão` as the card group. */
+export const adoptCardGroup = async (db: Executor, userId: string): Promise<string | undefined> => {
+  const { rows } = await db.execute<{ id: string }>(sql`
+    UPDATE categories SET is_card_group = true, updated_at = now()
+    WHERE user_id = ${userId} AND kind = 'bill' AND lower(name) = lower(${CARD_GROUP})
+      AND parent_id IS NULL AND archived_at IS NULL
+    RETURNING id`);
+  return firstId(rows);
+};
+
+/**
+ * D43: a new top-level `Cartão` flagged as the card group, or a top-level `bill` of that name created since
+ * `adoptCardGroup` flagged in its place; none when a subcategory holds the name.
+ */
+export const insertCardGroup = async (db: Executor, userId: string, color: string): Promise<string | undefined> => {
+  const { rows } = await db.execute<{ id: string }>(sql`
+    INSERT INTO categories (user_id, name, kind, icon, color, is_card_group)
+    VALUES (${userId}, ${CARD_GROUP}, 'bill', 'credit-card', ${color}, true)
+    ON CONFLICT (user_id, kind, (lower(name))) WHERE archived_at IS NULL
+    DO UPDATE SET is_card_group = true, updated_at = now()
+    WHERE categories.parent_id IS NULL
+    RETURNING id`);
+  return firstId(rows);
 };
