@@ -28,6 +28,7 @@ const {
   withdraw,
   waiting,
   commit,
+  holding,
   holdSeries,
   behind,
 } = useTransactions();
@@ -188,11 +189,26 @@ const setMonthRow = async (bill: Row, first: string, amount: string | null, skip
 };
 
 /** A transaction holding the user's entry lock, as `lockEntries` takes it. */
-const holdEntries = async (id: string): Promise<PoolClient> => {
-  const client = await db().$client.connect();
-  await client.query("BEGIN");
-  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('entries:' || $1::text, 0))", [id]);
-  return client;
+const holdEntries = (id: string): Promise<PoolClient> =>
+  holding("SELECT pg_advisory_xact_lock(hashtextextended('entries:' || $1::text, 0))", [id]);
+
+/** A transaction holding the user's settings row, as `getSettings` takes it. */
+const holdSettings = (id: string): Promise<PoolClient> =>
+  holding("SELECT 1 FROM settings WHERE user_id = $1 FOR UPDATE", [id]);
+
+/** Whether the user's entry lock is free right now, tried from a connection of its own. */
+const entriesFree = async (id: string): Promise<boolean> => {
+  const { rows } = await db().execute<{ free: boolean }>(
+    sql`SELECT pg_try_advisory_xact_lock(hashtextextended('entries:' || ${id}::text, 0)) AS free`,
+  );
+  return rows[0]?.free === true;
+};
+
+/** D55: the user caught up now, so the auth hook's catch-up of a later request takes no lock. */
+const caughtUp = async (user: Session): Promise<string> => {
+  const id = await userId(user);
+  await autoPay(db(), id, today());
+  return id;
 };
 
 /** The caller's active card groups as `[id, name, icon, color]`. */
@@ -416,6 +432,66 @@ describe("bills", () => {
 
     expect(status, JSON.stringify(stopped)).toBe(200);
     expect(stopped.last_month).toBe(nextMonth());
+  });
+
+  it("sol231_parar_waits_for_a_pay_ahead_in_flight", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", "2026-11-01");
+    const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
+    const lock = await holdSettings(await caughtUp(ana));
+    const pay = ana.post(payUri(bill), { date: nextMonth() });
+    const stop = (async () => {
+      await waiting(1);
+      return ana.patch(billUri(bill), { active: false });
+    })();
+
+    const stopped = await behind(lock, 2, stop);
+    const paid = await pay;
+
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+    expect(stopped.body.last_month).toBe(nextMonth());
+  });
+
+  it("sol231_parar_holds_no_entry_lock_while_it_waits_on_settings", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", "2026-11-01");
+    const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
+    const id = await caughtUp(ana);
+    const lock = await holdSettings(id);
+    const stop = ana.patch(billUri(bill), { active: false });
+
+    let free: boolean;
+    try {
+      await waiting(1);
+      free = await entriesFree(id);
+    } finally {
+      await commit(lock);
+    }
+    const stopped = await stop;
+
+    expect(free).toBe(true);
+    expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+  });
+
+  it("sol231_a_pay_ahead_queued_behind_parar_is_refused", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", "2026-11-01");
+    const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
+    const lock = await holdSettings(await caughtUp(ana));
+    const stop = ana.patch(billUri(bill), { active: false });
+    const pay = (async () => {
+      await waiting(1);
+      return ana.post(payUri(bill), { date: nextMonth() });
+    })();
+
+    const paid = await behind(lock, 2, pay);
+    const stopped = await stop;
+
+    expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+    expect(stopped.body.last_month).toBe(thisMonth());
+    expectRule(paid, "bill-ended");
+    expect(await month(ana, monthText(nextMonth()))).toEqual([]);
   });
 
   it("d35_a_parcelado_bill_edits_its_plan_but_never_hides_a_paid_month", async () => {
