@@ -14,7 +14,7 @@ import {
   type Session,
   tokenIn,
   useAuthApp,
-} from "./harness.ts";
+} from "../../../../../test/harness.ts";
 
 const REQUEST = "/api/me/email-verification";
 const CONFIRM = "/api/auth/email-verification/confirm";
