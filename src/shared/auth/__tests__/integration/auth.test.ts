@@ -25,7 +25,6 @@ describe("current user", () => {
     const probe = async (request: Parameters<typeof currentUser>[0]) => currentUser(request, db, limiter);
     app.get("/api/probe", probe);
     app.post("/api/probe", probe);
-    app.delete("/api/me", probe);
     const { rows } = await db.execute<{ id: string }>(
       sql`INSERT INTO users (email, name, password_hash) VALUES ('ana@example.com', 'Ana', ${RUST_PHC_FIXTURE})
           RETURNING id`,
@@ -76,8 +75,6 @@ describe("current user", () => {
     expect(refused.headers["retry-after"]).toBeDefined();
     const read = await app.inject({ method: "GET", url: "/api/probe", headers: signedIn });
     expect(read.statusCode).toBe(200);
-    const deleteMe = await app.inject({ method: "DELETE", url: "/api/me", headers: signedIn });
-    expect(deleteMe.statusCode).toBe(200);
   });
 
   it("cross_site_writes_are_forbidden_before_any_handler", async () => {

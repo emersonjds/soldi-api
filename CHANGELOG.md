@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Account deletion ported from the Rust server: `DELETE /api/me` checks the current password (or the dummy hash when none is stored), deletes the user and, through the foreign-key cascades, every row they own in one statement, and answers 204 with an expired session cookie. A password changed since the check deletes nothing. It spends the password-change budget and stays exempt from the spent write budget, as in Rust.
+- `POST /api/onboarding` moved to SOL-229, after the settings, categories and bills slices it depends on. Deviations are listed in `docs/specs/cards/SOL-207.md`.
+
 ## 0.6.0
 
 - Password reset and e-mail verification ported from the Rust server: `POST /api/auth/password-reset`, `/password-reset/confirm`, `POST /api/me/email-verification` and `POST /api/auth/email-verification/confirm`, with the same one-hour reset and 24-hour verification links, single-use tokens stored only as SHA-256 hashes, the 15-minute quiet window between reset mails and the same rate-limit budgets.
