@@ -6,6 +6,7 @@ import {
   earliest,
   faturaDue,
   firstOf,
+  horizonEnd,
   installmentOf,
   latest,
   monthEnd,
@@ -367,7 +368,7 @@ export const monthView = (input: MonthInput): MonthView => {
   for (let date = month; date <= end; date = nextDay(date)) {
     const flow = flows.get(date) ?? noFlows();
     balance = balance.plus(net(flow));
-    pending = pending.plus(lands.get(date) ?? 0);
+    pending = pending.plus(lands.get(date) ?? new Money(0));
     const previsto = previstoOn(settings, today, date, flow.daily);
     estimated = estimated.plus(previsto);
     const projected = balance.minus(pending).minus(estimated);
@@ -412,9 +413,6 @@ export type ForecastInput = {
   payments: Payment[];
   today: string;
 };
-
-/** D16: the last day of the 11th month after today's. */
-export const horizonEnd = (today: string): string => monthEnd(addMonths(firstOf(today), 11));
 
 /** D16, D17: each day from today (the opening date, when later) to `horizonEnd`, walked like `monthView` with every unpaid month landed. */
 export const forecast = (input: ForecastInput): Forecast => {

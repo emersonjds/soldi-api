@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addMonths, firstOf, latest } from "../../../../shared/calendar/calendar.ts";
+import { addMonths, firstOf, horizonEnd, latest } from "../../../../shared/calendar/calendar.ts";
 import { AppError } from "../../../../shared/http/problem.ts";
 import { Money, type Spending } from "../../../../shared/money/money.ts";
 import type { CategoryKind } from "../../../categories/schemas.ts";
@@ -14,7 +14,6 @@ import {
   type DaySum,
   faturas,
   forecast,
-  horizonEnd,
   type MonthBill,
   monthView,
   type Payment,

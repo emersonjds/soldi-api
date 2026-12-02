@@ -1,20 +1,11 @@
-import { addMonths, firstOf, latest, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
+import { addMonths, firstOf, horizonEnd, latest, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import type { Database } from "../../shared/db/client.ts";
 import { AppError, checkNote } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { categorySums, spending } from "../reports/service.ts";
 import { getSettings } from "../settings/service.ts";
 import { extendOpenSeries, listEntries, openUntil } from "../transactions/service.ts";
-import {
-  cardFatura,
-  cardsFrom,
-  checkOpening,
-  FATURAS_AHEAD,
-  faturas,
-  forecast,
-  horizonEnd,
-  monthView,
-} from "./domain.ts";
+import { cardFatura, cardsFrom, checkOpening, FATURAS_AHEAD, faturas, forecast, monthView } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { CardFatura, Forecast, MonthView, UpdateMonthNote } from "./schemas.ts";
 
