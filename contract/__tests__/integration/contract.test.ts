@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import packageJson from "../../../package.json" with { type: "json" };
 import { buildApp } from "../../../src/app.ts";
 import { createDatabase } from "../../../src/shared/db/client.ts";
 import { type Json, normalizeSchema } from "../../normalize.ts";
-import { pendingOperations } from "../../pending.ts";
 
 type Content = Record<string, { schema?: Json }>;
 type Parameter = { in: string; name: string; required?: boolean; schema?: Json };
@@ -71,25 +70,16 @@ describe("contract", () => {
     generatedOperations = operationsOf(generated);
   });
 
-  afterAll(() => {
-    console.info(`contract: ${pendingOperations.size} pending of ${contractOperations.size}`);
-    console.info([...pendingOperations].join("\n"));
-  });
-
-  it("every_contract_operation_is_generated_or_pending", () => {
-    const missing = [...contractOperations.keys()].filter(
-      (operation) => !generatedOperations.has(operation) && !pendingOperations.has(operation),
-    );
+  it("every_contract_operation_is_generated", () => {
+    const missing = [...contractOperations.keys()].filter((operation) => !generatedOperations.has(operation));
 
     expect(missing).toEqual([]);
   });
 
   it("generated_operations_match_the_contract", () => {
     for (const [operationKey, contractOperation] of contractOperations) {
-      const generatedOperation = generatedOperations.get(operationKey);
-      if (pendingOperations.has(operationKey) || !generatedOperation) continue;
       const expected = comparableView(contractOperation, contract);
-      const actual = comparableView(generatedOperation, generated);
+      const actual = comparableView(generatedOperations.get(operationKey) ?? {}, generated);
 
       expect(actual.parameters, `${operationKey} parameters`).toEqual(expected.parameters);
       expect(actual.requestBody, `${operationKey} request body`).toEqual(expected.requestBody);
@@ -97,15 +87,7 @@ describe("contract", () => {
     }
   });
 
-  it("no_pending_operation_is_generated", () => {
-    expect([...pendingOperations].filter((operation) => generatedOperations.has(operation))).toEqual([]);
-  });
-
   it("no_generated_operation_is_outside_the_contract", () => {
     expect([...generatedOperations.keys()].filter((operation) => !contractOperations.has(operation))).toEqual([]);
-  });
-
-  it("every_pending_entry_is_a_contract_operation", () => {
-    expect([...pendingOperations].filter((operation) => !contractOperations.has(operation))).toEqual([]);
   });
 });

@@ -87,7 +87,7 @@ Test layers:
 
 ## Parity strategy
 
-1. The frozen contract is `contract/openapi.json`, copied from `soldi-web/web/openapi.json`. A contract test compares the generated document with it, route by route; unported routes sit in a pending set that only shrinks (SOL-203).
+1. The frozen contract is `contract/openapi.json`, copied from `soldi-web/web/openapi.json`. A contract test compares the generated document with it, route by route; unported routes sat in a pending set that only shrank (SOL-203) until SOL-216 emptied and removed it; every contract operation is now generated.
 2. Every Rust integration test in `crates/soldi-server/tests/*.rs` and every `#[cfg(test)]` unit test is ported to Vitest before the code that makes it pass (skill `port-slice`). The test names keep the Rust intent in English.
 3. The schema is pulled from a database migrated by the 35 sqlx migrations; a drift check fails CI when soldi-web adds a migration soldi-api lacks (SOL-202). Until the cutover, schema changes are avoided; one that is unavoidable lands in sqlx first and is re-pulled the same day.
 4. Staging parity run (SOL-220): the web e2e suite against soldi-api, and byte-equal JSON for sampled reads on a production snapshot.
