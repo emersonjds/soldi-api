@@ -29,3 +29,13 @@ export const checkNeverNegative = (before: LowestDays, after: LowestDays): void 
   const worse = [...after].some(([id, low]) => low.lt(0) && low.lt(before.get(id) ?? 0));
   if (worse) throw AppError.rule("insufficient-cofrinho", "The cofrinho would hold less than nothing on some day.");
 };
+
+export const checkEmpty = (balance: string): void => {
+  if (new Money(balance).gt(0)) {
+    throw AppError.rule("cofrinho-not-empty", "Withdraw everything before archiving the cofrinho.");
+  }
+};
+
+export const checkNoBill = (hasBill: boolean): void => {
+  if (hasBill) throw AppError.rule("cofrinho-has-bill", "Delete the conta fixa that saves into this cofrinho first.");
+};
