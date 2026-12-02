@@ -38,15 +38,19 @@ export const findBill = (db: Executor, userId: string, id: string): Promise<Bill
 export const findPayable = (db: Executor, userId: string, id: string): Promise<Bill | undefined> =>
   findWhere(db, sql`user_id = ${userId} AND id = ${id} AND (archived_at IS NULL OR closing_day IS NOT NULL)`);
 
-export const insertBill = async (db: Executor, userId: string, bill: CreateBill): Promise<Bill> => {
+export const insertBill = async (
+  db: Executor,
+  userId: string,
+  bill: CreateBill & { amount: string | null; category_id: string },
+): Promise<Bill> => {
+  const today = todaySaoPaulo();
   const { rows } = await db.execute<Bill>(sql`
     INSERT INTO recurring_bills
       (user_id, name, amount, due_day, category_id, closing_day, installments, last_month, variable, active_since,
        auto_paid_through)
-    VALUES (${userId}, ${bill.name}, ${bill.amount ?? null}::numeric, ${bill.due_day}, ${bill.category_id ?? null}::uuid,
+    VALUES (${userId}, ${bill.name}, ${bill.amount}::numeric, ${bill.due_day}, ${bill.category_id}::uuid,
             ${bill.closing_day ?? null}::smallint, ${bill.installments ?? null}::smallint,
-            ${bill.last_month ?? null}::date, ${bill.variable === true}, ${todaySaoPaulo()}::date,
-            ${todaySaoPaulo()}::date - 1)
+            ${bill.last_month ?? null}::date, ${bill.variable === true}, ${today}::date, ${today}::date - 1)
     RETURNING ${billColumns}`);
   return expectRow(rows);
 };
@@ -59,7 +63,7 @@ export const updateBill = async (
   db: Executor,
   userId: string,
   id: string,
-  bill: CreateBill,
+  bill: CreateBill & { amount: string | null; category_id: string; closing_day: number | null },
   lastMonth: string | null,
   restart: boolean,
 ): Promise<Bill | undefined> => {
@@ -67,8 +71,8 @@ export const updateBill = async (
   const variable = bill.variable === true;
   const { rows } = await db.execute<Bill>(sql`
     UPDATE recurring_bills
-    SET name = ${bill.name}, amount = ${bill.amount ?? null}::numeric, due_day = ${bill.due_day},
-        category_id = ${bill.category_id ?? null}::uuid, closing_day = ${bill.closing_day ?? null}::smallint,
+    SET name = ${bill.name}, amount = ${bill.amount}::numeric, due_day = ${bill.due_day},
+        category_id = ${bill.category_id}::uuid, closing_day = ${bill.closing_day}::smallint,
         last_month = ${lastMonth}::date, installments = ${bill.installments ?? null}::smallint, variable = ${variable},
         active_since = CASE WHEN ${restart} THEN ${today}::date ELSE active_since END,
         auto_paid_through = CASE WHEN ${restart} OR (variable AND NOT ${variable})
@@ -128,7 +132,11 @@ export const paidSince = (db: Executor, userId: string, id: string, from: string
     sql`SELECT 1 FROM transactions WHERE user_id = ${userId} AND recurring_bill_id = ${id} AND date >= ${from}::date`,
   );
 
-export const insertAll = async (db: Executor, userId: string, bills: CreateBill[]): Promise<void> => {
+export const insertAll = async (
+  db: Executor,
+  userId: string,
+  bills: (CreateBill & { amount: string | null })[],
+): Promise<void> => {
   const categoryIds = bills.map((bill) => {
     if (bill.category_id == null) throw new Error("a conta fixa always has a category");
     return bill.category_id;
@@ -139,7 +147,7 @@ export const insertAll = async (db: Executor, userId: string, bills: CreateBill[
       (user_id, name, amount, due_day, category_id, closing_day, variable, active_since, auto_paid_through)
     SELECT ${userId}::uuid, *, ${today}::date, ${today}::date - 1
     FROM UNNEST(${sql.param(bills.map((bill) => bill.name))}::text[],
-                ${sql.param(bills.map((bill) => bill.amount ?? null))}::numeric[],
+                ${sql.param(bills.map((bill) => bill.amount))}::numeric[],
                 ${sql.param(bills.map((bill) => bill.due_day))}::smallint[],
                 ${sql.param(categoryIds)}::uuid[],
                 ${sql.param(bills.map((bill) => bill.closing_day ?? null))}::smallint[],
