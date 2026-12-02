@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeSchema } from "./normalize.ts";
+import { normalizeSchema } from "../../normalize.ts";
 
 describe("normalizeSchema", () => {
   it("resolves_refs_against_its_own_components", () => {

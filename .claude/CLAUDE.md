@@ -25,15 +25,15 @@ Soldi's REST API in Node.js: Fastify 5 + Drizzle + PostgreSQL, TypeScript strict
 
 ## Layout (vertical slices, functional core)
 
-- `src/modules/<slice>/`: `schemas.ts` (zod contract), `domain.ts` (pure), `repository.ts` (Drizzle, every query takes `userId`), `service.ts` (use cases), `routes.ts` (Fastify plugin), tests next to the file.
-- `src/shared/`: `db`, `http`, `auth`, `limits`, `money`, `today`, `mail`, `observability`, `env`.
+- `src/modules/<slice>/`: `schemas.ts` (zod contract), `domain.ts` (pure), `repository.ts` (Drizzle, every query takes `userId`), `service.ts` (use cases), `routes.ts` (Fastify plugin), tests in `__tests__/unit/` (pure: no database, no app) or `__tests__/integration/` (database or `app.inject()`); never a test file next to source (guarded by `test/__tests__/unit/layout.test.ts`).
+- `src/shared/`: `db`, `http`, `auth`, `limits`, `money`, `today`, `mail`, `observability`, `env`; each is a folder (`shared/<name>/<name>.ts`) with the same `__tests__/{unit,integration}/` split.
 - `src/app.ts` builds the app; `src/server.ts` is wiring only (excluded from coverage).
 - No classes for services, no DI container, no interface with one implementation, no cross-slice repository import.
 
 ## Rules
 
 - Money: `decimal.js` or string, never `Number`; `NUMERIC` columns in `mode: string`; half-even at 2 places (D7).
-- "Today" is the São Paulo day from `shared/today.ts` (D13).
+- "Today" is the São Paulo day from `shared/today/today.ts` (D13).
 - Schema: pulled from the sqlx migrations; Drizzle generates no migration until SOL-224.
 - Every identifier, test name, comment, commit and doc in English; user-facing strings (mail, error `detail` where the Rust server has pt-BR) stay as the Rust server has them.
 

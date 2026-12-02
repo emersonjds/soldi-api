@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifySchemaValidationError } from
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import { DatabaseError } from "pg";
 
-import { reportError } from "../observability.ts";
+import { reportError } from "../observability/observability.ts";
 
 export type FieldError = { field: string; message: string };
 
