@@ -83,17 +83,19 @@ const selectEntries = sql`
     FROM transactions m WHERE m.user_id = t.user_id AND m.series_id = t.series_id
   ) s ON true`;
 
-/** Entries dated `from` to `to`, of one category when given, newest date first, then newest entry first. */
+/** Entries dated `from` to `to`, of one category and one card when given, newest date first, then newest entry first. */
 export const listEntries = async (
   db: Executor,
   userId: string,
   from: string,
   to: string,
   categoryId: string | null,
+  cardId: string | null,
 ): Promise<Transaction[]> => {
   const { rows } = await db.execute<Row>(sql`${selectEntries}
     WHERE t.user_id = ${userId} AND t.date BETWEEN ${from} AND ${to}
       AND (${categoryId}::uuid IS NULL OR t.category_id = ${categoryId}::uuid)
+      AND (${cardId}::uuid IS NULL OR t.card_id = ${cardId}::uuid)
     ORDER BY t.date DESC, t.created_at DESC, t.id DESC`);
   return rows.map(toTransaction);
 };
