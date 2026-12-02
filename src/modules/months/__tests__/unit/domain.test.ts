@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { AppError } from "../../../../shared/http/problem.ts";
-import { Money } from "../../../../shared/money/money.ts";
+import { Money, type Spending } from "../../../../shared/money/money.ts";
 import type { CategoryKind } from "../../../categories/schemas.ts";
-import type { Spending } from "../../../reports/service.ts";
 import type { Settings } from "../../../settings/schemas.ts";
 import {
   autoPaid,

@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import { AppError } from "../../../http/problem.ts";
-import { checkMoney, roundMoney } from "../../money.ts";
+import { checkMoney, Money, percent, roundMoney } from "../../money.ts";
+
+describe("percent", () => {
+  it("percentages_round_half_to_even_and_a_rounded_zero_has_no_sign", () => {
+    const of = (part: string, whole: string) => percent(new Money(part), new Money(whole));
+    expect([of("1", "400"), of("3", "400"), of("-1", "400"), of("-0.06", "100")]).toEqual([
+      "0.2",
+      "0.8",
+      "-0.2",
+      "-0.1",
+    ]);
+    expect([of("-0.01", "1000.00"), of("-0.05", "100.00"), of("0.01", "-1000"), of("0", "-5")]).toEqual(
+      Array(4).fill("0.0"),
+    );
+    expect(of("1", "0")).toBeNull();
+  });
+});
 
 describe("roundMoney", () => {
   it("rounds half to even at 2 places (D7)", () => {
