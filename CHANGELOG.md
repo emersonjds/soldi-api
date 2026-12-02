@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Transaction series ported from the Rust server: repeats with monthly, weekly, yearly and daily steps, installments split toward zero with the rest on the last one, open-ended series that grow when read, resizing at the end, `scope=this|following|all` edits and deletes, and kind conversion, with the same date stepping, checks, lock order and all-or-nothing writes.
+- The temporary 422 `series-not-ported` guard from 0.10.0 is gone.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-211.md`; a few tests wait for the cofrinhos, bills and months slices.
+
 ## 0.10.0
 
 - Transactions ported from the Rust server for single entries: `GET`/`POST`/`DELETE /api/transactions`, `GET /api/transactions/count` and `PATCH`/`DELETE /api/transactions/{id}`, with the same filters, ordering, period delete, money strings, card and cofrinho rules, entry ceiling and lock order.
