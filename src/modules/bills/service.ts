@@ -240,13 +240,15 @@ export const payBill = (
 ): Promise<Transaction> => {
   const month = monthText === undefined ? null : parseMonth(monthText);
   return db.transaction(async (transaction) => {
-    const bill = found(await repository.findPayable(transaction, userId, id));
-    await checkBillKind(transaction, userId, bill.category_id);
+    const { category_id: categoryId } = found(await repository.findPayable(transaction, userId, id));
+    await checkBillKind(transaction, userId, categoryId);
     const paidMonth = month ?? firstOf(input.date);
     // D58: settings before entries.
     await getSettings(transaction, userId);
     // D56: a PUT on this month commits before the amount is read, or waits for this payment.
     await lockEntries(transaction, userId);
+    // D35: re-read under the locks; a Parar that committed first moved `last_month`.
+    const bill = found(await repository.findPayable(transaction, userId, id));
     const amount =
       input.amount ?? (await repository.monthAmount(transaction, userId, bill.id, paidMonth)) ?? bill.amount;
     if (amount === null) throw AppError.invalid("amount", "required for a card");
