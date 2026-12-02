@@ -20,7 +20,15 @@ const DUMMY_PASSWORD_HASH =
 export const MAX_EMAIL_BYTES = 254;
 
 // Rust's `str::trim` and `char::is_whitespace` use Unicode White_Space; JS `trim` and `\s` differ on U+0085 and U+FEFF.
-export const trim = (text: string): string => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+// SOL-217: a scan, not `^\s+|\s+$`, which is quadratic on a long inner run. Every White_Space code point is one UTF-16 unit.
+const WHITE_SPACE = /^\p{White_Space}$/u;
+export const trim = (text: string): string => {
+  let start = 0;
+  let end = text.length;
+  while (start < end && WHITE_SPACE.test(text.charAt(start))) start += 1;
+  while (end > start && WHITE_SPACE.test(text.charAt(end - 1))) end -= 1;
+  return text.slice(start, end);
+};
 const characterCount = (text: string): number => [...text].length;
 
 export const normalizeEmail = (input: string): string => {
