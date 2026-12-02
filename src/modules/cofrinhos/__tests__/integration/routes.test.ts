@@ -151,12 +151,19 @@ describe("cofrinhos", () => {
     expect((await withdraw(user, reserva, { date: today, amount: "50" })).status).toBe(201);
 
     const { body: view } = await user.get(`/api/months/${today.slice(0, 7)}`);
+    const { body: report } = await user.get(`/api/reports/categories?month=${today.slice(0, 7)}`);
 
     const totals = view.totals as Row;
     expect([totals.income, totals.saved, totals.performance]).toEqual(["1000.00", "4370.00", "-3370.00"]);
     expect((view.savings as Row).rate_pct).toBe("437.0");
     const day = (view.days as Row[]).find((entry) => entry.date === today);
     expect([day?.income, day?.withdrawn, day?.balance]).toEqual(["1000.00", "50.00", "-3370.00"]);
+    expect(report.income_total).toBe(totals.income);
+    expect((report.income as Row[]).map((share) => share.name)).toEqual(["Salário"]);
+    expect(
+      (report.groups as Row[]).every((group) => group.name !== "Resgate"),
+      JSON.stringify(report),
+    ).toBe(true);
   });
 
   it("a_done_cofrinho_goes_last_and_economia_shows_as_sem_objetivo_with_money", async () => {
