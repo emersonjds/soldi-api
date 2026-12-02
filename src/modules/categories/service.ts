@@ -39,6 +39,22 @@ export const sharedCategory = async (db: Executor, userId: string, id: string, a
   return category;
 };
 
+/** D43: the account's active card group; with none, an active top-level `bill` named `Cartão` is taken over, or `Cartão` is created. */
+export const cardGroup = async (db: Executor, userId: string): Promise<string> => {
+  await repository.lockCardGroup(db, userId);
+  const found = (await repository.findCardGroup(db, userId)) ?? (await repository.adoptCardGroup(db, userId));
+  if (found !== undefined) return found;
+  const color = pickColor(undefined, await repository.topColors(db, userId, ["bill"], null));
+  const created = await repository.insertCardGroup(db, userId, color);
+  if (created === undefined) {
+    throw AppError.invalid(
+      "category_id",
+      "a subcategory or cofrinho named Cartão blocks the card group; pick a category",
+    );
+  }
+  return created;
+};
+
 export const listCategories = (db: Executor, userId: string, includeSystem: boolean): Promise<Category[]> =>
   repository.listCategories(db, userId, includeSystem);
 
