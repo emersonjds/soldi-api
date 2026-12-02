@@ -385,6 +385,15 @@ describe("categories routes", () => {
     expect((await send({ method: "GET", url: CATEGORIES })).statusCode).toBe(401);
   });
 
+  it("a_bad_id_without_a_body_is_the_url_400_not_the_content_type_one", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    const response = await send({ method: "PATCH", url: `${CATEGORIES}/not-a-uuid`, headers: { cookie: user.cookie ?? "" } });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json<{ detail: string }>().detail).toMatch(/^Invalid URL: id: /);
+  });
+
   it("a_subcategory_is_listed_under_its_parent", async () => {
     const user = await anotherUser("ana@example.com");
     const gasto = await categoryId(user, "Gasto");
