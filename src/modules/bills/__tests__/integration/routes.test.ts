@@ -195,6 +195,13 @@ const holdEntries = async (id: string): Promise<PoolClient> => {
   return client;
 };
 
+const holdSettings = async (id: string): Promise<PoolClient> => {
+  const client = await db().$client.connect();
+  await client.query("BEGIN");
+  await client.query("SELECT 1 FROM settings WHERE user_id = $1 FOR UPDATE", [id]);
+  return client;
+};
+
 /** The caller's active card groups as `[id, name, icon, color]`. */
 const cardGroups = async (user: Session): Promise<unknown[][]> =>
   (await user.list("/api/categories"))
@@ -416,6 +423,44 @@ describe("bills", () => {
 
     expect(status, JSON.stringify(stopped)).toBe(200);
     expect(stopped.last_month).toBe(nextMonth());
+  });
+
+  it("sol231_parar_waits_for_a_pay_ahead_in_flight", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", "2026-11-01");
+    const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
+    const lock = await holdSettings(await userId(ana));
+    const pay = ana.post(payUri(bill), { date: nextMonth() });
+    const stop = (async () => {
+      await waiting(1);
+      return ana.patch(billUri(bill), { active: false });
+    })();
+
+    const stopped = await behind(lock, 2, stop);
+    const paid = await pay;
+
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+    expect(stopped.body.last_month).toBe(nextMonth());
+  });
+
+  it("sol231_parar_and_pay_never_deadlock", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", "2026-11-01");
+    const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
+    const lock = await holdEntries(await userId(ana));
+    const pay = ana.post(payUri(bill), { date: nextMonth() });
+    const stop = (async () => {
+      await waiting(1);
+      return ana.patch(billUri(bill), { active: false });
+    })();
+
+    const stopped = await behind(lock, 2, stop);
+    const paid = await pay;
+
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+    expect(stopped.body.last_month).toBe(nextMonth());
   });
 
   it("d35_a_parcelado_bill_edits_its_plan_but_never_hides_a_paid_month", async () => {
