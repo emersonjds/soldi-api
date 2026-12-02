@@ -3,6 +3,7 @@ import Fastify from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import { healthRoutes } from "./modules/health/routes.ts";
+import { rejectCrossSiteWrites } from "./shared/auth/auth.ts";
 import type { Database } from "./shared/db/client.ts";
 import { redirectWww } from "./shared/http/extract.ts";
 import { setSecurityHeaders } from "./shared/http/headers.ts";
@@ -18,6 +19,7 @@ export const buildApp = async ({ db, version, logger = false }: AppOptions) => {
   await app.register(fastifyCompress, { threshold: 32 });
   registerProblemHandlers(app);
   app.addHook("onRequest", redirectWww);
+  app.addHook("onRequest", rejectCrossSiteWrites);
   app.addHook("onSend", setSecurityHeaders);
   app.removeContentTypeParser("text/plain");
   registerOpenApi(app, version);
