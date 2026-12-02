@@ -5,9 +5,18 @@ import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { categorySums, spending } from "../reports/service.ts";
 import { getSettings } from "../settings/service.ts";
 import { extendOpenSeries, listEntries, openUntil } from "../transactions/service.ts";
-import { cardFatura, cardsFrom, checkOpening, FATURAS_AHEAD, faturas, monthView } from "./domain.ts";
+import {
+  cardFatura,
+  cardsFrom,
+  checkOpening,
+  FATURAS_AHEAD,
+  faturas,
+  forecast,
+  horizonEnd,
+  monthView,
+} from "./domain.ts";
 import * as repository from "./repository.ts";
-import type { CardFatura, MonthView, UpdateMonthNote } from "./schemas.ts";
+import type { CardFatura, Forecast, MonthView, UpdateMonthNote } from "./schemas.ts";
 
 export { autoPaid, type BillMonth, billMonths, type MonthBill } from "./domain.ts";
 export { billMonthRows, monthBills } from "./repository.ts";
@@ -56,6 +65,20 @@ export const getFatura = async (
   const payments = await repository.payments(db, userId, firstOf(opening), last);
   const entries = await listEntries(db, userId, addMonths(month, -2), monthEnd(month), null, cardId);
   return cardFatura(card, month, faturas(bills, sums, payments), payments, entries);
+};
+
+/** D16: the same reads whatever the horizon, after D36 growth. */
+export const getForecast = async (db: Database, userId: string): Promise<Forecast> => {
+  const today = todaySaoPaulo();
+  const to = horizonEnd(today);
+  await extendOpenSeries(db, userId, openUntil(today, to));
+  const settings = await getSettings(db, userId);
+  const opening = settings.opening_date;
+  const sums = await repository.daySums(db, userId, opening, to, cardsFrom(opening));
+  const bills = await repository.monthBills(db, userId);
+  const payments = await repository.payments(db, userId, firstOf(opening), to);
+  const overrides = await repository.billMonthRows(db, userId, firstOf(opening), to);
+  return forecast({ settings, sums, bills, billMonths: overrides, payments, today });
 };
 
 /** N5: any month from 2000 to 2100; a blank note deletes the month's. */
