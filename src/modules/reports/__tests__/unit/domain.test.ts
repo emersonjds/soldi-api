@@ -311,6 +311,15 @@ describe("reports domain: the month by category", () => {
 
     expect([report.spending[0]?.pct, report.groups[0]?.pct]).toEqual(["0", "0"]);
   });
+
+  it("categories_tied_on_amount_and_name_go_by_id", () => {
+    const report = categoryReport("2026-11-01", [
+      child(5, "Mercado", [6, "Casa"], "2026-11", "30.00"),
+      child(3, "Mercado", [4, "Alimentação"], "2026-11", "30.00"),
+    ]);
+
+    expect(report.spending.map((share) => share.category_id)).toEqual([id(3), id(5)]);
+  });
 });
 
 describe("reports domain: the savings year", () => {
@@ -585,5 +594,13 @@ describe("reports domain: the year", () => {
     const report = yearReport(2025, range("2025-01-01", "2025-12-31"), [sum(1, "Salário", "income", "2025-01", "0")]);
 
     expect(report.income[0]?.pct).toBe("0.0");
+  });
+
+  it("a_card_without_a_name_reads_empty", () => {
+    const report = yearReport(2025, range("2025-01-01", "2025-12-31"), [
+      { ...withCard(1, "Porto", sum(1, "Casa", "daily", "2025-01", "50")), card_name: null },
+    ]);
+
+    expect(cards(report)).toEqual([["", "50.00"]]);
   });
 });
