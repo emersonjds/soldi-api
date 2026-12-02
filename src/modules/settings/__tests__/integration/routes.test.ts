@@ -51,13 +51,12 @@ const log = async (
   kind: string,
   amount: string,
   category: string,
-  links: { cardId?: string; cofrinhoId?: string } = {},
+  links: { cardId?: string } = {},
 ) => {
   const id = await categoryId(email, category);
   await db().execute(sql`
-    INSERT INTO transactions (user_id, date, amount, kind, category_id, card_id, cofrinho_id)
-    SELECT id, ${date}::date, ${amount}::numeric, ${kind}, ${id}::uuid, ${links.cardId ?? null}::uuid,
-      ${links.cofrinhoId ?? null}::uuid
+    INSERT INTO transactions (user_id, date, amount, kind, category_id, card_id)
+    SELECT id, ${date}::date, ${amount}::numeric, ${kind}, ${id}::uuid, ${links.cardId ?? null}::uuid
     FROM users WHERE email = ${email}`);
 };
 
@@ -284,7 +283,8 @@ describe("settings routes", () => {
     const reserva = await categoryId(email, "Reserva");
     const day = (date: number) => `${lastMonth.slice(0, 8)}${String(date).padStart(2, "0")}`;
     await log(email, day(3), "bill", "500", "Reserva");
-    await log(email, day(20), "income", "500", "Resgate", { cofrinhoId: reserva });
+    const resgate = await user.post(`/api/cofrinhos/${reserva}/withdraw`, { date: day(20), amount: "500" });
+    expect(resgate.status, JSON.stringify(resgate.body)).toBe(201);
 
     const { status, body } = await user.patch("/api/settings", { opening_date: day(10) });
 

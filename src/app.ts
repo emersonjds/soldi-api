@@ -5,6 +5,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { authRoutes } from "./modules/auth/routes.ts";
 import { billsRoutes } from "./modules/bills/routes.ts";
 import { categoriesRoutes } from "./modules/categories/routes.ts";
+import { cofrinhosRoutes } from "./modules/cofrinhos/routes.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
 import { monthsRoutes } from "./modules/months/routes.ts";
 import { onboardingRoutes } from "./modules/onboarding/routes.ts";
@@ -54,6 +55,7 @@ export const buildApp = async ({
   zodApp.register(transactionsRoutes, { db, limiter });
   zodApp.register(billsRoutes, { db, limiter });
   zodApp.register(monthsRoutes, { db, limiter });
+  zodApp.register(cofrinhosRoutes, { db, limiter });
   zodApp.register(onboardingRoutes, { db, limiter });
   return zodApp;
 };

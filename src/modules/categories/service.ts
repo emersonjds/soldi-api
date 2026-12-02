@@ -1,7 +1,7 @@
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { eraseMovements } from "../../shared/db/cofrinhos.ts";
 import { AppError, checkNote } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
-import { eraseMovements } from "../cofrinhos/service.ts";
 import { getSettings } from "../settings/service.ts";
 import {
   categoryHasBills,
@@ -25,6 +25,9 @@ import {
 } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Category, CategoryKind, CategoryPins, CreateCategory, UpdateCategory } from "./schemas.ts";
+
+export { isCofrinhoParent } from "./domain.ts";
+export { findActive, savings } from "./repository.ts";
 
 const active = async (db: Executor, userId: string, id: string, locked = false): Promise<Category> => {
   const category = await repository.findActive(db, userId, id, locked);
