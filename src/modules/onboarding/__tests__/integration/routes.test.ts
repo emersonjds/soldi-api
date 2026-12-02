@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+
+import { type Session, useApp } from "../../../../../test/harness.ts";
+
+const { send, anotherUser } = useApp();
+
+const ONBOARDING = "/api/onboarding";
+
+const categoryId = async (user: Session, name: string): Promise<string> => {
+  const found = (await user.list("/api/categories")).find((category) => category.name === name);
+  return String(found?.id);
+};
+
+const bill = (name: string, amount: string, dueDay: number, category: string) => ({
+  name,
+  amount,
+  due_day: dueDay,
+  category_id: category,
+});
+
+describe("onboarding", () => {
+  it("onboarding_saves_balance_and_bills_once", async () => {
+    const user = await anotherUser("ana@example.com");
+    const rent = await categoryId(user, "Aluguel");
+    const light = await categoryId(user, "Luz");
+    const body = {
+      opening_balance: "-250.75",
+      opening_date: "2026-11-01",
+      currency: "EUR",
+      bills: [bill(" Aluguel ", "1500", 5, rent), bill("Luz", "120.5", 10, light)],
+    };
+
+    const { status, body: onboarded } = await user.post(ONBOARDING, body);
+
+    expect(status, JSON.stringify(onboarded)).toBe(200);
+    expect(onboarded.onboarded).toBe(true);
+    expect(onboarded.email).toBe("ana@example.com");
+    expect((await user.get("/api/auth/me")).body).toEqual(onboarded);
+    const settings = (await user.get("/api/settings")).body;
+    expect(settings.opening_balance).toBe("-250.75");
+    expect(settings.opening_date).toBe("2026-11-01");
+    expect(settings.tier_green).toBe("2000.00");
+    expect(settings.currency).toBe("EUR");
+    const bills = await user.list("/api/bills");
+    expect(bills[0]?.name).toBe("Aluguel");
+    expect(bills[0]?.amount).toBe("1500.00");
+    expect(bills[1]?.category_id).toBe(light);
+
+    const again = await user.post(ONBOARDING, body);
+    expect(again.status).toBe(409);
+    expect(again.body.type).toBe("urn:soldi:error:already-onboarded");
+    expect(await user.list("/api/bills")).toHaveLength(2);
+  });
+
+  it("bills_are_optional", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    const { status, body: onboarded } = await user.post(ONBOARDING, {
+      opening_balance: "0",
+      opening_date: "2026-11-05",
+    });
+
+    expect(status, JSON.stringify(onboarded)).toBe(200);
+    expect(onboarded.onboarded).toBe(true);
+    expect(await user.list("/api/bills")).toEqual([]);
+    expect((await user.get("/api/settings")).body.currency).toBe("BRL");
+  });
+
+  it("a_bad_field_saves_nothing_and_names_its_path", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const light = await categoryId(ana, "Luz");
+    const market = await categoryId(ana, "Mercado");
+    const biasLight = await categoryId(bia, "Luz");
+    const good = bill("Luz", "10", 10, light);
+    const many = Array.from({ length: 51 }, () => good);
+
+    const cases: [string, unknown[], string][] = [
+      ["10.555", [good], "opening_balance"],
+      ["10", [good, bill("Luz", "0", 10, light)], "bills[1].amount"],
+      ["10", [bill("", "1", 10, light)], "bills[0].name"],
+      ["10", [bill("Luz", "1", 32, light)], "bills[0].due_day"],
+      ["10", [good, bill("Feira", "1", 3, market)], "bills[1].category_id"],
+      ["10", [bill("Luz", "1", 3, biasLight)], "bills[0].category_id"],
+      ["10", many, "bills"],
+      ["10", [good, { name: "Porto", due_day: 10, closing_day: 3, category_id: light }], "bills[1].closing_day"],
+      [
+        "10",
+        [
+          good,
+          { name: "Fies", amount: "300", due_day: 10, installments: 6, last_month: "2027-01-01", category_id: light },
+        ],
+        "bills[1].installments",
+      ],
+    ];
+    for (const [openingBalance, bills, field] of cases) {
+      const { status, body: problem } = await ana.post(ONBOARDING, {
+        opening_balance: openingBalance,
+        opening_date: "2026-11-01",
+        bills,
+      });
+      expect(status, `${field}: ${JSON.stringify(problem)}`).toBe(422);
+      expect(problem.errors).toMatchObject([{ field }]);
+    }
+
+    expect((await ana.get("/api/auth/me")).body.onboarded).toBe(false);
+    expect((await ana.get("/api/settings")).body.opening_balance).toBe("0.00");
+    expect(await ana.list("/api/bills")).toEqual([]);
+  });
+
+  it("a_wrong_shape_is_a_422_and_no_session_a_401", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    const missing = await user.post(ONBOARDING, { opening_balance: "1" });
+    expect(missing.status).toBe(422);
+    expect(missing.body.errors).toMatchObject([{ field: "opening_date" }]);
+    const unknown = await user.post(ONBOARDING, {
+      opening_balance: "1",
+      opening_date: "2026-11-05",
+      currency: "JPY",
+    });
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.errors).toMatchObject([{ field: "currency" }]);
+    expect((await send({ method: "POST", url: ONBOARDING, payload: {} })).statusCode).toBe(401);
+  });
+});

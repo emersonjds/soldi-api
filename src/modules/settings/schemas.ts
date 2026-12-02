@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isDecimal } from "../../shared/money/money.ts";
 import { isCalendarDate } from "../../shared/today/today.ts";
 
-const currency = z.enum(["BRL", "USD", "GBP", "EUR"]);
+export const currency = z.enum(["BRL", "USD", "GBP", "EUR"]);
 
 /** `rust_decimal::serde::str_option`: a decimal string; a JSON number is refused. */
 const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
