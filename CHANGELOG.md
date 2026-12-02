@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Categories ported from the Rust server: `GET`/`POST /api/categories`, `PATCH`/`DELETE /api/categories/{id}` and `GET`/`PUT /api/categories/pins`, with the same kind rules, color palette, group and subcategory checks, ordering and problem+json answers.
+- Deleting a cofrinho erases its deposits and resgates in the same transaction and lock order as in Rust, so the day's balance stays the same; a category with card entries keeps its kind (D28).
+- The 41 default categories now come from `categories/domain.ts`; sign-up still seeds them in its own transaction. `checkMoney` moved to `shared/money`.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-209.md` (ids must be hyphenated UUIDs; a few month assertions come back with SOL-213).
+
 ## 0.8.0
 
 - Settings ported from the Rust server: `GET`/`PATCH /api/settings` and `GET /api/settings/daily-estimate-suggestion`, with the same field checks and order, money as strings with at most two places, `null` on a field that cannot be cleared read as absent, and unknown fields refused.
