@@ -388,7 +388,11 @@ describe("categories routes", () => {
   it("a_bad_id_without_a_body_is_the_url_400_not_the_content_type_one", async () => {
     const user = await anotherUser("ana@example.com");
 
-    const response = await send({ method: "PATCH", url: `${CATEGORIES}/not-a-uuid`, headers: { cookie: user.cookie ?? "" } });
+    const response = await send({
+      method: "PATCH",
+      url: `${CATEGORIES}/not-a-uuid`,
+      headers: { cookie: user.cookie ?? "" },
+    });
 
     expect(response.statusCode).toBe(400);
     expect(response.json<{ detail: string }>().detail).toMatch(/^Invalid URL: id: /);
