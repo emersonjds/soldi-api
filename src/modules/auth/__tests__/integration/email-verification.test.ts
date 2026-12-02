@@ -141,7 +141,7 @@ describe("email verification", () => {
     const bia = await anotherUser("bia@example.com");
     for (let attempt = 0; attempt < 3; attempt += 1) expect((await request(ana)).status).toBe(202);
 
-    expectRateLimited(await send(verificationRequest(ana)));
+    expectRateLimited(await send(verificationRequest(ana)), 3600);
     expect(await sent()).toHaveLength(3);
     expect((await request(bia)).status).toBe(202);
   });
@@ -155,7 +155,7 @@ describe("email verification", () => {
     }
 
     const last = users[3];
-    expectRateLimited(await send(forwarded(verificationRequest(last), "203.0.113.1")));
+    expectRateLimited(await send(forwarded(verificationRequest(last), "203.0.113.1")), 3600);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const response = await send(forwarded(verificationRequest(last), "203.0.113.2"));
       expect(response.statusCode, String(attempt)).toBe(202);
@@ -168,7 +168,7 @@ describe("email verification", () => {
       expect(response.statusCode, String(attempt)).toBe(422);
     }
 
-    expectRateLimited(await send(forwarded(confirmRequest("guess"), "203.0.113.1")));
+    expectRateLimited(await send(forwarded(confirmRequest("guess"), "203.0.113.1")), 3600);
     expect((await send(forwarded(confirmRequest("guess"), "203.0.113.2"))).statusCode).toBe(422);
   });
 
@@ -203,7 +203,7 @@ describe("email verification", () => {
       expect(response.statusCode).toBe(202);
       const line = await lineOf(lines, "email verification request failed");
       expect(line).toContain('"level":50');
-      expect(line).toContain("internal error: mail");
+      expect(JSON.parse(line).msg).toBe("email verification request failed error=internal error: mail");
       const cause = await lineOf(lines, "internal error cause");
       expect(cause).toContain('"level":40');
       expect(cause).toContain('"category":"mail"');
