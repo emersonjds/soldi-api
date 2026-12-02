@@ -8,6 +8,7 @@ describe("todaySaoPaulo", () => {
   });
 
   it("SOLDI_TODAY is ignored without SOLDI_TEST_CLOCK", () => {
+    vi.stubEnv("SOLDI_TEST_CLOCK", undefined);
     vi.stubEnv("SOLDI_TODAY", "2000-01-01");
 
     expect(todaySaoPaulo()).toBe(saoPauloDate(new Date()));
