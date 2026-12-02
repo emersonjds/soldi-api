@@ -1,6 +1,5 @@
 import { AppError, rejectNul } from "../../shared/http/problem.ts";
-import { Money } from "../../shared/money/money.ts";
-import { checkMoney } from "../settings/domain.ts";
+import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { Category, CategoryKind } from "./schemas.ts";
 
 /** D43: the seeded name of the account's card group. */
@@ -104,17 +103,19 @@ export const defaults = (): Seed[] => {
 export const colorTaken = (): AppError =>
   AppError.rule("color-taken", "Another active category of this kind has this color.");
 
+export const lowestFreeColor = (taken: string[]): string | undefined =>
+  Array.from({ length: TOKENS }, (_, index) => `cat-${index + 1}`).find((color) => !taken.includes(color));
+
 /**
  * The color of a top-level category given the colors other active top-levels of its kind hold: `requested` when
  * free, the lowest free token when none is requested.
  */
 export const pickColor = (requested: string | undefined, taken: string[]): string => {
-  const free = (color: string) => !taken.includes(color);
   if (requested !== undefined) {
-    if (free(requested)) return requested;
+    if (!taken.includes(requested)) return requested;
     throw colorTaken();
   }
-  const lowest = Array.from({ length: TOKENS }, (_, index) => `cat-${index + 1}`).find(free);
+  const lowest = lowestFreeColor(taken);
   if (lowest === undefined) {
     throw AppError.rule("palette-full", "All 24 colors are in use in this kind; archive one or make it a subcategory.");
   }
