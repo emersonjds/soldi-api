@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
-import { signedIn, userOf } from "../../shared/auth/auth.ts";
+import { ignoreBody, signedIn, userOf } from "../../shared/auth/auth.ts";
 import type { Database } from "../../shared/db/client.ts";
 import { problemResponse } from "../../shared/http/openapi.ts";
 import { AppError } from "../../shared/http/problem.ts";
@@ -89,7 +89,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
 
   app.post(
     "/api/auth/sign-out",
-    { onRequest, schema: { response: { 204: noContent, 401: problemResponse } } },
+    { onRequest, preParsing: ignoreBody, schema: { response: { 204: noContent, 401: problemResponse } } },
     async (request, reply) => {
       await signOut(db, userOf(request));
       return reply
@@ -101,7 +101,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
 
   app.post(
     "/api/auth/sign-out-everywhere",
-    { onRequest, schema: { response: { 204: noContent, 401: problemResponse } } },
+    { onRequest, preParsing: ignoreBody, schema: { response: { 204: noContent, 401: problemResponse } } },
     async (request, reply) => {
       await signOutEverywhere(db, userOf(request));
       return reply
@@ -117,7 +117,11 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
 
   app.post(
     "/api/me/tour-seen",
-    { onRequest, schema: { response: { 204: noContent, 401: problemResponse, 429: problemResponse } } },
+    {
+      onRequest,
+      preParsing: ignoreBody,
+      schema: { response: { 204: noContent, 401: problemResponse, 429: problemResponse } },
+    },
     async (request, reply) => {
       await markTourSeen(db, userOf(request));
       return reply.code(204).send(null);
