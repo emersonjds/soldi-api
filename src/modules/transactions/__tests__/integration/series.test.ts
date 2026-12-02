@@ -117,7 +117,7 @@ describe("series create", () => {
     const repeated = await bia.get("/api/months/2026-11");
 
     expect(alone.status, JSON.stringify(alone.body)).toBe(200);
-    expect(alone).toEqual(repeated);
+    expect(alone.body).toEqual(repeated.body);
     expect(place(await only(bia, "2027-04"))).toEqual([6, 6]);
     expect((await only(ana, "2026-11")).series).toBeNull();
   });
