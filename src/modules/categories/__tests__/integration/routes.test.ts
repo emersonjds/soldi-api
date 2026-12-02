@@ -60,12 +60,12 @@ const moto = async (user: Session, color: string): Promise<string> => {
 /** An entry of the category's owner, by SQL until the transaction routes are ported. */
 const log = async (
   categoryIdValue: string,
-  entry: { date: string; amount: string; kind: string; cofrinhoId?: string; billId?: string },
+  entry: { date: string; amount: string; kind: string; cofrinhoId?: string; billId?: string; cardId?: string },
 ): Promise<string> => {
   const { rows } = await db().execute<{ id: string }>(sql`
-    INSERT INTO transactions (user_id, date, amount, kind, category_id, cofrinho_id, recurring_bill_id)
+    INSERT INTO transactions (user_id, date, amount, kind, category_id, cofrinho_id, recurring_bill_id, card_id)
     SELECT user_id, ${entry.date}::date, ${entry.amount}::numeric, ${entry.kind}, id,
-      ${entry.cofrinhoId ?? null}::uuid, ${entry.billId ?? null}::uuid
+      ${entry.cofrinhoId ?? null}::uuid, ${entry.billId ?? null}::uuid, ${entry.cardId ?? null}::uuid
     FROM categories WHERE id = ${categoryIdValue}::uuid RETURNING id`);
   return String(rows[0]?.id);
 };
@@ -107,11 +107,16 @@ const releaseOnceWaiting = async (client: PoolClient): Promise<void> => {
     const { rows } = await db().execute<{ waiting: number }>(sql`
       SELECT count(*)::int AS waiting FROM pg_stat_activity
       WHERE datname = current_database() AND wait_event_type = 'Lock'`);
-    if ((rows[0]?.waiting ?? 0) >= 1) break;
+    if ((rows[0]?.waiting ?? 0) >= 1) {
+      await client.query("COMMIT");
+      client.release();
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  await client.query("COMMIT");
+  await client.query("ROLLBACK");
   client.release();
+  throw new Error("no connection waited on the lock");
 };
 
 describe("categories routes", () => {
@@ -280,9 +285,10 @@ describe("categories routes", () => {
     const moved = await user.patch(`${CATEGORIES}/${assinaturas}`, { parent_id: economia, target: "100" });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
     expect(moved.body.target).toBe("100.00");
-    const out = (await user.patch(`${CATEGORIES}/${assinaturas}`, { parent_id: null })).body;
-    // Ported as-is: since SOL-193 this move is a 422 `cofrinho-stays`; serde_json reads the missing fields as null.
-    expect([out.target ?? null, out.deadline ?? null]).toEqual([null, null]);
+    // Rust's test reads target and deadline off this 422 body, so it passes vacuously; carded on soldi-web.
+    const { status, body: problem } = await user.patch(`${CATEGORIES}/${assinaturas}`, { parent_id: null });
+    expect(status).toBe(422);
+    expect(slug(problem)).toBe("cofrinho-stays");
   });
 
   it("create_defaults_icon_and_takes_the_next_color", async () => {
@@ -665,6 +671,23 @@ describe("categories routes", () => {
 
     expect(status, JSON.stringify(moved)).toBe(200);
     expect([moved.kind, moved.color]).toEqual(["bill", "cat-22"]);
+  });
+
+  it("d28_a_category_with_card_entries_keeps_its_kind", async () => {
+    const user = await anotherUser("ana@example.com");
+    const gasto = await categoryId(user, "Gasto");
+    const cartao = await categoryId(user, "Cartão");
+    const { rows } = await db().execute<{ id: string }>(sql`
+      INSERT INTO recurring_bills (user_id, category_id, name, closing_day, due_day)
+      SELECT user_id, id, 'Porto', 1, 10 FROM categories WHERE id = ${cartao}::uuid RETURNING id`);
+    await log(gasto, { date: "2026-11-06", amount: "10", kind: "daily", cardId: String(rows[0]?.id) });
+
+    const { status, body: problem } = await changeKind(user, gasto, "bill");
+
+    expect(status).toBe(422);
+    expect(slug(problem)).toBe("category-has-card-entries");
+    expect(find(await user.list(CATEGORIES), "Gasto").kind).toBe("daily");
+    expect(await entryKinds(gasto)).toEqual(["daily"]);
   });
 
   it("a_kind_change_runs_before_a_move_under_a_parent", async () => {
@@ -1099,7 +1122,7 @@ describe("deleting a cofrinho", () => {
       deadline: "2027-06-30",
     });
     expect(reserva.status, JSON.stringify(reserva.body)).toBe(201);
-    const viagem = await create(user, { name: "Viagem", kind: "bill", parent_id: economia });
+    const viagem = await create(user, { name: "Viagem", kind: "bill", parent_id: economia, target: "100" });
     expect(viagem.status, JSON.stringify(viagem.body)).toBe(201);
     return { user, today, reserva: idOf(reserva.body), viagem: idOf(viagem.body) };
   };
@@ -1113,6 +1136,15 @@ describe("deleting a cofrinho", () => {
       kind: "income",
       cofrinhoId: cofrinho,
     });
+
+  /** The day's net of the cofrinho owner's entries, until the months slice serves the day balance. */
+  const dayNet = async (cofrinho: string, date: string): Promise<string> => {
+    const { rows } = await db().execute<{ net: string }>(sql`
+      SELECT COALESCE(SUM(CASE kind WHEN 'income' THEN amount ELSE -amount END), 0)::numeric(12, 2)::text AS net
+      FROM transactions
+      WHERE user_id = (SELECT user_id FROM categories WHERE id = ${cofrinho}::uuid) AND date = ${date}::date`);
+    return String(rows[0]?.net);
+  };
 
   const movements = async (cofrinho: string): Promise<number> => {
     const { rows } = await db().execute<{ count: number }>(sql`
@@ -1140,8 +1172,10 @@ describe("deleting a cofrinho", () => {
     const { user, today, reserva } = await setup();
     await log(await categoryId(user, "Salário"), { date: today, amount: "1000", kind: "income" });
     await deposit(reserva, today, "300");
+    expect(await dayNet(reserva, today)).toBe("700.00");
     await withdraw(user, reserva, today, "300");
     expect(await countEntries(user)).toBe(3);
+    const resgateDay = await dayNet(reserva, today);
 
     expect((await user.delete(`${CATEGORIES}/${reserva}`)).status).toBe(204);
 
@@ -1150,6 +1184,7 @@ describe("deleting a cofrinho", () => {
       WHERE user_id = (SELECT user_id FROM categories WHERE id = ${reserva}::uuid)`);
     expect(rows.map((row) => row.amount)).toEqual(["1000.00"]);
     expect(await countEntries(user)).toBe(1);
+    expect(await dayNet(reserva, today)).toBe(resgateDay);
   });
 
   it("a_re_pointed_conta_fixa_with_payments_in_the_cofrinho_blocks_until_it_is_deleted", async () => {
