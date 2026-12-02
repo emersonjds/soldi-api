@@ -15,7 +15,9 @@ export const lowestDays = async (
 ): Promise<domain.LowestDays> => {
   const days = new Map<string, [string, string][]>();
   for (const { cofrinho, date, amount } of await cofrinhoDays(db, userId, opening, today)) {
-    days.set(cofrinho, [...(days.get(cofrinho) ?? []), [date, amount]]);
+    const rows = days.get(cofrinho) ?? [];
+    rows.push([date, amount]);
+    days.set(cofrinho, rows);
   }
   return new Map([...days].map(([id, rows]) => [id, domain.lowest(rows, opening, today)]));
 };
