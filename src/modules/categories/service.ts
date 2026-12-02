@@ -19,6 +19,7 @@ import {
   DEFAULT_ICON,
   duplicateName,
   isCofrinhoParent,
+  lowestFreeColor,
   notPinnable,
   pickColor,
 } from "./domain.ts";
@@ -45,12 +46,8 @@ const fitGroupColor = async (db: Executor, userId: string, parentId: string): Pr
   const kinds = [...(await repository.childKinds(db, userId, parentId)), parent.kind];
   const taken = await repository.topColors(db, userId, kinds, parentId);
   if (!taken.includes(parent.color)) return;
-  let color: string;
-  try {
-    color = pickColor(undefined, taken);
-  } catch {
-    return;
-  }
+  const color = lowestFreeColor(taken);
+  if (color === undefined) return;
   await repository.setColor(db, userId, parentId, color);
   await repository.recolorChildren(db, userId, parentId, color);
 };
