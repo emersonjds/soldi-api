@@ -3,6 +3,7 @@ import Fastify, { type FastifyServerOptions } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import { authRoutes } from "./modules/auth/routes.ts";
+import { categoriesRoutes } from "./modules/categories/routes.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
 import { settingsRoutes } from "./modules/settings/routes.ts";
 import { decorateCurrentUser, rejectCrossSiteWrites } from "./shared/auth/auth.ts";
@@ -45,5 +46,6 @@ export const buildApp = async ({
   zodApp.register(healthRoutes, { db, version });
   zodApp.register(authRoutes, { db, limiter, mailer, publicUrl });
   zodApp.register(settingsRoutes, { db, limiter });
+  zodApp.register(categoriesRoutes, { db, limiter });
   return zodApp;
 };
