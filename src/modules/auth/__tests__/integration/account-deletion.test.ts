@@ -78,7 +78,7 @@ const rowsOf = async (database: Database, userId: string): Promise<[string, numb
 };
 
 describe("DELETE /api/me", () => {
-  it("deleting a full account leaves no row of it and spares others", async () => {
+  it("deleting_a_full_account_leaves_no_row_of_it_and_spares_others", async () => {
     const ana = await anotherUser("ana@example.com");
     const bia = await anotherUser("bia@example.com");
     const [anaId, biaId] = [await idOf(ana), await idOf(bia)];
@@ -107,7 +107,7 @@ describe("DELETE /api/me", () => {
     expect((await bia.get("/api/auth/me")).status).toBe(200);
   });
 
-  it("the same email can sign up again after deletion", async () => {
+  it("the_same_email_can_sign_up_again_after_deletion", async () => {
     const ana = await anotherUser("ana@example.com");
     const oldId = await idOf(ana);
 
@@ -117,7 +117,7 @@ describe("DELETE /api/me", () => {
     expect(await idOf(again)).not.toBe(oldId);
   });
 
-  it("a wrong password deletes nothing and keeps the session", async () => {
+  it("a_wrong_password_deletes_nothing_and_keeps_the_session", async () => {
     const ana = await anotherUser("ana@example.com");
     const anaId = await idOf(ana);
     const before = await rowsOf(db(), anaId);
@@ -130,7 +130,7 @@ describe("DELETE /api/me", () => {
     expect((await ana.get("/api/auth/me")).status).toBe(200);
   });
 
-  it("the eleventh attempt is limited with the password change budget", async () => {
+  it("the_eleventh_attempt_is_limited_with_the_password_change_budget", async () => {
     const ana = await anotherUser("ana@example.com");
     const bia = await anotherUser("bia@example.com");
     const change = { current_password: "wrong horse", new_password: "battery staple" };
@@ -148,14 +148,14 @@ describe("DELETE /api/me", () => {
     expect((await deleteAccount(bia, "wrong horse")).statusCode).toBe(422);
   });
 
-  it("deleting needs a session", async () => {
+  it("deleting_needs_a_session", async () => {
     const response = await send({ method: "DELETE", url: "/api/me", payload: { password: PASSWORD } });
 
     expect(response.statusCode).toBe(401);
     expect(response.json()).toMatchObject({ type: "urn:soldi:error:unauthorized" });
   });
 
-  it("deleting from another origin is forbidden", async () => {
+  it("deleting_from_another_origin_is_forbidden", async () => {
     const ana = await anotherUser("ana@example.com");
     const request = deleteRequest(ana, PASSWORD);
 
@@ -168,14 +168,14 @@ describe("DELETE /api/me", () => {
     expect((await ana.get("/api/auth/me")).status).toBe(200);
   });
 
-  it("an unknown field is refused", async () => {
+  it("an_unknown_field_is_refused", async () => {
     const ana = await anotherUser("ana@example.com");
 
     expect((await send(deleteRequest(ana, PASSWORD, { confirm: "EXCLUIR" }))).statusCode).toBe(422);
     expect((await ana.get("/api/auth/me")).status).toBe(200);
   });
 
-  it("a hash changed since the check deletes nothing", async () => {
+  it("a_hash_changed_since_the_check_deletes_nothing", async () => {
     const ana = await anotherUser("ana@example.com");
     const anaId = await idOf(ana);
     const stale = await findPasswordHash(db(), anaId);
