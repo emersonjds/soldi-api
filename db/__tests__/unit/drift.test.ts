@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-const driftScript = join(import.meta.dirname, "drift.ts");
-const vendoredDir = join(import.meta.dirname, "migrations");
+const driftScript = join(import.meta.dirname, "..", "..", "drift.ts");
+const vendoredDir = join(import.meta.dirname, "..", "..", "migrations");
 
 const runDrift = (upstreamDir: string) => spawnSync(process.execPath, [driftScript, upstreamDir], { encoding: "utf8" });
 

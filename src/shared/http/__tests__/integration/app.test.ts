@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import packageJson from "../../../package.json" with { type: "json" };
-import { buildApp } from "../../app.ts";
-import { createDatabase } from "../db/client.ts";
-import { spendsWriteBudget } from "./extract.ts";
+import packageJson from "../../../../../package.json" with { type: "json" };
+import { buildApp } from "../../../../app.ts";
+import { createDatabase } from "../../../db/client.ts";
+import { spendsWriteBudget } from "../../extract.ts";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgres://soldi:soldi@127.0.0.1:5442/soldi";
 
