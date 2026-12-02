@@ -3,7 +3,6 @@ import { sql } from "drizzle-orm";
 import type { Executor } from "../../shared/db/client.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
-import type { BillMonth, MonthBill } from "./domain.ts";
 import type { Bill, CreateBill, SetBillMonth } from "./schemas.ts";
 
 const billColumns = sql`id, category_id, name, amount::text AS amount, due_day,
@@ -216,26 +215,4 @@ export const paidThrough = async (
     FROM UNNEST(${sql.param(read.map(([id]) => id))}::uuid[], ${sql.param(read.map(([, old]) => old))}::date[])
       AS r(id, old)
     WHERE b.user_id = ${userId} AND b.id = r.id AND b.auto_paid_through = r.old`);
-};
-
-/**
- * `months::repo::bills`: unarchived bills, stopped ones included (D35), and every card (D28), by due day, then name,
- * with the day each started owing.
- */
-export const monthBills = async (db: Executor, userId: string): Promise<MonthBill[]> => {
-  const { rows } = await db.execute<MonthBill>(sql`
-    SELECT b.id, b.name, c.icon, c.color, b.amount::text AS amount, b.due_day, b.closing_day,
-           b.active_since::text AS active_since, b.last_month::text AS last_month, b.installments, b.variable
-    FROM recurring_bills b JOIN categories c ON c.user_id = b.user_id AND c.id = b.category_id
-    WHERE b.user_id = ${userId} AND (b.archived_at IS NULL OR b.closing_day IS NOT NULL)
-    ORDER BY b.due_day, lower(b.name), b.id`);
-  return rows;
-};
-
-/** `months::repo::bill_months`: the user's month overrides from `from` to `to` (first days). */
-export const billMonthRows = async (db: Executor, userId: string, from: string, to: string): Promise<BillMonth[]> => {
-  const { rows } = await db.execute<BillMonth>(sql`
-    SELECT bill_id, month::text AS month, amount::text AS amount, skipped FROM bill_months
-    WHERE user_id = ${userId} AND month BETWEEN ${from}::date AND ${to}::date`);
-  return rows;
 };
