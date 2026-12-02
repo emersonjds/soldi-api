@@ -12,6 +12,12 @@ export const updateMeBody = z.strictObject({ name: z.string() });
 
 export const changePasswordBody = z.strictObject({ current_password: z.string(), new_password: z.string() });
 
+export const requestPasswordResetBody = z.strictObject({ email: z.string() });
+
+export const confirmPasswordResetBody = z.strictObject({ token: z.string(), new_password: z.string() });
+
+export const confirmEmailVerificationBody = z.strictObject({ token: z.string() });
+
 export const userResponse = z.object({
   // The Rust contract states the format without a pattern; `z.uuid()` would add one.
   id: z.string().meta({ format: "uuid" }),
@@ -24,7 +30,12 @@ export const userResponse = z.object({
 
 export const noContent = z.null();
 
+/** An empty body; `null` would be serialized for any status but 204. */
+export const accepted = z.undefined();
+
 export type SignUp = z.infer<typeof signUpBody>;
 export type SignIn = z.infer<typeof signInBody>;
 export type UpdateMe = z.infer<typeof updateMeBody>;
 export type ChangePassword = z.infer<typeof changePasswordBody>;
+export type ConfirmPasswordReset = z.infer<typeof confirmPasswordResetBody>;
+export type ConfirmEmailVerification = z.infer<typeof confirmEmailVerificationBody>;

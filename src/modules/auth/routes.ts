@@ -1,18 +1,27 @@
+import type { FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
 import { ignoreBody, signedIn, userOf } from "../../shared/auth/auth.ts";
 import type { Database } from "../../shared/db/client.ts";
 import { problemResponse } from "../../shared/http/openapi.ts";
-import { AppError } from "../../shared/http/problem.ts";
+import { AppError, logCause, toAppError } from "../../shared/http/problem.ts";
 import {
   clientIp,
+  EMAIL_VERIFY_CONFIRM_IP,
+  emailVerifyKeys,
   type Limiter,
   PASSWORD_CHANGE_USER,
+  PASSWORD_RESET_CONFIRM_IP,
+  PASSWORD_RESET_EMAIL,
+  PASSWORD_RESET_EMAIL_IP,
+  PASSWORD_RESET_IP,
   SIGN_IN_EMAIL,
   SIGN_IN_EMAIL_IP,
   SIGN_IN_IP,
   signUpKeys,
 } from "../../shared/limits/limits.ts";
+import { type Mailer, track } from "../../shared/mail/mail.ts";
+import { reportError } from "../../shared/observability/observability.ts";
 import {
   deviceCookie,
   deviceToken,
@@ -22,12 +31,28 @@ import {
   sessionCookie,
   trim,
 } from "./domain.ts";
-import { changePasswordBody, noContent, signInBody, signUpBody, updateMeBody, userResponse } from "./schemas.ts";
+import {
+  accepted,
+  changePasswordBody,
+  confirmEmailVerificationBody,
+  confirmPasswordResetBody,
+  noContent,
+  requestPasswordResetBody,
+  signInBody,
+  signUpBody,
+  updateMeBody,
+  userResponse,
+} from "./schemas.ts";
 import {
   changePassword,
+  checkUnverified,
+  confirmEmailVerification,
+  confirmPasswordReset,
   deviceIsTrusted,
   markTourSeen,
   me,
+  requestEmailVerification,
+  requestPasswordReset,
   signIn,
   signOut,
   signOutEverywhere,
@@ -36,9 +61,14 @@ import {
   updateMe,
 } from "./service.ts";
 
-type AuthOptions = { db: Database; limiter: Limiter };
+type AuthOptions = { db: Database; limiter: Limiter; mailer: Mailer; publicUrl: string };
 
-export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, limiter }) => {
+/** A detached task's failure: the cause at WARN, the fixed text at ERROR and to Sentry, never the address. */
+const reportFailure = (request: FastifyRequest, message: string) => (error: unknown) => {
+  reportError(request, `${message} error=${logCause(request.log, toAppError(error))}`);
+};
+
+export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, limiter, mailer, publicUrl }) => {
   const onRequest = signedIn(db, limiter);
 
   app.post(
@@ -153,6 +183,81 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
       const user = userOf(request);
       limiter.check([[PASSWORD_CHANGE_USER, user.id]]);
       await changePassword(db, user, request.body);
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.post(
+    "/api/auth/password-reset",
+    {
+      schema: {
+        body: requestPasswordResetBody,
+        response: { 202: accepted, 422: problemResponse, 429: problemResponse },
+      },
+    },
+    async (request, reply) => {
+      const trimmed = trim(request.body.email);
+      if (Buffer.byteLength(trimmed) > MAX_EMAIL_BYTES) throw AppError.invalid("email", "must be an email address");
+      const email = trimmed.toLowerCase();
+      const ip = clientIp(request.headers, request.ip);
+      limiter.check([
+        [PASSWORD_RESET_IP, ip],
+        [PASSWORD_RESET_EMAIL_IP, ip === undefined ? undefined : `${ip} ${email}`],
+        [PASSWORD_RESET_EMAIL, email],
+      ]);
+      const task = requestPasswordReset(db, mailer, publicUrl, request.log, email).catch(
+        reportFailure(request, "password reset request failed"),
+      );
+      track(mailer, task);
+      return reply.code(202).send();
+    },
+  );
+
+  app.post(
+    "/api/auth/password-reset/confirm",
+    {
+      schema: {
+        body: confirmPasswordResetBody,
+        response: { 204: noContent, 422: problemResponse, 429: problemResponse },
+      },
+    },
+    async (request, reply) => {
+      limiter.check([[PASSWORD_RESET_CONFIRM_IP, clientIp(request.headers, request.ip)]]);
+      await confirmPasswordReset(db, request.body);
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.post(
+    "/api/me/email-verification",
+    {
+      onRequest,
+      preParsing: ignoreBody,
+      schema: { response: { 202: accepted, 401: problemResponse, 422: problemResponse, 429: problemResponse } },
+    },
+    async (request, reply) => {
+      const user = userOf(request);
+      limiter.check(emailVerifyKeys(clientIp(request.headers, request.ip), user.id));
+      await checkUnverified(db, user);
+      const task = requestEmailVerification(db, mailer, publicUrl, request.log, user).catch(
+        reportFailure(request, "email verification request failed"),
+      );
+      track(mailer, task);
+      return reply.code(202).send();
+    },
+  );
+
+  app.post(
+    "/api/auth/email-verification/confirm",
+    {
+      schema: {
+        body: confirmEmailVerificationBody,
+        response: { 204: noContent, 422: problemResponse, 429: problemResponse },
+      },
+    },
+    async (request, reply) => {
+      limiter.check([[EMAIL_VERIFY_CONFIRM_IP, clientIp(request.headers, request.ip)]]);
+      await confirmEmailVerification(db, request.body);
       return reply.code(204).send(null);
     },
   );
