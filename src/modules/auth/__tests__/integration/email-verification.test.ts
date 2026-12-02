@@ -2,9 +2,6 @@ import { sql } from "drizzle-orm";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { server } from "../../../../../test/msw.ts";
-import { RESEND_URL, sentMessages } from "../../../../shared/mail/mail.ts";
-import { hashToken } from "../../domain.ts";
 import {
   bodyOf,
   expectRateLimited,
@@ -15,6 +12,9 @@ import {
   tokenIn,
   useAuthApp,
 } from "../../../../../test/harness.ts";
+import { server } from "../../../../../test/msw.ts";
+import { RESEND_URL, sentMessages } from "../../../../shared/mail/mail.ts";
+import { hashToken } from "../../domain.ts";
 
 const REQUEST = "/api/me/email-verification";
 const CONFIRM = "/api/auth/email-verification/confirm";

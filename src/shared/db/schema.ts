@@ -359,7 +359,7 @@ export const settings = pgTable(
     tierGreen: numeric("tier_green", { mode: "string", precision: 12, scale: 2 }).default("2000").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
-    currency: char({ length: 3 }).default("BRL").notNull(),
+    currency: char({ length: 3 }).$type<"BRL" | "USD" | "GBP" | "EUR">().default("BRL").notNull(),
     savingsTargetPct: numeric("savings_target_pct", { mode: "string", precision: 5, scale: 2 }),
     dailyEstimate: numeric("daily_estimate", { mode: "string", precision: 12, scale: 2 }),
     dailyEstimateOn: boolean("daily_estimate_on").default(false).notNull(),
