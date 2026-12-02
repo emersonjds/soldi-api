@@ -1,10 +1,7 @@
 import { addMonths, type BillRun, firstOf, runsIn } from "../../shared/calendar/calendar.ts";
-import { AppError, rejectNul } from "../../shared/http/problem.ts";
+import { AppError, rejectNul, trim } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { CreateBill, SetBillMonth } from "./schemas.ts";
-
-/** Rust's `str::trim`: Unicode White_Space at both ends. */
-const trim = (text: string): string => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
 
 const inRange = (value: number, low: number, high: number): boolean => value >= low && value <= high;
 
