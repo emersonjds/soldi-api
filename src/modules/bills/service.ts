@@ -275,7 +275,7 @@ export const autoPay = async (db: Executor, userId: string, today: string): Prom
     });
     if (due.length > 0) {
       due.sort(([leftDate, leftId], [rightDate, rightId]) =>
-        leftDate === rightDate ? leftId.localeCompare(rightId) : leftDate.localeCompare(rightDate),
+        leftDate === rightDate ? (leftId < rightId ? -1 : 1) : leftDate.localeCompare(rightDate),
       );
       const held = await countPeriod(transaction, userId, null);
       const room = due.slice(0, Math.max(MAX_ENTRIES - held, 0));
@@ -335,23 +335,4 @@ export const restoreBillMonth = async (db: Database, userId: string, id: string,
     found(await repository.findBill(transaction, userId, id));
     await repository.deleteMonth(transaction, userId, id, month);
   });
-};
-
-/** Checks and inserts the onboarding bills (SOL-229); errors name `bills[i].<field>`. */
-export const insertAll = async (db: Executor, userId: string, bills: CreateBill[]): Promise<void> => {
-  const checked = bills.map((bill, index) => check(bill, `bills[${index}].`));
-  // D28: a card is created from Contas fixas only.
-  const card = checked.findIndex((bill) => bill.closing_day != null);
-  if (card !== -1) throw AppError.invalid(`bills[${card}].closing_day`, "a card is added from Contas fixas");
-  // D35: `check` already refuses `last_month` without `installments`.
-  const parcelado = checked.findIndex((bill) => bill.installments != null);
-  if (parcelado !== -1) {
-    throw AppError.invalid(`bills[${parcelado}].installments`, "a parcelado conta fixa is added from Contas fixas");
-  }
-  // Cards are refused above and `check` requires a conta fixa's category.
-  const ids = checked.map((bill) => bill.category_id).filter((id): id is string => id != null);
-  const allowed = await repository.billCategoryIds(db, userId, ids);
-  const refused = ids.findIndex((id) => !allowed.includes(id));
-  if (refused !== -1) throw notOneOfYourBillCategories(`bills[${refused}].category_id`);
-  await repository.insertAll(db, userId, checked);
 };
