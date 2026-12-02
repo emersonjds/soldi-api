@@ -24,7 +24,7 @@ export const repeatEvery = z.enum(["month", "week", "year", "day"]);
 
 export const scope = z.enum(["this", "following", "all"]);
 
-const seriesLength = z.int().min(2).max(60);
+const seriesLength = z.int().min(2, { error: "must be 2 to 60" }).max(60, { error: "must be 2 to 60" });
 
 export const createTransactionBody = z.strictObject({
   date: dateInput,
@@ -35,7 +35,11 @@ export const createTransactionBody = z.strictObject({
   repeat_months: seriesLength.nullish(),
   repeat_every: repeatEvery.nullish(),
   installments: seriesLength.nullish(),
-  first_installment: z.int().min(1).max(60).nullish(),
+  first_installment: z
+    .int()
+    .min(1, { error: "must be 1 to installments" })
+    .max(60, { error: "must be 1 to installments" })
+    .nullish(),
   open_ended: z.boolean().optional(),
   card_id: uuidInput.nullish(),
 });

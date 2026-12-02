@@ -17,12 +17,6 @@ const checkNote = (note: string): string | null => {
   return trimmed === "" ? null : trimmed;
 };
 
-/** R2: the entries in a repeat, the original included. */
-export const checkRepeat = (months: number): number => {
-  if (months < 2 || months > 60) throw AppError.invalid("repeat_months", "must be 2 to 60");
-  return months;
-};
-
 /** R9 (D16 rule 3): `total` in `count` parcelas, each truncated to cents; the last takes the rest. */
 export const installmentAmounts = (total: string, count: number): Decimal[] => {
   const rest = Math.max(count - 1, 0);
@@ -39,9 +33,8 @@ const checkInstallments = (input: CreateTransaction, amount: string): void => {
   if (input.repeat_months != null) {
     throw AppError.invalid("installments", "cannot be combined with repeat_months");
   }
-  if (count < 2 || count > 60) throw AppError.invalid("installments", "must be 2 to 60");
   const first = input.first_installment;
-  if (first != null && (first < 1 || first > count)) {
+  if (first != null && first > count) {
     throw AppError.invalid("first_installment", "must be 1 to installments");
   }
   if (installmentAmounts(amount, count)[0]?.lte(0) === true) {
@@ -70,7 +63,6 @@ export const check = (input: CreateTransaction): CreateTransaction => {
   if (year < 2000 || year > 2100) throw AppError.invalid("date", "must be from 2000 to 2100");
   const amount = checkMoney("amount", input.amount);
   const note = input.note == null ? null : checkNote(input.note);
-  if (input.repeat_months != null) checkRepeat(input.repeat_months);
   checkInstallments(input, amount);
   checkOpenEnded(input);
   if (input.repeat_every != null && input.repeat_months == null) {
