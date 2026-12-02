@@ -83,6 +83,23 @@ const expectRule = (response: { status: number; body: Row }, rule: string) => {
   expect(slug(response.body)).toBe(rule);
 };
 
+/** The month view of `first`'s month. */
+const monthView = async (user: Session, first: string): Promise<Row> => {
+  const { status, body } = await user.get(`/api/months/${monthText(first)}`);
+  expect(status, JSON.stringify(body)).toBe(200);
+  return body;
+};
+
+const rowsOf = (view: Row): Row[] => view.bills_of_month as Row[];
+
+/** The month view's `[bill_id, paid]` rows. */
+const billIdsIn = async (user: Session, first: string): Promise<[unknown, boolean][]> =>
+  rowsOf(await monthView(user, first)).map((row) => [row.bill_id, row.paid === true]);
+
+/** The month view's row of the bill due on `due`, or `{}`. */
+const rowDue = async (user: Session, first: string, due: string): Promise<Row> =>
+  rowsOf(await monthView(user, first)).find((row) => row.due_date === due) ?? {};
+
 const scalar = async (statement: ReturnType<typeof sql>): Promise<unknown> => {
   const { rows } = await db().execute<{ value: unknown }>(statement);
   return rows[0]?.value;
@@ -264,6 +281,8 @@ describe("bills", () => {
 
     expect([luz.variable, fixed.variable]).toEqual([true, false]);
     expect((await ana.list(BILLS))[1]?.variable).toBe(true);
+    const row = rowsOf(await monthView(ana, thisMonth())).find((each) => each.bill_id === luz.id);
+    expect(row?.variable).toBe(true);
     const patched = await ana.patch(billUri(luz), { variable: false });
     expect([patched.status, patched.body.variable]).toEqual([200, false]);
     expectInvalid(await ana.post(BILLS, { name: "Porto", due_day: 10, closing_day: 3, variable: true }), "variable");
@@ -460,12 +479,14 @@ describe("bills", () => {
     await openAt(ana, "1000", "2026-11-01");
     const plan = await create(ana, fies(await categoryId(ana, "Internet"), addMonths(thisMonth(), 2)));
     await setActiveSince("2026-01-01");
+    expect(await billIdsIn(ana, addMonths(thisMonth(), 3))).toEqual([]);
 
     const { status, body: fixa } = await ana.patch(billUri(plan), dropPlan());
 
     expect(status, JSON.stringify(fixa)).toBe(200);
     expect(fixa).toMatchObject({ installments: null, last_month: null, active: true });
     expect(await activeSince()).toBe("2026-01-01");
+    expect(await billIdsIn(ana, addMonths(thisMonth(), 3))).toEqual([[plan.id, false]]);
   });
 
   it("sol161_a_parcelada_ending_this_month_owes_next_month", async () => {
@@ -473,12 +494,17 @@ describe("bills", () => {
     await openAt(ana, "1000", "2026-11-01");
     const plan = await create(ana, fies(await categoryId(ana, "Internet"), thisMonth()));
     await setActiveSince("2026-01-01");
+    expect(await billIdsIn(ana, nextMonth())).toEqual([]);
 
     const { status, body: fixa } = await ana.patch(billUri(plan), dropPlan());
 
     expect(status, JSON.stringify(fixa)).toBe(200);
     expect(fixa.last_month).toBeNull();
     expect(await activeSince()).toBe("2026-01-01");
+    expect(await billIdsIn(ana, nextMonth())).toEqual([[plan.id, false]]);
+    // From 2026-12 the current month also carries November's unpaid month (D17): only this month's own row counts.
+    const own = rowsOf(await monthView(ana, thisMonth())).filter((row) => String(row.due_date) >= thisMonth());
+    expect(own.map((row) => [row.bill_id, row.paid])).toEqual([[plan.id, false]]);
   });
 
   it("sol161_an_ended_parcelada_owes_from_today", async () => {
@@ -498,6 +524,9 @@ describe("bills", () => {
     expect(status, JSON.stringify(fixa)).toBe(200);
     expect(fixa).toMatchObject({ installments: null, last_month: null, active: true });
     expect(await activeSince()).toBe(today());
+    const [last] = rowsOf(await monthView(ana, previousMonth()));
+    expect([last?.overdue, last?.lands_on]).toEqual([false, null]);
+    expect(await billIdsIn(ana, nextMonth())).toEqual([[fixa.id, false]]);
   });
 
   it("sol161_dropping_the_plan_keeps_paid_months", async () => {
@@ -516,6 +545,7 @@ describe("bills", () => {
     expect(fixa.installments).toBeNull();
     expect([await month(ana, monthText(thisMonth())), await month(ana, monthText(nextMonth()))]).toEqual(before);
     expect(before[1]?.[0]?.recurring_bill_id).toBe(plan.id);
+    expect(await billIdsIn(ana, nextMonth())).toEqual([[plan.id, true]]);
   });
 
   it("sol161_only_a_parcelada_drops_its_plan", async () => {
@@ -683,6 +713,13 @@ describe("bills", () => {
     const gap = addMonths(start, 1);
     const gone = (await month(ana, monthText(gap)))[0] as Row;
     await ana.delete(`${entryUri(gone)}?scope=this`);
+    const monthNumbers = async (first: string): Promise<unknown[]> => {
+      const view = await monthView(ana, first);
+      return [view.totals, view.projected_balance];
+    };
+    const before: unknown[][] = [];
+    for (const months of [0, 1, 2, 3]) before.push(await monthNumbers(addMonths(start, months)));
+    const nextBefore = (await monthNumbers(nextMonth()))[1];
     const lastMonth = addMonths(start, 23);
 
     const { status, body: bill } = await ana.post(fromEntry(first), {
@@ -701,12 +738,16 @@ describe("bills", () => {
       const rows = await month(ana, monthText(first));
       if (first === gap) {
         expect(rows).toEqual([]);
+        const [row] = rowsOf(await monthView(ana, gap));
+        expect([row?.paid, row?.overdue, row?.lands_on]).toEqual([false, false, null]);
       } else {
         expect(rows, first).toHaveLength(1);
         expect(rows[0]).toMatchObject({ recurring_bill_id: bill.id, series: null, amount: "500.00", date: first });
         expect((rows[0]?.category as Row | undefined)?.id).toBe(light);
       }
+      expect(await monthNumbers(first), first).toEqual(before[months]);
     }
+    expect((await monthNumbers(nextMonth()))[1]).toBe(nextBefore);
     expect(await month(ana, monthText(nextMonth()))).toEqual([]);
     expect(await month(ana, monthText(lastMonth))).toEqual([]);
   });
@@ -730,6 +771,7 @@ describe("bills", () => {
     const rows = await month(ana, monthText(thisMonth()));
     expect([rows.length, rows[0]?.recurring_bill_id]).toEqual([1, bill.id]);
     for (const ahead of [1, 2]) expect(await month(ana, monthText(addMonths(thisMonth(), ahead)))).toEqual([]);
+    expect(rowsOf(await monthView(ana, thisMonth()))[0]?.paid).toBe(true);
   });
 
   it("sol152_a_series_a_bill_cannot_hold_is_refused_and_nothing_changes", async () => {
@@ -1299,6 +1341,9 @@ describe("bills auto-pay (D55)", () => {
     await autoPayOn(ana, today());
 
     expect(await paymentsOf(bill)).toEqual(paidOn([previousMonth(), thisMonth()], "1500.00"));
+    const row = await rowDue(ana, thisMonth(), thisMonth());
+    expect(row.paid, JSON.stringify(row)).toBe(true);
+    expect(typeof row.transaction_id).toBe("string");
     expect(await autoPaidThrough(bill)).toBe(today());
   });
 
@@ -1311,6 +1356,8 @@ describe("bills auto-pay (D55)", () => {
 
     expect((await paymentsOf(bill)).filter(([date]) => date < thisMonth())).toEqual([]);
     expect(await autoPaidThrough(bill)).toBe(today());
+    const carried = await rowDue(ana, thisMonth(), previousMonth());
+    expect([carried.paid, carried.overdue], JSON.stringify(carried)).toEqual([false, true]);
   });
 
   it("d55_variable_contas_and_cards_stay_open", async () => {
@@ -1343,6 +1390,8 @@ describe("bills auto-pay (D55)", () => {
     await autoPayOn(ana, today());
 
     expect(await paymentsOf(bill)).toEqual(paidOn([thisMonth()], "1500.00"));
+    const open = await rowDue(ana, thisMonth(), previousMonth());
+    expect([open.paid, open.overdue], JSON.stringify(open)).toEqual([false, true]);
   });
 
   it("d55_excluir_of_an_auto_payment_keeps_the_month_open", async () => {
@@ -1355,6 +1404,8 @@ describe("bills auto-pay (D55)", () => {
     await autoPayOn(ana, today());
 
     expect(await paymentsOf(bill)).toEqual(paidOn([thisMonth()], "1500.00"));
+    const open = await rowDue(ana, thisMonth(), previousMonth());
+    expect([open.paid, open.overdue]).toEqual([false, true]);
   });
 
   it("d55_pagar_after_nao_paguei_books_another_amount", async () => {
@@ -1482,7 +1533,8 @@ describe("bills auto-pay (D55)", () => {
     const bill = await rentBehind(ana);
     const lock = await holdEntries(id);
 
-    const [one, other] = await behind(lock, 2, Promise.all([ana.get(BILLS), ana.get(BILLS)]));
+    const uri = `/api/months/${monthText(thisMonth())}`;
+    const [one, other] = await behind(lock, 2, Promise.all([ana.get(uri), ana.get(uri)]));
 
     expect([one.status, other.status]).toEqual([200, 200]);
     expect(await paymentsOf(bill)).toEqual(paidOn([previousMonth(), thisMonth()], "1500.00"));
@@ -1557,19 +1609,31 @@ describe("bills auto-pay (D55)", () => {
 describe("bill months (D56)", () => {
   it("d56_a_months_own_amount_and_skip_show_in_that_month_only", async () => {
     const [ana, bill] = await anaWithRent();
+    // Rust reads 1000.00 only on days 6..31, when this month's due day (5) is before `active_since`.
+    await setActiveSince(nextMonth());
     const uri = monthUri(bill, nextMonth());
 
     const own = await ana.put(uri, { amount: "2300.00", skipped: false });
     expect(own.status, JSON.stringify(own.body)).toBe(204);
     expect(await monthRows(bill)).toEqual([[nextMonth(), "2300.00", false]]);
+    const [row] = rowsOf(await monthView(ana, nextMonth()));
+    expect([row?.amount, row?.adjusted]).toEqual(["2300.00", true]);
+    const [later] = rowsOf(await monthView(ana, addMonths(nextMonth(), 1)));
+    expect([later?.amount, later?.adjusted]).toEqual(["2259.56", false]);
 
     const skip = await ana.put(uri, { amount: "2300.00", skipped: true });
     expect(skip.status, JSON.stringify(skip.body)).toBe(204);
     expect(await monthRows(bill)).toEqual([[nextMonth(), "2300.00", true]]);
+    const skippedView = await monthView(ana, nextMonth());
+    const [skippedRow] = rowsOf(skippedView);
+    expect([skippedRow?.skipped, skippedRow?.lands_on]).toEqual([true, null]);
+    expect(skippedView.projected_balance).toBe("1000.00");
 
     expect((await ana.delete(uri)).status).toBe(204);
     expect((await ana.delete(uri)).status, "idempotent").toBe(204);
     expect(await monthRows(bill)).toEqual([]);
+    const [restored] = rowsOf(await monthView(ana, nextMonth()));
+    expect([restored?.amount, restored?.skipped]).toEqual(["2259.56", false]);
   });
 
   it("d56_a_month_override_is_refused_on_cards_outside_the_run_paid_months_and_bad_bodies", async () => {
@@ -1655,6 +1719,9 @@ describe("bill months (D56)", () => {
     await autoPayOn(ana, today());
 
     expect(await paymentsOf(bill)).toEqual(paidOn([thisMonth()], "1600.00"));
+    expect(await rowDue(ana, thisMonth(), previousMonth()), "a skipped month is never carried").toEqual({});
+    const own = await rowDue(ana, previousMonth(), previousMonth());
+    expect([own.paid, own.overdue, own.skipped]).toEqual([false, false, true]);
   });
 
   it("d56_a_variable_conta_with_its_own_amount_stays_manual", async () => {
