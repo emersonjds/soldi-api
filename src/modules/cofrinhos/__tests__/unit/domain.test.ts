@@ -71,4 +71,19 @@ describe("cofrinhos domain", () => {
     expect(withMoney.items[2]?.parent).toBe(true);
     expect(withMoney.total_saved).toBe("16.00");
   });
+
+  it("names_equal_ignoring_case_keep_their_order", () => {
+    const sorted = cofrinhos(
+      [row("viagem", null, null, "1"), row("Viagem", null, null, "2"), row("Carro", null, null, "3")],
+      "0",
+      new Map(),
+      "2026-11-05",
+    );
+
+    expect(sorted.items.map((item) => [item.name, item.balance])).toEqual([
+      ["Carro", "3.00"],
+      ["viagem", "1.00"],
+      ["Viagem", "2.00"],
+    ]);
+  });
 });
