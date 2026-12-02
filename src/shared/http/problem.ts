@@ -71,10 +71,21 @@ export const rejectNul = (field: string, text: string): void => {
   if (text.includes("\0")) throw AppError.invalid(field, "must not contain NUL characters");
 };
 
+// Rust's `str::trim` and `char::is_whitespace` use Unicode White_Space; JS `trim` and `\s` differ on U+0085 and U+FEFF.
+// SOL-217: a scan, not `^\s+|\s+$`, which is quadratic on a long inner run. Every White_Space code point is one UTF-16 unit.
+const WHITE_SPACE = /^\p{White_Space}$/u;
+export const trim = (text: string): string => {
+  let start = 0;
+  let end = text.length;
+  while (start < end && WHITE_SPACE.test(text.charAt(start))) start += 1;
+  while (end > start && WHITE_SPACE.test(text.charAt(end - 1))) end -= 1;
+  return text.slice(start, end);
+};
+
 /** N1 (SOL-94): a cofrinho or month note, trimmed, at most 140 characters; blank is none. */
 export const checkNote = (note: string): string | null => {
   rejectNul("note", note);
-  const trimmed = note.trim();
+  const trimmed = trim(note);
   if ([...trimmed].length > 140) throw AppError.invalid("note", "must have at most 140 characters");
   return trimmed === "" ? null : trimmed;
 };

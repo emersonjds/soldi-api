@@ -114,6 +114,8 @@ describe("categories domain", () => {
   it("names_are_trimmed_and_bounded", () => {
     expect(checkName(" Mercado  ")).toBe("Mercado");
     expect(field(() => checkName("   "))).toBe("name");
+    expect(checkName("\ufeff")).toBe("\ufeff");
+    expect(checkName("\u0085Mercado\u0085")).toBe("Mercado");
     expect(() => checkName("x".repeat(50))).not.toThrow();
     expect(() => checkName("x".repeat(51))).toThrow(AppError);
     expect(() => checkName("a\0")).toThrow(AppError);

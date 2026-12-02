@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.2
+
+- Security pass with Lagune (SOL-217). The Unicode trim no longer slows with the square of the input on long whitespace runs: one large sign-in body could stall the API before any rate limit. It is now a linear scan with exactly Rust's `char::is_whitespace` set, shared by every slice, so notes and category names also trim like Rust (U+FEFF kept, U+0085 trimmed).
+- A forwarded client IP with characters outside visible ASCII falls back to the peer address, as Rust's `HeaderValue::to_str` does.
+- CI runs `pnpm audit --prod --audit-level=high`.
+- Findings, outcomes and the cards opened for deployment and post-cutover items are listed in `docs/specs/cards/SOL-217.md`.
+
 ## 0.17.1
 
 - A wrong method on a known path answers an empty 405 with `Allow` in the Rust order (GET adds HEAD), a static segment wins over a parameter as in axum, and unknown paths answer a compressed 404 problem+json before the body is read.
