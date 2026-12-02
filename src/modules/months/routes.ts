@@ -5,8 +5,15 @@ import { signedIn, userOf } from "../../shared/auth/auth.ts";
 import type { Database } from "../../shared/db/client.ts";
 import { problemResponse } from "../../shared/http/openapi.ts";
 import type { Limiter } from "../../shared/limits/limits.ts";
-import { cardFaturaResponse, faturaParams, monthParams, monthViewResponse, updateMonthNoteBody } from "./schemas.ts";
-import { getFatura, getMonth, setNote } from "./service.ts";
+import {
+  cardFaturaResponse,
+  faturaParams,
+  forecastResponse,
+  monthParams,
+  monthViewResponse,
+  updateMonthNoteBody,
+} from "./schemas.ts";
+import { getFatura, getForecast, getMonth, setNote } from "./service.ts";
 
 type MonthsOptions = { db: Database; limiter: Limiter };
 
@@ -41,6 +48,12 @@ export const monthsRoutes: FastifyPluginAsyncZod<MonthsOptions> = async (app, { 
       },
     },
     (request) => getFatura(db, userOf(request).id, request.params.month, request.params.card_id),
+  );
+
+  app.get(
+    "/api/forecast",
+    { onRequest, schema: { response: { 200: forecastResponse, 401: problemResponse } } },
+    (request) => getForecast(db, userOf(request).id),
   );
 
   app.put(
