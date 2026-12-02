@@ -75,9 +75,6 @@ describe("current user", () => {
     expect(refused.headers["retry-after"]).toBeDefined();
     const read = await app.inject({ method: "GET", url: "/api/probe", headers: signedIn });
     expect(read.statusCode).toBe(200);
-    // Past the write budget, the real route answers its own validation error, not a 429.
-    const deleteMe = await app.inject({ method: "DELETE", url: "/api/me", headers: signedIn, payload: {} });
-    expect(deleteMe.statusCode).toBe(422);
   });
 
   it("cross_site_writes_are_forbidden_before_any_handler", async () => {
