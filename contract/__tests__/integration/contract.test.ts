@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import packageJson from "../package.json" with { type: "json" };
-import { buildApp } from "../src/app.ts";
-import { createDatabase } from "../src/shared/db/client.ts";
-import { type Json, normalizeSchema } from "./normalize.ts";
-import { pendingOperations } from "./pending.ts";
+import packageJson from "../../../package.json" with { type: "json" };
+import { buildApp } from "../../../src/app.ts";
+import { createDatabase } from "../../../src/shared/db/client.ts";
+import { type Json, normalizeSchema } from "../../normalize.ts";
+import { pendingOperations } from "../../pending.ts";
 
 type Content = Record<string, { schema?: Json }>;
 type Parameter = { in: string; name: string; required?: boolean; schema?: Json };
@@ -21,7 +21,7 @@ type OpenApiDocument = {
 };
 
 const unreachableDatabaseUrl = "postgres://soldi:soldi@127.0.0.1:1/soldi";
-const contract: OpenApiDocument = JSON.parse(readFileSync(new URL("./openapi.json", import.meta.url), "utf8"));
+const contract: OpenApiDocument = JSON.parse(readFileSync(new URL("../../openapi.json", import.meta.url), "utf8"));
 
 const operationsOf = (document: OpenApiDocument): Map<string, Operation> =>
   new Map(
