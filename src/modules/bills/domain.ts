@@ -1,7 +1,6 @@
-import { addMonths, firstOf } from "../../shared/calendar/calendar.ts";
+import { addMonths, type BillRun, firstOf, runsIn } from "../../shared/calendar/calendar.ts";
 import { AppError, rejectNul } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
-import { type MonthBill, runsIn } from "../months/domain.ts";
 import type { CreateBill, SetBillMonth } from "./schemas.ts";
 
 /** Rust's `str::trim`: Unicode White_Space at both ends. */
@@ -86,7 +85,10 @@ export const checkMonth = (input: SetBillMonth): SetBillMonth => {
 };
 
 /** D56: a conta fixa or parcelada owes `month` from `active_since`'s month, inside its run (D35). */
-export const checkOccurrence = (bill: MonthBill, month: string): void => {
+export const checkOccurrence = (
+  bill: BillRun & { closing_day: number | null; active_since: string },
+  month: string,
+): void => {
   if (bill.closing_day !== null) {
     throw AppError.rule("card-month", "A card's fatura has no amount of its own per month.");
   }
