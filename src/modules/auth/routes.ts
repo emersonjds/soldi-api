@@ -36,6 +36,7 @@ import {
   changePasswordBody,
   confirmEmailVerificationBody,
   confirmPasswordResetBody,
+  deleteAccountBody,
   noContent,
   requestPasswordResetBody,
   signInBody,
@@ -48,6 +49,7 @@ import {
   checkUnverified,
   confirmEmailVerification,
   confirmPasswordReset,
+  deleteAccount,
   deviceIsTrusted,
   markTourSeen,
   me,
@@ -168,6 +170,26 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
       },
     },
     (request) => updateMe(db, userOf(request), request.body),
+  );
+
+  app.delete(
+    "/api/me",
+    {
+      onRequest,
+      schema: {
+        body: deleteAccountBody,
+        response: { 204: noContent, 401: problemResponse, 422: problemResponse, 429: problemResponse },
+      },
+    },
+    async (request, reply) => {
+      const user = userOf(request);
+      limiter.check([[PASSWORD_CHANGE_USER, user.id]]);
+      await deleteAccount(db, user, request.body);
+      return reply
+        .code(204)
+        .header("set-cookie", expiredSessionCookie(isHttps(request.headers)))
+        .send(null);
+    },
   );
 
   app.post(
