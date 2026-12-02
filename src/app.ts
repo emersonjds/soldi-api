@@ -6,6 +6,7 @@ import { authRoutes } from "./modules/auth/routes.ts";
 import { categoriesRoutes } from "./modules/categories/routes.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
 import { settingsRoutes } from "./modules/settings/routes.ts";
+import { transactionsRoutes } from "./modules/transactions/routes.ts";
 import { decorateCurrentUser, rejectCrossSiteWrites } from "./shared/auth/auth.ts";
 import type { Database } from "./shared/db/client.ts";
 import { redirectWww } from "./shared/http/extract.ts";
@@ -47,5 +48,6 @@ export const buildApp = async ({
   zodApp.register(authRoutes, { db, limiter, mailer, publicUrl });
   zodApp.register(settingsRoutes, { db, limiter });
   zodApp.register(categoriesRoutes, { db, limiter });
+  zodApp.register(transactionsRoutes, { db, limiter });
   return zodApp;
 };

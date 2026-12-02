@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- Transactions ported from the Rust server for single entries: `GET`/`POST`/`DELETE /api/transactions`, `GET /api/transactions/count` and `PATCH`/`DELETE /api/transactions/{id}`, with the same filters, ordering, period delete, money strings, card and cofrinho rules, entry ceiling and lock order.
+- Until SOL-211 ports series, any request that would start, grow or spread a series answers 422 `series-not-ported` before anything is written; the series validations themselves already answer as in Rust.
+- The entry lock moved to `src/shared/db/locks.ts`, shared by transactions and cofrinhos.
+- Deviations from the Rust server are listed in `docs/specs/cards/SOL-210.md`.
+
 ## 0.9.0
 
 - Categories ported from the Rust server: `GET`/`POST /api/categories`, `PATCH`/`DELETE /api/categories/{id}` and `GET`/`PUT /api/categories/pins`, with the same kind rules, color palette, group and subcategory checks, ordering and problem+json answers.

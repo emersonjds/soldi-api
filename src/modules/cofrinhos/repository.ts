@@ -63,8 +63,3 @@ export const deleteMovements = async (db: Executor, userId: string, id: string):
     sql`DELETE FROM transactions WHERE user_id = ${userId} AND (category_id = ${id} OR cofrinho_id = ${id})`,
   );
 };
-
-/** `transactions::repo::lock_entries`, until the transactions slice is ported: one user's entry writes run one at a time. */
-export const lockEntries = async (db: Executor, userId: string): Promise<void> => {
-  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('entries:' || ${userId}::text, 0))`);
-};
