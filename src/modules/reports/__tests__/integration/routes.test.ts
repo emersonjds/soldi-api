@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { jsonRequest, type Session } from "../../../../../test/harness.ts";
-import { monthEnd } from "../../../../shared/calendar/calendar.ts";
+import { addMonths, firstOf, monthEnd } from "../../../../shared/calendar/calendar.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import { addDays, firstField, type Row, useTransactions } from "../../../transactions/__tests__/integration/helpers.ts";
 
@@ -799,40 +799,44 @@ describe("reports: one Gastos and one Guardado on every screen", () => {
   /** SOL-187: a card parcelado counts one parcela per month, a conta parcelada its paid parcela, the fatura payment nothing. */
   it("sol_187_gastos_counts_one_parcela_per_month", async () => {
     const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "0", "2026-09-01");
+    // A past month whose previous month is in the same year; the sofá plan still ends after today.
+    const thisMonth = firstOf(todaySaoPaulo());
+    const shown = addMonths(thisMonth, thisMonth.slice(5, 7) === "02" ? -2 : -1);
+    const [key, before] = [shown.slice(0, 7), addMonths(shown, -1).slice(0, 7)];
+    await openAt(ana, "0", addMonths(shown, -2));
     const porto = await card(ana, "Porto");
     await created(ana, {
-      date: "2026-10-20",
+      date: `${before}-20`,
       amount: "12000.00",
       kind: "daily",
       category_id: await categoryId(ana, "Mercado"),
       card_id: porto,
       installments: 10,
     });
-    await spend(ana, porto, "2026-11-08", "300.00");
+    await spend(ana, porto, `${key}-08`, "300.00");
     const { status, body: sofa } = await ana.post("/api/bills", {
       name: "Sofá",
       amount: "500",
       due_day: 15,
       category_id: await categoryId(ana, "Luz"),
       installments: 6,
-      last_month: "2027-03-01",
+      last_month: addMonths(shown, 4),
     });
     expect(status, JSON.stringify(sofa)).toBe(201);
-    await log(ana, "2026-11-05", "income", "6000.00", "Salário");
-    await log(ana, "2026-11-12", "daily", "100.00", "Mercado");
-    await pay(ana, porto, "2026-11", { date: "2026-11-10", amount: "1200.00" });
-    await pay(ana, String(sofa.id), "2026-11", { date: "2026-11-15", amount: "500.00" });
+    await log(ana, `${key}-05`, "income", "6000.00", "Salário");
+    await log(ana, `${key}-12`, "daily", "100.00", "Mercado");
+    await pay(ana, porto, key, { date: `${key}-10`, amount: "1200.00" });
+    await pay(ana, String(sofa.id), key, { date: `${key}-15`, amount: "500.00" });
 
-    const { body: month } = await ana.get("/api/months/2026-11");
-    const spending = await report(ana, "2026-11");
-    const { body: year } = await yearReport(ana, "2026");
+    const { body: month } = await ana.get(`/api/months/${key}`);
+    const spending = await report(ana, key);
+    const { body: year } = await yearReport(ana, shown.slice(0, 4));
 
     expect(cents((month.totals as Row).spent), JSON.stringify(month.totals)).toBe(210_000);
     expect(cents(spending.spent_total)).toBe(210_000);
     expect(amounts(year.top_months, "month").slice(0, 2)).toEqual([
-      ["2026-11", "2100.00"],
-      ["2026-10", "1200.00"],
+      [key, "2100.00"],
+      [before, "1200.00"],
     ]);
   });
 });
