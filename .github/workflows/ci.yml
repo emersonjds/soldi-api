@@ -38,3 +38,33 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test:coverage
+
+  docker:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: soldi
+          POSTGRES_PASSWORD: soldi
+          POSTGRES_DB: soldi
+        ports:
+          - 5442:5432
+        options: >-
+          --health-cmd "pg_isready -U soldi -d soldi"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t soldi-api:ci .
+      - name: health probe
+        run: |
+          docker run -d --name api --network host \
+            -e DATABASE_URL=postgres://soldi:soldi@127.0.0.1:5442/soldi \
+            -e SOLDI_PUBLIC_URL=http://localhost:8080 soldi-api:ci
+          for _ in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' api)" = healthy ] && break
+            sleep 2
+          done
+          docker inspect -f '{{.State.Health.Status}}' api | grep -qx healthy || { docker logs api; exit 1; }
+          curl -fsS http://127.0.0.1:8080/api/health
+          [ "$(docker exec api id -u)" != 0 ]
