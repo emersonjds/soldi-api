@@ -1,5 +1,5 @@
 import { DrizzleQueryError } from "drizzle-orm/errors";
-import type { FastifyInstance, FastifyReply, FastifySchemaValidationError } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifySchemaValidationError } from "fastify";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import { DatabaseError } from "pg";
 
@@ -159,12 +159,18 @@ export const toAppError = (error: unknown): AppError => {
   return AppError.internal("other", error);
 };
 
+/**
+ * D42: logs an internal cause at WARN, which Sentry never receives, and answers the fixed text an ERROR line may
+ * carry: `internal error: <category>`, else the problem type.
+ */
+export const logCause = (log: FastifyBaseLogger, error: AppError): string => {
+  if (error.category === undefined) return error.problem.type;
+  log.warn({ category: error.category, detail: String(error.cause) }, "internal error cause");
+  return `internal error: ${error.category}`;
+};
+
 export const sendProblem = (reply: FastifyReply, error: AppError): FastifyReply => {
-  // D42: the cause goes only to WARN, which Sentry never receives.
-  if (error.category !== undefined) {
-    reply.log.warn({ category: error.category, detail: String(error.cause) }, "internal error cause");
-    reportError(reply.request, `internal error: ${error.category}`);
-  }
+  if (error.category !== undefined) reportError(reply.request, logCause(reply.log, error));
   if (error.problem.status === 503) reportError(reply.request, "server busy");
   if (error.retryAfter !== undefined) reply.header("retry-after", error.retryAfter);
   // A Buffer keeps Fastify from appending `; charset=utf-8` to the Rust server's exact content type.

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { buildApp } from "./app.ts";
 import { createDatabase } from "./shared/db/client.ts";
 import { parseEnv } from "./shared/env/env.ts";
+import { mailerFromEnv, publicUrl } from "./shared/mail/mail.ts";
 import { sentryOptions } from "./shared/observability/observability.ts";
 
 const env = parseEnv(process.env);
@@ -13,8 +14,12 @@ const { version } = z
   .parse(JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")));
 const sentry = sentryOptions({ dsn: env.SENTRY_DSN, environment: env.RAILWAY_ENVIRONMENT_NAME, release: version });
 if (sentry) init(sentry);
+// The raw environment: the zod `PORT` default must not make a local run look hosted.
+const hosted = process.env.PORT !== undefined || process.env.RAILWAY_ENVIRONMENT !== undefined;
+const url = publicUrl(env.SOLDI_PUBLIC_URL, hosted);
+const mailer = mailerFromEnv(env.RESEND_API_KEY, env.SOLDI_MAIL_FROM, url);
 const { db, pool } = createDatabase(env.DATABASE_URL);
-const app = await buildApp({ db, version, logger: true });
+const app = await buildApp({ db, version, logger: true, mailer, publicUrl: url });
 
 process.once("SIGTERM", async () => {
   await app.close();
