@@ -260,7 +260,7 @@ describe("password reset", () => {
 
     expect(await requestsFrom(" ANA@example.com", "203.0.113.1", 4)).toEqual(expected);
     expect(await requestsFrom("nobody@example.com", "203.0.113.1", 4)).toEqual(expected);
-    expectRateLimited(await send(forwarded(resetRequest("ana@example.com"), "203.0.113.1")));
+    expectRateLimited(await send(forwarded(resetRequest("ana@example.com"), "203.0.113.1")), 3600);
 
     expect(await requestsFrom("ana@example.com", "198.51.100.7", 1)).toEqual([202]);
     expect(await requestsFrom("bia@example.com", "203.0.113.1", 1)).toEqual([202]);
@@ -280,7 +280,7 @@ describe("password reset", () => {
 
     expect(await spread("ana@example.com")).toEqual(expected);
     expect(await spread("nobody@example.com")).toEqual(expected);
-    expectRateLimited(await send(forwarded(resetRequest("ana@example.com"), "198.51.100.7")));
+    expectRateLimited(await send(forwarded(resetRequest("ana@example.com"), "198.51.100.7")), 3600);
 
     expect(await requestsFrom("bia@example.com", "198.51.100.7", 1)).toEqual([202]);
     expect([await mailsTo("ana@example.com"), await mailsTo("bia@example.com")]).toEqual([1, 1]);
@@ -291,7 +291,7 @@ describe("password reset", () => {
       expect((await send(forwarded(resetRequest(`u${user}@example.com`), "203.0.113.1"))).statusCode).toBe(202);
     }
 
-    expectRateLimited(await send(forwarded(resetRequest("u10@example.com"), "203.0.113.1")));
+    expectRateLimited(await send(forwarded(resetRequest("u10@example.com"), "203.0.113.1")), 3600);
     expect((await send(forwarded(resetRequest("u10@example.com"), "203.0.113.2"))).statusCode).toBe(202);
   });
 
@@ -314,7 +314,7 @@ describe("password reset", () => {
       expect(response.statusCode, String(attempt)).toBe(422);
     }
 
-    expectRateLimited(await send(forwarded(confirmRequest("guess", NEW_PASSWORD), "203.0.113.1")));
+    expectRateLimited(await send(forwarded(confirmRequest("guess", NEW_PASSWORD), "203.0.113.1")), 3600);
   });
 
   it("changing_the_password_in_the_account_voids_pending_links", async () => {
@@ -340,7 +340,7 @@ describe("password reset", () => {
       expect(response.statusCode).toBe(202);
       const line = await lineOf(lines, "password reset request failed");
       expect(line).toContain('"level":50');
-      expect(line).toContain("internal error: mail");
+      expect(JSON.parse(line).msg).toBe("password reset request failed error=internal error: mail");
       const cause = await lineOf(lines, "internal error cause");
       expect(cause).toContain('"level":40');
       expect(cause).toContain('"category":"mail"');
