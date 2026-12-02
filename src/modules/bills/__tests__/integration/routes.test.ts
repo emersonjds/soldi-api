@@ -1448,14 +1448,18 @@ describe("bills auto-pay (D55)", () => {
     const id = await userId(ana);
     await autoPay(db(), id, today());
     const lock = await holdEntries(id);
+    let timer: NodeJS.Timeout | undefined;
 
     try {
       const caughtUp = await Promise.race([
         autoPay(db(), id, today()).then(() => "done"),
-        new Promise((resolve) => setTimeout(() => resolve("timed out"), 5000)),
+        new Promise((resolve) => {
+          timer = setTimeout(() => resolve("timed out"), 5000);
+        }),
       ]);
       expect(caughtUp).toBe("done");
     } finally {
+      clearTimeout(timer);
       await commit(lock);
     }
   });
