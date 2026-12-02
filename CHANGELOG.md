@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.4
+
+- Stopping a bill (Parar) no longer loses a payment made at the same time: `PATCH /api/bills/{id}` runs in one transaction taking the settings row and the entries lock, in the same order as paying, so it waits for a pay ahead in flight. A pay queued behind a Parar that commits first now reads the stopped bill and answers 422 `bill-ended` instead of writing a month past its end (D35).
+- The Rust server has the same race; see `docs/specs/cards/SOL-231.md`.
+
 ## 0.17.3
 
 - Container image: a multi-stage `Dockerfile` on the same pinned `node:24-trixie-slim` base as soldi-web, running `node dist/server.js` as the non-root `node` user, with a `HEALTHCHECK` on `/api/health`. CI builds it and probes the health route against PostgreSQL.
