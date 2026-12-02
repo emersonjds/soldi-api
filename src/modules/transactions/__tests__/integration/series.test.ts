@@ -174,7 +174,7 @@ describe("series create", () => {
     const market = await categoryId(user, "Mercado");
 
     await beforeMarch(async () => {
-      const { status } = await user.post(TRANSACTIONS, {
+      const { status, body: problem } = await user.post(TRANSACTIONS, {
         date: "2026-11-05",
         amount: "10",
         kind: "daily",
@@ -182,6 +182,10 @@ describe("series create", () => {
         repeat_months: 12,
       });
       expect(status).toBe(422);
+      expect([slug(problem), firstError(problem)]).toEqual([
+        "validation",
+        { field: "before_march", message: "value is not allowed" },
+      ]);
     });
     expect(await month(user, "2026-11")).toEqual([]);
     expect(await month(user, "2027-02")).toEqual([]);
@@ -1317,7 +1321,11 @@ describe("open series", () => {
     const third = await member(ana, salary, 3);
     const resized = await ana.patch(uri(third), { repeat_months: 6 });
     expect(resized.status, JSON.stringify(resized.body)).toBe(422);
-    expect(firstField(resized.body)).toBe("repeat_months");
+    expect(firstError(resized.body)).toEqual({
+      field: "repeat_months",
+      message: "an open series has no length; stop it instead",
+    });
+    expect(ok(await ana.patch(uri(third), { open_ended: true }))).toEqual(third);
     expect((await bia.patch(uri(third), { open_ended: false })).status).toBe(404);
     expect((await bia.delete(following(third))).status).toBe(404);
     expect(await members(salary)).toBe(12);
