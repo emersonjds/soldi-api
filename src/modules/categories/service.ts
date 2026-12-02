@@ -32,6 +32,13 @@ const active = async (db: Executor, userId: string, id: string, locked = false):
   return category;
 };
 
+/** For an entry: the category, share-locked; an archived one only when `active` is false; else a 404. */
+export const sharedCategory = async (db: Executor, userId: string, id: string, active: boolean): Promise<Category> => {
+  const category = await repository.findShared(db, userId, id, active);
+  if (category === undefined) throw AppError.notFound();
+  return category;
+};
+
 export const listCategories = (db: Executor, userId: string, includeSystem: boolean): Promise<Category[]> =>
   repository.listCategories(db, userId, includeSystem);
 
