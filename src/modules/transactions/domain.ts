@@ -5,6 +5,7 @@ import {
   dueDate,
   earliest,
   firstOf,
+  horizonEnd,
   latest,
   monthEnd,
   monthIndex,
@@ -151,9 +152,6 @@ const within2100 = (dates: string[]): string[] => {
 };
 
 const daysBetween = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / 86_400_000;
-
-/** `months::domain::horizon_end`: the last day of the month eleven months after `today`'s. */
-export const horizonEnd = (today: string): string => monthEnd(monthsAfter(today, 11, 1));
 
 /** L1, L4: `count` dates in the months after `last`'s, each on `day` clamped to its month; refused past 2100. */
 export const followingDates = (day: number, last: string, count: number): string[] =>

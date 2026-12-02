@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- Forecast ported from the Rust server: `GET /api/forecast` walks each day from today (or the opening date, when later) to the end of the eleventh month ahead, with the month view's running balance, landed unpaid bills and previsto, after growing open series, with the same four reads whatever the horizon.
+- `horizonEnd` lives once in `src/shared/calendar`, shared by months and transactions.
+- No deviations from the Rust server; see `docs/specs/cards/SOL-214.md`.
+
 ## 0.14.0
 
 - Onboarding ported from the Rust server: `POST /api/onboarding` marks the user onboarded, applies the settings and inserts up to 50 bills in one transaction, answers 409 `already-onboarded` the second time (also under two concurrent requests) and names a refused bill field as `bills[i].<field>`.
