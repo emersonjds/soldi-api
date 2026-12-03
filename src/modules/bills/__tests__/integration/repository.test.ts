@@ -75,6 +75,16 @@ describe("bills repository", () => {
     expect(await listBills(db(), bia, false, thisMonth())).toHaveLength(1);
   });
 
+  it("sol233_an_accented_name_sorts_with_its_letter_on_the_same_due_day", async () => {
+    const [, ana] = await userWithCategories("ana@example.com");
+    const light = await category(ana, "Luz");
+    await insertAll(db(), ana, [bill("Zebra", "1", 10, light), bill("Água", "1", 10, light)]);
+
+    const listed = await listBills(db(), ana, false, thisMonth());
+
+    expect(listed.map((listedBill) => listedBill.name)).toEqual(["Água", "Zebra"]);
+  });
+
   it("archived_and_inactive_bills_leave_the_list", async () => {
     const [, ana] = await userWithCategories("ana@example.com");
     const light = await category(ana, "Luz");
