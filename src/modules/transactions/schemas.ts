@@ -5,7 +5,6 @@ import { isCalendarDate } from "../../shared/today/today.ts";
 import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 import { categoryKind, categoryResponse } from "../categories/schemas.ts";
 
-/** A JSON number is refused. */
 export const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
 export const calendarDate = z.string().meta({ format: "date" });
