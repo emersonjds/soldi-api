@@ -14,7 +14,7 @@ const findWhere = async (db: Executor, condition: ReturnType<typeof sql>): Promi
   return rows[0];
 };
 
-/** Unarchived bills by due day, then name; ones that ended before `thisMonth` only with `includeInactive`. */
+/** Ones that ended before `thisMonth` only with `includeInactive`. */
 export const listBills = async (
   db: Executor,
   userId: string,
@@ -29,7 +29,7 @@ export const listBills = async (
   return rows;
 };
 
-/** An unarchived bill of the user. */
+/** Unarchived only. */
 export const findBill = (db: Executor, userId: string, id: string): Promise<Bill | undefined> =>
   findWhere(db, sql`user_id = ${userId} AND id = ${id} AND archived_at IS NULL`);
 
@@ -54,10 +54,7 @@ export const insertBill = async (
   return expectRow(rows);
 };
 
-/**
- * `undefined` when the user has no unarchived bill with this id. D13: `restart` moves `active_since` to the São Paulo
- * today; D55: it and `variable` turning off auto-pay from today.
- */
+/** D13: `restart` moves `active_since` to the São Paulo today; D55: it and `variable` turn auto-pay off from today. */
 export const updateBill = async (
   db: Executor,
   userId: string,
@@ -83,14 +80,12 @@ export const updateBill = async (
   return rows[0];
 };
 
-/** The date of the bill's latest entry. */
 export const lastPaid = async (db: Executor, userId: string, billId: string): Promise<string | null> => {
   const { rows } = await db.execute<{ paid: string | null }>(sql`
     SELECT max(date)::text AS paid FROM transactions WHERE user_id = ${userId} AND recurring_bill_id = ${billId}`);
   return expectRow(rows).paid;
 };
 
-/** False when the user has no unarchived bill with this id. */
 export const archiveBill = async (db: Executor, userId: string, id: string): Promise<boolean> => {
   const { rowCount } = await db.execute(sql`
     UPDATE recurring_bills SET archived_at = now(), updated_at = now()
@@ -98,7 +93,6 @@ export const archiveBill = async (db: Executor, userId: string, id: string): Pro
   return rowCount === 1;
 };
 
-/** Which of `ids` are the user's active `bill` categories. */
 export const billCategoryIds = async (db: Executor, userId: string, ids: string[]): Promise<string[]> => {
   const { rows } = await db.execute<{ id: string }>(sql`
     SELECT id FROM categories
@@ -111,7 +105,7 @@ const exists = async (db: Executor, query: ReturnType<typeof sql>): Promise<bool
   return expectRow(rows).found;
 };
 
-/** Whether the category is one of the user's `bill` categories, archived included. */
+/** Archived included. */
 export const isBillCategory = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM categories WHERE user_id = ${userId} AND id = ${id} AND kind = 'bill'`);
 
@@ -124,7 +118,6 @@ export const isSavingsCategory = (db: Executor, userId: string, id: string): Pro
       WHERE c.user_id = ${userId} AND c.id = ${id} AND (c.is_savings OR COALESCE(p.is_savings, false))`,
   );
 
-/** Whether the bill has an entry dated `from` or later. */
 export const paidSince = (db: Executor, userId: string, id: string, from: string): Promise<boolean> =>
   exists(
     db,
@@ -153,7 +146,7 @@ export const insertAll = async (
                 ${sql.param(bills.map((bill) => bill.variable === true))}::boolean[])`);
 };
 
-/** D56: `month`'s own amount of the user's bill, when one is set. */
+/** D56 */
 export const monthAmount = async (
   db: Executor,
   userId: string,
@@ -166,7 +159,7 @@ export const monthAmount = async (
   return rows[0]?.amount ?? null;
 };
 
-/** D56: stores `month`'s own amount or skip of the user's bill. */
+/** D56 */
 export const setMonth = async (
   db: Executor,
   userId: string,
@@ -181,18 +174,18 @@ export const setMonth = async (
     DO UPDATE SET amount = EXCLUDED.amount, skipped = EXCLUDED.skipped, updated_at = now()`);
 };
 
-/** D56: `month` of the user's bill follows the bill again. */
+/** D56 */
 export const deleteMonth = async (db: Executor, userId: string, billId: string, month: string): Promise<void> => {
   await db.execute(
     sql`DELETE FROM bill_months WHERE user_id = ${userId} AND bill_id = ${billId} AND month = ${month}::date`,
   );
 };
 
-/** D55: whether a bill of the user was last auto-paid before `today`. */
+/** D55 */
 export const anyBehind = (db: Executor, userId: string, today: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM recurring_bills WHERE user_id = ${userId} AND auto_paid_through < ${today}::date`);
 
-/** D55: each bill of the user last auto-paid before `today`, with that day. */
+/** D55: with that day. */
 export const behind = async (db: Executor, userId: string, today: string): Promise<[string, string][]> => {
   const { rows } = await db.execute<{ id: string; through: string }>(sql`
     SELECT id, auto_paid_through::text AS through FROM recurring_bills
@@ -200,10 +193,7 @@ export const behind = async (db: Executor, userId: string, today: string): Promi
   return rows.map((row) => [row.id, row.through]);
 };
 
-/**
- * D55: the bills `read` behind under the lock count as auto-paid through `today`, each only if its watermark did not
- * move since; one created or resumed meanwhile pays on the next request.
- */
+/** D55: only bills whose watermark did not move since `read`; one created or resumed meanwhile pays on the next request. */
 export const paidThrough = async (
   db: Executor,
   userId: string,

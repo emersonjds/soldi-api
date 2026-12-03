@@ -62,7 +62,7 @@ const found = <Row>(row: Row | undefined): Row => {
   return row;
 };
 
-/** D44: the member's series, locked and re-read, with the last day its members stay as payments. */
+/** D44: locked and re-read, with the last day its members stay as payments. */
 const convertibleSeries = async (
   db: Executor,
   userId: string,
@@ -123,7 +123,7 @@ export const createBill = (
   });
 };
 
-/** Checks and inserts the onboarding bills; errors name `bills[i].<field>`. */
+/** Errors name `bills[i].<field>`. */
 export const insertAll = async (db: Executor, userId: string, bills: CreateBill[]): Promise<void> => {
   const checked = bills.map((bill, index) => check(bill, `bills[${index}].`));
   // D28: a card is created from Contas fixas only.
@@ -227,10 +227,7 @@ export const archiveBill = async (db: Executor, userId: string, id: string): Pro
   if (!(await repository.archiveBill(db, userId, id))) throw AppError.notFound();
 };
 
-/**
- * Rules 2 to 4 and 12: one bill entry a month, inside `month` when given; D35: none after `last_month`. D28: a card's
- * fatura needs its amount and stays payable once the card is archived.
- */
+/** Rules 2 to 4 and 12; D35: none after `last_month`; D28: a card's fatura needs its amount and stays payable once archived. */
 export const payBill = (
   db: Database,
   userId: string,
@@ -272,10 +269,7 @@ export const payBill = (
   });
 };
 
-/**
- * D55: pays each fixed-amount conta fixa due in `(auto_paid_through, today]` on its due date, then moves every bill of
- * the user to `today`. D42: stops silently at the ceiling, as D36.
- */
+/** D55: fixed-amount contas fixas due in `(auto_paid_through, today]`, then every bill moves to `today`. D42: stops silently at the ceiling. */
 export const autoPay = async (db: Executor, userId: string, today: string): Promise<void> => {
   if (!(await repository.anyBehind(db, userId, today))) return;
   await db.transaction(async (transaction) => {
@@ -309,7 +303,7 @@ export const autoPay = async (db: Executor, userId: string, today: string): Prom
   });
 };
 
-/** Rule 5: deletes the bill's entry of `month`. */
+/** Rule 5 */
 export const unpayBill = async (db: Database, userId: string, id: string, monthText: string): Promise<void> => {
   const first = parseMonth(monthText);
   await db.transaction(async (transaction) => {
@@ -346,7 +340,7 @@ export const setBillMonth = async (
   });
 };
 
-/** D56: `month` follows the bill again; nothing to remove is fine. */
+/** D56: nothing to remove is fine. */
 export const restoreBillMonth = async (db: Database, userId: string, id: string, monthText: string): Promise<void> => {
   const month = parseMonth(monthText);
   await db.transaction(async (transaction) => {
