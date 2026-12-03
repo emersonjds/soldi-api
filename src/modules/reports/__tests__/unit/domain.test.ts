@@ -306,10 +306,10 @@ describe("reports domain: the month by category", () => {
     expect(report.groups[3]?.kind).toBe("income");
   });
 
-  it("a_category_share_of_nothing_reads_zero", () => {
+  it("a_category_share_of_nothing_reads_zero_like_every_other_percentage", () => {
     const report = categoryReport("2026-11-01", [sum(1, "Mercado", "daily", "2026-11", "0")]);
 
-    expect([report.spending[0]?.pct, report.groups[0]?.pct]).toEqual(["0", "0"]);
+    expect([report.spending[0]?.pct, report.groups[0]?.pct]).toEqual(["0.0", "0.0"]);
   });
 
   it("categories_tied_on_amount_and_name_go_by_id", () => {
