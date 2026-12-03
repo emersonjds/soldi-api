@@ -4,7 +4,6 @@ import { isDecimal } from "../../shared/money/money.ts";
 import { isCalendarDate } from "../../shared/today/today.ts";
 import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 
-/** A JSON number is refused. */
 const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
 const calendarDate = z.string().meta({ format: "date" });

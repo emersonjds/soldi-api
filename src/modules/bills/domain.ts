@@ -50,7 +50,6 @@ export const checkPlan = (installments: number, lastMonth: string, thisMonth: st
   }
 };
 
-/** D46 */
 export type PlanPatch = { kind: "keep" } | { kind: "drop" } | { kind: "set"; installments: number; lastMonth: string };
 
 /** D46: both absent keep the plan, both `null` drop it, both values set it. */
