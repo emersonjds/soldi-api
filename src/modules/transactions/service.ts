@@ -15,6 +15,7 @@ import {
   check,
   checkKind,
   checkMove,
+  checkPlainCategory,
   checkRepeatable,
   checkSeriesLength,
   copyOf,
@@ -200,6 +201,7 @@ export const createTransaction = (db: Database, userId: string, body: CreateTran
   return db.transaction(async (transaction) => {
     const category = await sharedCategory(transaction, userId, input.category_id, true);
     checkKind(input.kind, category);
+    checkPlainCategory(category);
     if (input.card_id != null) await checkCard(transaction, userId, input.card_id);
     await checkOpening(transaction, userId, input.date);
     const skip = (input.first_installment ?? 1) - 1;
@@ -281,6 +283,12 @@ export const updateTransaction = (
     if (current.recurring_bill_id !== null && patch.kind != null && patch.kind !== current.kind) {
       throw AppError.invalid("kind", "a conta fixa payment stays a Saída");
     }
+    if (current.cofrinho_id !== null && patch.kind != null && patch.kind !== current.kind) {
+      throw AppError.invalid("kind", "a resgate stays an Entrada");
+    }
+    if (current.cofrinho_id !== null && patch.category_id != null && patch.category_id !== current.category.id) {
+      throw AppError.invalid("category_id", "a resgate stays in Resgate");
+    }
     const reach = reachOf(scope, current);
     const today = todaySaoPaulo();
     const category = await sharedCategory(
@@ -301,6 +309,7 @@ export const updateTransaction = (
       card_id: patch.card_id === undefined ? current.card_id : patch.card_id,
     });
     checkKind(next.kind, category);
+    if (current.cofrinho_id === null && category.id !== current.category.id) checkPlainCategory(category);
     const cardId = next.card_id ?? null;
     // D28: a kind change also rewrites the card on every reached member.
     const writesCard = cardId !== current.card_id || next.kind !== current.kind;
