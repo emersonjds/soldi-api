@@ -2,7 +2,7 @@ import { AppError, rejectNul, trim } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { Category, CategoryKind } from "./schemas.ts";
 
-/** D43: the seeded name of the account's card group. */
+/** D43 */
 export const CARD_GROUP = "Cartão";
 
 export const DEFAULT_ICON = "circle-dashed";
@@ -58,7 +58,7 @@ const CHILDREN: [string, string, CategoryKind, string][] = [
   ["Família", "Mesada", "bill", "hand-coins"],
 ];
 
-/** The savings categories (SOL-20), seeded after the top-levels. */
+/** SOL-20 */
 const SAVINGS: [string, CategoryKind, string][] = [
   ["Economia", "bill", "cat-13"],
   ["Resgate", "income", "cat-2"],
@@ -74,7 +74,6 @@ export type Seed = {
   parent: string | null;
 };
 
-/** The top-levels, the savings ones, then the subcategories in their parent's color. */
 export const defaults = (): Seed[] => {
   const top = (name: string, kind: CategoryKind, icon: string, color: string, isSavings: boolean): Seed => ({
     name,
@@ -106,10 +105,6 @@ export const colorTaken = (): AppError =>
 export const lowestFreeColor = (taken: string[]): string | undefined =>
   Array.from({ length: TOKENS }, (_, index) => `cat-${index + 1}`).find((color) => !taken.includes(color));
 
-/**
- * The color of a top-level category given the colors other active top-levels of its kind hold: `requested` when
- * free, the lowest free token when none is requested.
- */
 export const pickColor = (requested: string | undefined, taken: string[]): string => {
   if (requested !== undefined) {
     if (!taken.includes(requested)) return requested;
@@ -129,7 +124,6 @@ export const checkName = (name: string): string => {
   return trimmed;
 };
 
-/** A lucide name: lowercase words of letters and digits joined by single hyphens. */
 export const checkIcon = (icon: string): void => {
   if (icon.length > 50 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(icon)) {
     throw AppError.invalid("icon", "must be a lucide icon name");
@@ -146,10 +140,7 @@ export const checkColor = (color: string): void => {
 const savingsCategory = (): AppError =>
   AppError.rule("savings-category", "Economia and Resgate are never archived and never subcategories.");
 
-/**
- * `parent` may hold the category `id` (none when creating) of `kind`: a top-level category on the same side (income
- * or outflow, D26), `Economia` only for bills, not itself, and only when `id` has no subcategories of its own.
- */
+/** D26: a top-level on the same side, `Economia` only for bills, not itself, and only when `id` has no subcategories. */
 export const checkParent = (
   id: string | undefined,
   kind: CategoryKind,
@@ -176,11 +167,10 @@ export const checkNotSavings = (category: Category): void => {
   if (category.is_savings) throw savingsCategory();
 };
 
-/** A cofrinho is a subcategory of `Economia`. */
 export const isCofrinhoParent = (parent: Category | undefined): boolean =>
   parent?.is_savings === true && parent.kind === "bill";
 
-/** D59: a cofrinho keeps `Economia` as its parent. `parent` is its current parent. */
+/** D59: `parent` is the current parent. */
 export const checkCofrinhoStays = (parent: Category | undefined): void => {
   if (isCofrinhoParent(parent)) throw AppError.rule("cofrinho-stays", "A cofrinho stays under Economia.");
 };
@@ -190,10 +180,7 @@ export const checkNotCardGroup = (category: Category): void => {
   if (category.is_card_group) throw AppError.invalid("parent_id", "Cartão stays a top-level group");
 };
 
-/**
- * A category, top-level or subcategory, moves between `daily` and `bill`; `Economia`, its cofrinhos, the card group
- * and the income categories, `Resgate` included, keep their kind. `parent` is the category's parent.
- */
+/** Only `daily` and `bill` swap; `Economia`, its cofrinhos, the card group and income keep their kind. */
 export const checkKindChange = (category: Category, parent: Category | undefined, kind: CategoryKind): void => {
   if (
     category.is_savings ||
