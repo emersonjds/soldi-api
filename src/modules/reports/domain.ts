@@ -165,7 +165,7 @@ export const categoryReport = (month: string, sums: CategorySum[]): CategoryRepo
       groups.push({
         ...group,
         amount: groupTotal.toFixed(2),
-        pct: percent(groupTotal, total) ?? "0",
+        pct: percent(groupTotal, total) ?? "0.0",
         previous_amount: previous.toFixed(2),
         delta_pct: percent(groupTotal.minus(previous), previous),
       });
@@ -180,7 +180,7 @@ export const categoryReport = (month: string, sums: CategorySum[]): CategoryRepo
         kind: sum.kind,
         parent_id: sum.parent_id,
         amount: amount.toFixed(2),
-        pct: percent(amount, total) ?? "0",
+        pct: percent(amount, total) ?? "0.0",
         previous_amount: previous.toFixed(2),
         delta_pct: percent(amount.minus(previous), previous),
       };
