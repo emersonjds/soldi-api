@@ -1,6 +1,5 @@
 import { AppError } from "../http/problem.ts";
 
-
 export const yearOf = (date: string): number => Number(date.slice(0, 4));
 
 export const monthOf = (date: string): number => Number(date.slice(5, 7)) - 1;
@@ -46,7 +45,6 @@ export const installmentOf = (month: string, lastMonth: string, installments: nu
   return parcela >= 1 && parcela <= installments ? parcela : null;
 };
 
-/** D35 */
 export type BillRun = { last_month: string | null; installments: number | null };
 
 /** D35: up to `last_month`, from parcela 1. */
