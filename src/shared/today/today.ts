@@ -1,9 +1,7 @@
 const saoPauloDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
 
-/** The `YYYY-MM-DD` calendar day in São Paulo at an instant. */
 export const saoPauloDate = (at: Date): string => saoPauloDay.format(at);
 
-/** A real `YYYY-MM-DD` calendar day. */
 export const isCalendarDate = (value: string | undefined): boolean => {
   const day = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;

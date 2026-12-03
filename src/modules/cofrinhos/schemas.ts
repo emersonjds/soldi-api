@@ -7,7 +7,7 @@ export const listQuery = z.object({ month: z.string().optional() });
 
 export const cofrinhoParams = z.object({ category_id: uuidInput });
 
-/** `i64` from the query string: digits with an optional sign; the 1..200 range is the service's 422. */
+/** Digits with an optional sign; the 1..200 range is the service's 422. */
 export const movementsQuery = z.object({
   limit: z
     .preprocess(
@@ -56,7 +56,7 @@ const cofrinhosSchema = z.object({
   items: z.array(cofrinhoSchema),
 });
 
-/** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
+/** The contract leaves these fields out of `required`; they are always sent, `null` when unset. */
 export const cofrinhosResponse = cofrinhosSchema
   .extend({
     items: z.array(

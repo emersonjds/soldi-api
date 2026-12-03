@@ -8,5 +8,5 @@ export const createDatabase = (url: string) => {
 };
 
 export type Database = ReturnType<typeof createDatabase>["db"];
-/** The database or an open transaction: what sqlx's `&mut PgConnection` stands for. */
+/** The database or an open transaction. */
 export type Executor = PgDatabase<NodePgQueryResultHKT>;
