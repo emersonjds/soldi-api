@@ -77,6 +77,57 @@ describe("categories domain", () => {
     ]);
   });
 
+  it("the_seeded_rows_keep_their_order_and_fields", () => {
+    const rows = defaults().map((seed) =>
+      [seed.parent, seed.name, seed.kind, seed.icon, seed.color, seed.is_savings, seed.is_card_group].join(" | "),
+    );
+    expect(rows).toMatchInlineSnapshot(`
+      [
+        " | Salário | income | briefcase | cat-11 | false | false",
+        " | Extra | income | sparkles | cat-12 | false | false",
+        " | Reembolso | income | undo-2 | cat-1 | false | false",
+        " | Alimentação | daily | utensils | cat-1 | false | false",
+        " | Gasto | daily | wallet | cat-2 | false | false",
+        " | Transporte | daily | bus | cat-3 | false | false",
+        " | Saúde | bill | heart-pulse | cat-4 | false | false",
+        " | Lazer | daily | gamepad-2 | cat-5 | false | false",
+        " | Casa | bill | home | cat-6 | false | false",
+        " | Educação | bill | graduation-cap | cat-7 | false | false",
+        " | Veículo | bill | car | cat-8 | false | false",
+        " | Cartão | bill | credit-card | cat-9 | false | true",
+        " | Assinaturas | bill | repeat | cat-10 | false | false",
+        " | Família | daily | users | cat-12 | false | false",
+        " | Economia | bill | piggy-bank | cat-13 | true | false",
+        " | Resgate | income | piggy-bank | cat-2 | true | false",
+        "Alimentação | Mercado | daily | shopping-cart | cat-1 | false | false",
+        "Alimentação | Comer fora | daily | utensils-crossed | cat-1 | false | false",
+        "Alimentação | iFood | daily | bike | cat-1 | false | false",
+        "Transporte | Uber | daily | car-taxi-front | cat-3 | false | false",
+        "Transporte | Combustível | daily | fuel | cat-3 | false | false",
+        "Saúde | Plano de saúde | bill | shield-plus | cat-4 | false | false",
+        "Saúde | Farmácia | daily | pill | cat-4 | false | false",
+        "Saúde | Consultas | daily | stethoscope | cat-4 | false | false",
+        "Lazer | Viagem | daily | plane | cat-5 | false | false",
+        "Casa | Aluguel | bill | key-round | cat-6 | false | false",
+        "Casa | Financiamento | bill | landmark | cat-6 | false | false",
+        "Casa | Condomínio | bill | building-2 | cat-6 | false | false",
+        "Casa | Luz | bill | zap | cat-6 | false | false",
+        "Casa | Água | bill | droplets | cat-6 | false | false",
+        "Casa | Internet | bill | wifi | cat-6 | false | false",
+        "Casa | Gás | bill | flame | cat-6 | false | false",
+        "Educação | Escola | bill | school | cat-7 | false | false",
+        "Educação | Cursos | bill | book-open | cat-7 | false | false",
+        "Educação | Material | daily | pencil | cat-7 | false | false",
+        "Veículo | Parcela | bill | receipt | cat-8 | false | false",
+        "Veículo | Seguro | bill | shield | cat-8 | false | false",
+        "Veículo | IPVA | bill | file-text | cat-8 | false | false",
+        "Família | Pets | daily | paw-print | cat-12 | false | false",
+        "Família | Presentes | daily | gift | cat-12 | false | false",
+        "Família | Mesada | bill | hand-coins | cat-12 | false | false",
+      ]
+    `);
+  });
+
   it("only_a_cofrinho_has_a_positive_target_or_a_deadline", () => {
     const economia = { ...category(1, "bill", null), is_savings: true };
     const resgate = { ...category(2, "income", null), is_savings: true };
