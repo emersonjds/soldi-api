@@ -30,7 +30,7 @@ export const confirmEmailVerificationBody = z
 
 export const userResponse = z
   .object({
-    // The Rust contract states the format without a pattern; `z.uuid()` would add one.
+    // The contract states the format without a pattern; `z.uuid()` would add one.
     id: z.string().meta({ format: "uuid" }),
     email: z.string(),
     name: z.string(),
