@@ -126,6 +126,13 @@ export const checkKind = (kind: CategoryKind, category: Category): void => {
   if (kind !== category.kind) throw AppError.invalid("category_id", "must be a category of the entry's kind");
 };
 
+/** SOL-194: `Resgate` takes only the resgates the Cofrinhos screen writes. */
+export const checkPlainCategory = (category: Category): void => {
+  if (category.kind === "income" && category.is_savings) {
+    throw AppError.invalid("category_id", "Resgate takes only a cofrinho's resgates");
+  }
+};
+
 /** SOL-30: the inclusive dates of a `YYYY-MM` or a `YYYY` (years 2000 to 2100), or `null` for `all`. */
 export const period = (text: string): [string, string] | null => {
   if (text === "all") return null;
