@@ -17,8 +17,7 @@ const monthsBefore = (first: string, months: number): string => {
   return isoDay(Date.UTC(year, month - 1 - months, 1));
 };
 
-/** Fits `NUMERIC(12,2)` without rounding: at most two decimal places, under ten billion. */
-/** N3: above 0 and at most 100, two decimal places at most, never rounded. */
+/** N3: never rounded. */
 const checkTargetPct = (pct: string): string => {
   const percent = new Money(pct);
   if (percent.lte(0) || percent.gt(100)) {
@@ -27,7 +26,7 @@ const checkTargetPct = (pct: string): string => {
   return checkMoney("savings_target_pct", pct);
 };
 
-/** SOL-164 R-V: the Diário previsto per day, 0.01 to 10000.00, cents at most. */
+/** SOL-164 R-V */
 const isEstimate = (value: Decimal): boolean =>
   value.gte(MIN_ESTIMATE) && value.lte(MAX_ESTIMATE) && value.decimalPlaces() <= 2;
 
@@ -78,7 +77,7 @@ const patchedNullable = (
   return value === null ? null : check(value);
 };
 
-/** The settings after `patch`, checked as a whole, in the Rust server's order of checks. */
+/** Checked as a whole; the order of checks is the contract's. */
 export const apply = (current: Settings, patch: UpdateSettings): Settings => {
   const dailyEstimate = patchedNullable(patch.daily_estimate, current.daily_estimate, checkEstimate);
   if (patch.daily_estimate_on === true && dailyEstimate === null) {
