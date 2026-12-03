@@ -6,7 +6,6 @@ import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 
 export const categoryKind = z.enum(["income", "bill", "daily"]).meta({ id: "CategoryKind" });
 
-/** `rust_decimal::serde::str_option`: a decimal string; a JSON number is refused. */
 const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
 const calendarDate = z.string().meta({ format: "date" });
@@ -62,7 +61,7 @@ const categorySchema = z.object({
   deadline: calendarDate.nullable(),
 });
 
-/** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
+/** Always sent, `null` when unset. */
 export const categoryResponse = categorySchema
   .partial({ parent_id: true, target: true, deadline: true })
   .meta({ id: "Category" });

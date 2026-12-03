@@ -14,7 +14,7 @@ import { cofrinhos, notACofrinho } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Cofrinhos, Withdraw } from "./schemas.ts";
 
-/** `month` (`YYYY-MM`) picks `saved_this_month`; today's São Paulo month when absent. */
+/** `month` picks `saved_this_month`; today's month when absent. */
 export const listCofrinhos = async (db: Database, userId: string, month: string | undefined): Promise<Cofrinhos> => {
   const today = todaySaoPaulo();
   const first = month === undefined ? firstOf(today) : parseMonth(month);
@@ -25,7 +25,7 @@ export const listCofrinhos = async (db: Database, userId: string, month: string 
   return cofrinhos(rows, savedThisMonth, next, today);
 };
 
-/** `Economia` or one of its active subcategories; 404 when the user has no such active category, 422 `not-a-cofrinho` for any other. */
+/** 404 when the user has no such active category, 422 `not-a-cofrinho` for one outside `Economia`. */
 const findCofrinho = async (db: Executor, userId: string, id: string): Promise<Category> => {
   const category = await findActive(db, userId, id);
   if (category === undefined) throw AppError.notFound();
@@ -35,7 +35,7 @@ const findCofrinho = async (db: Executor, userId: string, id: string): Promise<C
   return category;
 };
 
-/** D58: under the settings lock, the lowest days before, the resgate, the entry lock and ceiling, then the check after. */
+/** D58: settings lock, lowest days, resgate, entry lock and ceiling, then the check. */
 export const withdraw = (db: Database, userId: string, id: string, input: Withdraw): Promise<Transaction> =>
   db.transaction(async (transaction) => {
     const today = todaySaoPaulo();

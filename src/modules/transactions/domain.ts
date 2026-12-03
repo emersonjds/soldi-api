@@ -18,7 +18,7 @@ import { checkMoney, Money } from "../../shared/money/money.ts";
 import type { Category, CategoryKind } from "../categories/schemas.ts";
 import type { CreateTransaction, RepeatEvery, Transaction } from "./schemas.ts";
 
-/** SOL-137: the entries one account may hold. */
+/** SOL-137 */
 export const MAX_ENTRIES = 50_000;
 
 const checkNote = (note: string): string | null => {
@@ -67,7 +67,7 @@ const checkCard = (kind: CategoryKind, cardId: string | null | undefined): void 
   if (cardId != null && kind !== "daily") throw AppError.invalid("card_id", "only a Diário entry goes on a card");
 };
 
-/** The entry with its note trimmed (blank means none); the amount is never rounded. */
+/** A blank note means none; the amount is never rounded. */
 export const check = (input: CreateTransaction): CreateTransaction => {
   if (new Money(input.amount).lte(0)) throw AppError.invalid("amount", "must be greater than zero");
   const year = yearOf(input.date);
@@ -134,21 +134,22 @@ export const checkPlainCategory = (category: Category): void => {
 };
 
 /** SOL-30: the inclusive dates of a `YYYY-MM` or a `YYYY` (years 2000 to 2100), or `null` for `all`. */
-export const period = (text: string): [string, string] | null => {
+export type Period = { from: string; to: string };
+
+export const period = (text: string): Period | null => {
   if (text === "all") return null;
   const monthly = /^\d{4}-(0[1-9]|1[0-2])$/.test(text);
   const year = yearOf(text);
   if (!(monthly || /^\d{4}$/.test(text)) || year < 2000 || year > 2100) {
     throw AppError.badRequest("period must be YYYY-MM, YYYY or all");
   }
-  return monthly ? [`${text}-01`, monthEnd(`${text}-01`)] : [`${text}-01-01`, `${text}-12-31`];
+  return monthly ? { from: `${text}-01`, to: monthEnd(`${text}-01`) } : { from: `${text}-01-01`, to: `${text}-12-31` };
 };
 
 const dayOf = (date: string): number => Number(date.slice(8, 10));
 
 const addDays = (date: string, days: number): string => utcDay(yearOf(date), monthOf(date), dayOf(date) + days);
 
-/** The month `months` after `date`'s, on `day` clamped to it. */
 const monthsAfter = (date: string, months: number, day: number): string => dueDate(addMonths(date, months), day);
 
 const steps = (count: number): number[] => Array.from({ length: Math.max(count, 0) }, (_slot, index) => index + 1);
@@ -160,7 +161,7 @@ const within2100 = (dates: string[]): string[] => {
 
 const daysBetween = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / 86_400_000;
 
-/** L1, L4: `count` dates in the months after `last`'s, each on `day` clamped to its month; refused past 2100. */
+/** L1, L4: refused past 2100. */
 export const followingDates = (day: number, last: string, count: number): string[] =>
   within2100(steps(count).map((step) => monthsAfter(last, step, day)));
 
@@ -170,10 +171,7 @@ const weeksAfter = (date: string, count: number): string[] =>
 const daysAfter = (date: string, count: number): string[] =>
   within2100(steps(count).map((step) => addDays(date, step)));
 
-/**
- * R1 (D32): the dates of the `count - 1` copies after `date`, by step. A yearly copy counts from the original, so
- * 29 February comes back in leap years.
- */
+/** R1 (D32): a yearly copy counts from the original, so 29 February comes back in leap years. */
 export const repeatDates = (date: string, count: number, every: RepeatEvery): string[] => {
   const copies = count - 1;
   if (every === "week") return weeksAfter(date, copies);
@@ -194,7 +192,7 @@ export const yearlyDay = (last: string, earlier: string[]): number => {
     .reduce((largest, date) => Math.max(largest, dayOf(date)), dayOf(last));
 };
 
-/** L1 (D19, D32): `count` members after the series' end; `end` holds its last members, last first. */
+/** L1 (D19, D32): `end` holds the last members, last first. */
 export const growthDates = (every: RepeatEvery, end: string[], count: number): string[] => {
   const [last, ...earlier] = end;
   if (last === undefined) return [];
@@ -254,7 +252,7 @@ const sharesPeriod = (dates: string[], period: (date: string) => string): boolea
   return periods.some((value, index) => value === periods[index + 1]);
 };
 
-/** M2, M5: `dates` (by `date, id`) each on `day` clamped to its own month; refused when two share a month. */
+/** M2, M5: refused when two share a month. */
 export const movedDates = (dates: string[], day: number): string[] => {
   if (sharesPeriod(dates, firstOf)) {
     throw AppError.invalid("date", "must not move a series with two entries in one month");
@@ -280,7 +278,6 @@ export const checkSeriesLength = (months: number, position: number): number => {
   return months;
 };
 
-/** The entry as a draft to copy: same day, amount, kind, category, note and card. */
 export const copyOf = (entry: Transaction): CreateTransaction => ({
   date: entry.date,
   amount: entry.amount,

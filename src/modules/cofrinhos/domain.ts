@@ -16,7 +16,7 @@ export type Balance = {
   balance: string;
 };
 
-/** The months from `today`'s to `deadline`'s, both included; at least one. */
+/** Both months included; at least one. */
 export const monthsLeft = (today: string, deadline: string): number =>
   Math.max((yearOf(deadline) - yearOf(today)) * 12 + monthOf(deadline) - monthOf(today) + 1, 1);
 
@@ -46,7 +46,7 @@ export const cofrinho = (row: Balance, today: string): Cofrinho => {
   };
 };
 
-/** Rust's `String` order: by code unit, not by locale. */
+/** By code unit, not by locale. */
 const byText = (left: string, right: string): number => {
   if (left < right) return -1;
   return left > right ? 1 : 0;
