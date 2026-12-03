@@ -4,7 +4,7 @@ import { hash, verify } from "@node-rs/argon2";
 
 import { AppError, rejectNul, trim } from "../../shared/http/problem.ts";
 
-/** D6. Over plain HTTP (local development) browsers may refuse a `Secure` cookie, so the session rides in `soldi_session` there. */
+/** D6. Over plain HTTP browsers may refuse a `Secure` cookie, so the session rides in `soldi_session` there. */
 export const SESSION_COOKIE = "__Host-soldi_session";
 export const PLAIN_SESSION_COOKIE = "soldi_session";
 export const SESSION_DAYS = 30;
@@ -54,7 +54,6 @@ export const checkName = (input: string): string => {
 
 export const wrongPassword = (): AppError => AppError.rule("wrong-password", "The current password is wrong.");
 
-/** The given name trimmed, or the part of the (normalized) e-mail before `@` when blank. */
 export const displayName = (input: string | null | undefined, email: string): string => {
   const name = input === null || input === undefined ? "" : trim(input);
   if (name === "") {
@@ -66,10 +65,8 @@ export const displayName = (input: string | null | undefined, email: string): st
   return name;
 };
 
-/** 32 random bytes as lowercase hex. */
 export const newSecret = (): string => randomBytes(32).toString("hex");
 
-/** 32 random bytes, base64url without padding (43 characters), for the link in the e-mail. */
 export const newResetToken = (): string => randomBytes(32).toString("base64url");
 
 export const invalidResetLink = (): AppError =>
@@ -83,7 +80,7 @@ export const invalidVerificationLink = (): AppError =>
 
 export const hashToken = (token: string): Buffer => createHash("sha256").update(token).digest();
 
-/** `@node-rs/argon2` defaults are Rust's `Argon2::default()`: argon2id, m=19456, t=2, p=1. */
+/** `@node-rs/argon2` defaults: argon2id, m=19456, t=2, p=1. */
 export const hashPassword = (password: string): Promise<string> => hash(password);
 
 export const verifyPassword = async (password: string, storedHash: string): Promise<boolean> => {
@@ -113,11 +110,9 @@ const cookie = (headers: IncomingHttpHeaders, name: string): string | undefined 
   return undefined;
 };
 
-/** `__Host-soldi_session` first; `soldi_session` only when the request is not HTTPS. */
 export const sessionToken = (headers: IncomingHttpHeaders): string | undefined =>
   cookie(headers, SESSION_COOKIE) ?? (isHttps(headers) ? undefined : cookie(headers, PLAIN_SESSION_COOKIE));
 
-/** `__Host-soldi_device` first; `soldi_device` only when the request is not HTTPS. */
 export const deviceToken = (headers: IncomingHttpHeaders): string | undefined =>
   cookie(headers, DEVICE_COOKIE) ?? (isHttps(headers) ? undefined : cookie(headers, PLAIN_DEVICE_COOKIE));
 
@@ -135,10 +130,7 @@ export const expiredSessionCookie = (https: boolean): string =>
 export const deviceCookie = (token: string, https: boolean): string =>
   cookieLine(DEVICE_COOKIE, PLAIN_DEVICE_COOKIE, token, https, DEVICE_DAYS * ONE_DAY_SECONDS);
 
-/**
- * A browser write must come from our own origin; requests with neither `Sec-Fetch-Site` nor `Origin` (curl, tests)
- * pass. `authority` is the request URI authority, the host on HTTP/2.
- */
+/** Requests with neither `Sec-Fetch-Site` nor `Origin` (curl, tests) pass; `authority` is the host on HTTP/2. */
 export const isCrossSiteWrite = (
   method: string,
   headers: IncomingHttpHeaders,
