@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage:
-#   scripts/release.sh prepare X.Y.Z <entry-file>   in the card worktree: bump, CHANGELOG, gate, commit
+#   scripts/release.sh prepare X.Y.Z <entry-file>   in the card worktree: bump, openapi, CHANGELOG, gate, commit
 #   scripts/release.sh ship X.Y.Z <branch>          merge into developer, release PR, tag, GitHub release
 # `ship` merges the PR once CI is green, tags `vX.Y.Z` on main, fast-forwards developer to main and
 # removes the card worktree and branch. Prints one line per step.
@@ -23,9 +23,10 @@ prepare() {
   [ "$(sed -n 1p CHANGELOG.md)" = "# Changelog" ] || { step "error: CHANGELOG.md does not start with '# Changelog'"; exit 1; }
 
   npm pkg set version="$version"
+  pnpm openapi > /dev/null 2>&1 || { step "error: pnpm openapi failed"; exit 1; }
   { printf '# Changelog\n\n## %s\n\n' "$version"; cat "$entry"; printf '\n'; tail -n +3 CHANGELOG.md; } > CHANGELOG.md.new
   mv CHANGELOG.md.new CHANGELOG.md
-  step "version $version, CHANGELOG entry added"
+  step "version $version, contract regenerated, CHANGELOG entry added"
 
   local log
   log=$(mktemp)
@@ -36,7 +37,7 @@ prepare() {
 
   local card
   card=$(git rev-parse --abbrev-ref HEAD | grep -oE 'SOL-[0-9]+' || true)
-  git add package.json CHANGELOG.md
+  git add package.json CHANGELOG.md contract/openapi.json
   git commit -q -m "chore${card:+($card)}: release $version"
   step "committed $(git log --oneline -1)"
 }

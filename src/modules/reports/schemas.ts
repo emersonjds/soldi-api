@@ -82,18 +82,20 @@ const savingsYearSchema = z.object({
   months: z.array(savingsMonthSchema),
 });
 
-const yearMonthSchema = z.object({ month: z.string(), spent: z.string() });
+const yearMonthSchema = z.object({ month: z.string(), spent: z.string() }).meta({ id: "YearMonth" });
 
-const yearGroupSchema = z.object({
-  category_id: uuid,
-  name: z.string(),
-  icon: z.string(),
-  color: z.string(),
-  amount: z.string(),
-  pct: z.string(),
-});
+const yearGroupSchema = z
+  .object({
+    category_id: uuid,
+    name: z.string(),
+    icon: z.string(),
+    color: z.string(),
+    amount: z.string(),
+    pct: z.string(),
+  })
+  .meta({ id: "YearGroup" });
 
-const yearCardSchema = z.object({ card_id: uuid, name: z.string(), amount: z.string() });
+const yearCardSchema = z.object({ card_id: uuid, name: z.string(), amount: z.string() }).meta({ id: "YearCard" });
 
 const yearReportSchema = z.object({
   year: z.int(),
@@ -109,21 +111,31 @@ const yearReportSchema = z.object({
 });
 
 /** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
-export const categoryReportResponse = z.object({
-  ...categoryReportFields,
-  spending: z.array(categoryShareSchema.partial({ parent_id: true, delta_pct: true })),
-  income: z.array(categoryShareSchema.partial({ parent_id: true, delta_pct: true })),
-  groups: z.array(categoryGroupSchema.partial({ delta_pct: true })),
-});
+const categoryShareResponse = categoryShareSchema
+  .partial({ parent_id: true, delta_pct: true })
+  .meta({ id: "CategoryShare" });
 
-export const savingsYearResponse = z.object({
-  ...savingsYearFields,
-  rate_pct: z.string().nullish(),
-  target: savingsTargetSchema.partial({ progress_pct: true }).nullish(),
-  months: z.array(savingsMonthSchema.partial({ rate_pct: true, note: true })),
-});
+export const categoryReportResponse = z
+  .object({
+    ...categoryReportFields,
+    spending: z.array(categoryShareResponse),
+    income: z.array(categoryShareResponse),
+    groups: z.array(categoryGroupSchema.partial({ delta_pct: true }).meta({ id: "CategoryGroup" })),
+  })
+  .meta({ id: "CategoryReport" });
 
-export const yearReportResponse = yearReportSchema.partial({ first_month: true, last_month: true, card_pct: true });
+export const savingsYearResponse = z
+  .object({
+    ...savingsYearFields,
+    rate_pct: z.string().nullish(),
+    target: savingsTargetSchema.partial({ progress_pct: true }).meta({ id: "SavingsTarget" }).nullish(),
+    months: z.array(savingsMonthSchema.partial({ rate_pct: true, note: true }).meta({ id: "SavingsMonth" })),
+  })
+  .meta({ id: "SavingsYear" });
+
+export const yearReportResponse = yearReportSchema
+  .partial({ first_month: true, last_month: true, card_pct: true })
+  .meta({ id: "YearReport" });
 
 export type CategoryShare = z.infer<typeof categoryShareSchema>;
 export type CategoryGroup = z.infer<typeof categoryGroupSchema>;

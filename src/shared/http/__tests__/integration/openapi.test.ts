@@ -35,6 +35,74 @@ describe("openapi", () => {
     expect(paths.filter((path) => path === "/api/openapi.json" || path.startsWith("/api/docs"))).toEqual([]);
   });
 
+  it("names_components_as_the_clients_use_them", async () => {
+    const response = await (await buildTestApp()).inject({ method: "GET", url: "/api/openapi.json" });
+    const document = response.json<{ components: { schemas: Record<string, object> } }>();
+
+    expect(Object.keys(document.components.schemas).sort()).toEqual([
+      "Bill",
+      "BillOfMonth",
+      "CardFatura",
+      "Category",
+      "CategoryGroup",
+      "CategoryKind",
+      "CategoryPins",
+      "CategoryReport",
+      "CategoryShare",
+      "ChangePassword",
+      "Cofrinho",
+      "Cofrinhos",
+      "ConfirmEmailVerification",
+      "ConfirmPasswordReset",
+      "CreateBill",
+      "CreateCategory",
+      "CreateTransaction",
+      "Currency",
+      "DailyEstimateSuggestion",
+      "Day",
+      "DeleteAccount",
+      "DeletedTransactions",
+      "FaturaAhead",
+      "FieldError",
+      "Forecast",
+      "ForecastDay",
+      "Health",
+      "MonthSavings",
+      "MonthView",
+      "NextContribution",
+      "Onboarding",
+      "PayBill",
+      "Problem",
+      "RepeatEvery",
+      "RequestPasswordReset",
+      "SavingsMonth",
+      "SavingsTarget",
+      "SavingsYear",
+      "Scope",
+      "SetBillMonth",
+      "Settings",
+      "SignIn",
+      "SignUp",
+      "Tier",
+      "Totals",
+      "Transaction",
+      "TransactionCount",
+      "TransactionSeries",
+      "UpdateBill",
+      "UpdateCategory",
+      "UpdateMe",
+      "UpdateMonthNote",
+      "UpdateSettings",
+      "UpdateTransaction",
+      "User",
+      "Withdraw",
+      "YearCard",
+      "YearGroup",
+      "YearMonth",
+      "YearReport",
+    ]);
+  });
+
   it("serves_swagger_ui_at_api_docs", async () => {
     const app = await buildTestApp();
     const first = await app.inject({ method: "GET", url: "/api/docs" });

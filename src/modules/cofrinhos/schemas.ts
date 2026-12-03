@@ -17,18 +17,22 @@ export const movementsQuery = z.object({
     .optional(),
 });
 
-export const withdrawBody = z.strictObject({
-  date: dateInput,
-  amount: decimal,
-  note: z.string().nullish(),
-});
+export const withdrawBody = z
+  .strictObject({
+    date: dateInput,
+    amount: decimal,
+    note: z.string().nullish(),
+  })
+  .meta({ id: "Withdraw" });
 
-const nextContribution = z.object({
-  amount: z.string(),
-  day: z.int().meta({ minimum: 1, maximum: 31 }),
-  every: repeatEvery,
-  date: calendarDate,
-});
+const nextContribution = z
+  .object({
+    amount: z.string(),
+    day: z.int().meta({ minimum: 1, maximum: 31 }),
+    every: repeatEvery,
+    date: calendarDate,
+  })
+  .meta({ id: "NextContribution" });
 
 const cofrinhoSchema = z.object({
   category_id: uuid,
@@ -53,18 +57,22 @@ const cofrinhosSchema = z.object({
 });
 
 /** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
-export const cofrinhosResponse = cofrinhosSchema.extend({
-  items: z.array(
-    cofrinhoSchema.partial({
-      target: true,
-      deadline: true,
-      note: true,
-      progress_pct: true,
-      monthly_suggestion: true,
-      next_contribution: true,
-    }),
-  ),
-});
+export const cofrinhosResponse = cofrinhosSchema
+  .extend({
+    items: z.array(
+      cofrinhoSchema
+        .partial({
+          target: true,
+          deadline: true,
+          note: true,
+          progress_pct: true,
+          monthly_suggestion: true,
+          next_contribution: true,
+        })
+        .meta({ id: "Cofrinho" }),
+    ),
+  })
+  .meta({ id: "Cofrinhos" });
 
 export type Withdraw = z.infer<typeof withdrawBody>;
 export type NextContribution = z.infer<typeof nextContribution>;
