@@ -320,6 +320,16 @@ describe("reports domain: the month by category", () => {
 
     expect(report.spending.map((share) => share.category_id)).toEqual([id(3), id(5)]);
   });
+
+  it("sol233_categories_tied_on_amount_sort_by_name_the_portuguese_way", () => {
+    const report = categoryReport("2026-11-01", [
+      sum(1, "Zebra", "daily", "2026-11", "30.00"),
+      sum(2, "Água", "daily", "2026-11", "30.00"),
+    ]);
+
+    expect(report.spending.map((share) => share.name)).toEqual(["Água", "Zebra"]);
+    expect(report.groups.map((group) => group.name)).toEqual(["Água", "Zebra"]);
+  });
 });
 
 describe("reports domain: the savings year", () => {
