@@ -16,33 +16,39 @@ const day = z.int().meta({ minimum: 1, maximum: 31 });
 
 const parcelas = z.int().meta({ minimum: 2, maximum: 60 });
 
-export const createBillBody = z.strictObject({
-  name: z.string(),
-  amount: decimal.nullish(),
-  due_day: day,
-  category_id: uuidInput.nullish(),
-  closing_day: day.nullish(),
-  installments: parcelas.nullish(),
-  last_month: dateInput.nullish(),
-  variable: z.boolean().optional(),
-});
+export const createBillBody = z
+  .strictObject({
+    name: z.string(),
+    amount: decimal.nullish(),
+    due_day: day,
+    category_id: uuidInput.nullish(),
+    closing_day: day.nullish(),
+    installments: parcelas.nullish(),
+    last_month: dateInput.nullish(),
+    variable: z.boolean().optional(),
+  })
+  .meta({ id: "CreateBill" });
 
 /** Absent fields stay; `null` on `installments` and `last_month` together drops the plan (D46). */
-export const updateBillBody = z.strictObject({
-  name: z.string().nullish(),
-  amount: decimal.nullish(),
-  due_day: day.nullish(),
-  category_id: uuidInput.nullish(),
-  closing_day: day.nullish(),
-  installments: parcelas.nullish(),
-  last_month: dateInput.nullish(),
-  active: z.boolean().nullish(),
-  variable: z.boolean().nullish(),
-});
+export const updateBillBody = z
+  .strictObject({
+    name: z.string().nullish(),
+    amount: decimal.nullish(),
+    due_day: day.nullish(),
+    category_id: uuidInput.nullish(),
+    closing_day: day.nullish(),
+    installments: parcelas.nullish(),
+    last_month: dateInput.nullish(),
+    active: z.boolean().nullish(),
+    variable: z.boolean().nullish(),
+  })
+  .meta({ id: "UpdateBill" });
 
-export const payBillBody = z.strictObject({ date: dateInput, amount: decimal.nullish() });
+export const payBillBody = z.strictObject({ date: dateInput, amount: decimal.nullish() }).meta({ id: "PayBill" });
 
-export const setBillMonthBody = z.strictObject({ amount: decimal.nullish(), skipped: z.boolean() });
+export const setBillMonthBody = z
+  .strictObject({ amount: decimal.nullish(), skipped: z.boolean() })
+  .meta({ id: "SetBillMonth" });
 
 export const listQuery = z.object({
   include_inactive: z
@@ -75,12 +81,14 @@ const billSchema = z.object({
 });
 
 /** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
-export const billResponse = billSchema.partial({
-  amount: true,
-  closing_day: true,
-  last_month: true,
-  installments: true,
-});
+export const billResponse = billSchema
+  .partial({
+    amount: true,
+    closing_day: true,
+    last_month: true,
+    installments: true,
+  })
+  .meta({ id: "Bill" });
 
 export type CreateBill = z.infer<typeof createBillBody>;
 export type UpdateBill = z.infer<typeof updateBillBody>;
