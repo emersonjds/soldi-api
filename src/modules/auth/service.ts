@@ -50,7 +50,6 @@ const emailTaken = (error: unknown): AppError => {
     : appError;
 };
 
-/** Creates the user and signs them in; settings and default categories come in the same transaction. */
 export const signUp = async (db: Database, input: SignUp): Promise<SignedIn> => {
   const email = normalizeEmail(input.email);
   const name = displayName(input.name, email);
@@ -75,21 +74,19 @@ export const signIn = async (db: Database, input: SignIn): Promise<SignedIn> => 
   return { user: found.user, session: await startSession(db, found.user.id) };
 };
 
-/** The device cookie `token` belongs to the account with this (normalized) e-mail. */
 export const deviceIsTrusted = (db: Database, email: string, token: string): Promise<boolean> =>
   repository.deviceIsTrusted(db, email, hashToken(token));
 
-/** A new device token for the user; only its hash is stored. */
+/** Only its hash is stored. */
 export const trustDevice = async (db: Database, userId: string): Promise<string> => {
   const token = newSecret();
   await repository.insertTrustedDevice(db, userId, hashToken(token));
   return token;
 };
 
-/** Revokes the session that made the request; other devices stay signed in. */
+/** Other devices stay signed in. */
 export const signOut = (db: Database, user: CurrentUser): Promise<void> => repository.deleteSession(db, user);
 
-/** Revokes every session of the user, this one included. */
 export const signOutEverywhere = (db: Database, user: CurrentUser): Promise<void> =>
   db.transaction(async (transaction) => {
     await repository.deleteAllSessions(transaction, user.id);
@@ -113,17 +110,13 @@ export const changePassword = async (db: Database, user: CurrentUser, input: Cha
   });
 };
 
-/** Deletes the user and, by cascade, every row they own. */
 export const deleteAccount = async (db: Database, user: CurrentUser, input: DeleteAccount): Promise<void> => {
   const storedHash = await repository.findPasswordHash(db, user.id);
   if (!(await verifyPassword(input.password, storedHash ?? dummyPasswordHash()))) throw wrongPassword();
   if (!(await repository.deleteUser(db, user.id, storedHash))) throw wrongPassword();
 };
 
-/**
- * Runs after the request was answered: an unknown or malformed e-mail does nothing, and a link issued in the last
- * 15 minutes stays the only one, so an account gets at most 4 mails an hour.
- */
+/** After the response: a link issued in the last 15 minutes stays the only one, so an account gets at most 4 mails an hour. */
 export const requestPasswordReset = async (
   db: Database,
   mailer: Mailer,
@@ -177,7 +170,7 @@ export const checkUnverified = async (db: Database, user: CurrentUser): Promise<
   if (await repository.emailVerified(db, user.id)) throw emailAlreadyVerified();
 };
 
-/** Runs after the request was answered: voids the user's older links and mails a new one. */
+/** After the response: voids the user's older links. */
 export const requestEmailVerification = async (
   db: Database,
   mailer: Mailer,

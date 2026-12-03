@@ -4,7 +4,6 @@ export const RESEND_URL = "https://api.resend.com/emails";
 
 export type Message = { to: string; subject: string; text: string; html: string };
 
-/** Tests: keeps every message and the tasks that send them. */
 export type RecordingMailer = { kind: "recording"; sent: Message[]; tasks: Promise<void>[] };
 
 /** `log` has no `RESEND_API_KEY` (local runs): the link goes to the log, the address does not. */
@@ -12,13 +11,11 @@ export type Mailer = { kind: "log" } | { kind: "resend"; apiKey: string; from: s
 
 export const recordingMailer = (): RecordingMailer => ({ kind: "recording", sent: [], tasks: [] });
 
-/** Waits for every tracked task, then returns what was sent so far. */
 export const sentMessages = async (mailer: RecordingMailer): Promise<Message[]> => {
   await Promise.allSettled(mailer.tasks.splice(0));
   return [...mailer.sent];
 };
 
-/** The recording mailer keeps the task so tests can wait for it; elsewhere it runs detached. */
 export const track = (mailer: Mailer, task: Promise<void>): void => {
   if (mailer.kind === "recording") mailer.tasks.push(task);
 };

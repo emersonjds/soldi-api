@@ -71,7 +71,7 @@ export const rejectNul = (field: string, text: string): void => {
   if (text.includes("\0")) throw AppError.invalid(field, "must not contain NUL characters");
 };
 
-// Rust's `str::trim` and `char::is_whitespace` use Unicode White_Space; JS `trim` and `\s` differ on U+0085 and U+FEFF.
+// Unicode White_Space, not JS `trim` or `\s`, which differ on U+0085 and U+FEFF.
 // SOL-217: a scan, not `^\s+|\s+$`, which is quadratic on a long inner run. Every White_Space code point is one UTF-16 unit.
 const WHITE_SPACE = /^\p{White_Space}$/u;
 export const trim = (text: string): string => {
@@ -82,7 +82,7 @@ export const trim = (text: string): string => {
   return text.slice(start, end);
 };
 
-/** N1 (SOL-94): a cofrinho or month note, trimmed, at most 140 characters; blank is none. */
+/** N1 (SOL-94): at most 140 characters; blank is none. */
 export const checkNote = (note: string): string | null => {
   rejectNul("note", note);
   const trimmed = trim(note);
@@ -90,14 +90,14 @@ export const checkNote = (note: string): string | null => {
   return trimmed === "" ? null : trimmed;
 };
 
-/** The row a `fetch_one` expects; none is a 404. */
+/** None is a 404. */
 export const expectRow = <Row>(rows: Row[]): Row => {
   const [row] = rows;
   if (row === undefined) throw AppError.notFound();
   return row;
 };
 
-/** Rust's `wrong_shape`: an unknown or missing key names itself at any depth; any other issue names its top-level key. */
+/** An unknown or missing key names itself at any depth; any other issue names its top-level key. */
 const shapeField = (issue: FastifySchemaValidationError): string => {
   const path = issue.instancePath.split("/").slice(1);
   const unknownKeys = issue.params.keys;
@@ -108,7 +108,6 @@ const shapeField = (issue: FastifySchemaValidationError): string => {
   return topKey === "" || /^\d+$/.test(topKey) ? "body" : topKey;
 };
 
-/** Valid JSON of the wrong shape is a 422 naming the key it concerns. */
 export const wrongShape = (issue: FastifySchemaValidationError): AppError =>
   AppError.wrongShape({
     field: shapeField(issue),
@@ -173,10 +172,7 @@ export const toAppError = (error: unknown): AppError => {
   return AppError.internal("other", error);
 };
 
-/**
- * D42: logs an internal cause at WARN, which Sentry never receives, and answers the fixed text an ERROR line may
- * carry: `internal error: <category>`, else the problem type.
- */
+/** D42: an internal cause goes to WARN, never Sentry; returns the fixed text an ERROR line may carry. */
 export const logCause = (log: FastifyBaseLogger, error: AppError): string => {
   if (error.category === undefined) return error.problem.type;
   log.warn({ category: error.category, detail: String(error.cause) }, "internal error cause");
@@ -187,7 +183,7 @@ export const sendProblem = (reply: FastifyReply, error: AppError): FastifyReply 
   if (error.category !== undefined) reportError(reply.request, logCause(reply.log, error));
   if (error.problem.status === 503) reportError(reply.request, "server busy");
   if (error.retryAfter !== undefined) reply.header("retry-after", error.retryAfter);
-  // A Buffer keeps Fastify from appending `; charset=utf-8` to the Rust server's exact content type.
+  // A Buffer keeps Fastify from appending `; charset=utf-8` to the exact content type.
   return reply
     .code(error.problem.status)
     .type("application/problem+json")
@@ -196,7 +192,7 @@ export const sendProblem = (reply: FastifyReply, error: AppError): FastifyReply 
 
 export const registerProblemHandlers = (app: FastifyInstance): void => {
   app.setErrorHandler((error, _request, reply) => {
-    // Rust's TimeoutLayer answers a bare 503.
+    // A handler timeout answers a bare 503.
     if (error instanceof Error && "code" in error && error.code === "FST_ERR_HANDLER_TIMEOUT") {
       return reply.code(503).send();
     }

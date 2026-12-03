@@ -18,7 +18,6 @@ import type { CategoryReport, SavingsYear, YearReport } from "./schemas.ts";
 export { spending } from "./domain.ts";
 export { categorySums } from "./repository.ts";
 
-/** 2 queries: the opening date and the sums of the month and the one before it, from the opening date. */
 export const getCategoryReport = async (db: Executor, userId: string, monthText: string): Promise<CategoryReport> => {
   const month = parseMonth(monthText);
   const { opening_date: opening } = await getSettings(db, userId);
@@ -26,7 +25,6 @@ export const getCategoryReport = async (db: Executor, userId: string, monthText:
   return categoryReport(month, await categorySums(db, userId, from, monthEnd(month)));
 };
 
-/** 3 queries: the settings (opening date and target), one row per month with entries and the month notes of the range. */
 export const getSavingsYear = async (db: Executor, userId: string, yearText: string): Promise<SavingsYear> => {
   const year = parseYear(yearText);
   const settings = await getSettings(db, userId);
@@ -48,7 +46,6 @@ export const getSavingsYear = async (db: Executor, userId: string, yearText: str
   };
 };
 
-/** 2 queries: the opening date and the year's `categorySums`. */
 export const getYearReport = async (db: Executor, userId: string, yearText: string): Promise<YearReport> => {
   const year = parseYear(yearText);
   const { opening_date: opening } = await getSettings(db, userId);

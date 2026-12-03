@@ -76,7 +76,7 @@ const monthViewSchema = z.object({
   savings: savingsSchema,
 });
 
-/** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
+/** Always sent, `null` when unset. */
 export const monthViewResponse = z
   .object({
     ...monthViewFields,

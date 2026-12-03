@@ -5,14 +5,13 @@ import { isCalendarDate } from "../../shared/today/today.ts";
 
 export const currency = z.enum(["BRL", "USD", "GBP", "EUR"]).meta({ id: "Currency" });
 
-/** `rust_decimal::serde::str_option`: a decimal string; a JSON number is refused. */
 export const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
 const calendarDate = z.string().meta({ format: "date" });
 
 export const dateInput = calendarDate.refine(isCalendarDate, { message: "must be a YYYY-MM-DD date" });
 
-/** `null` on a field that cannot be cleared means absent, as serde reads `Option` without a nested one. */
+/** `null` on a field that cannot be cleared means absent. */
 export const updateSettingsBody = z
   .strictObject({
     opening_balance: decimal.nullish(),
