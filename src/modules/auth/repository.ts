@@ -127,7 +127,6 @@ export const takePasswordReset = async (db: Executor, tokenHash: Buffer): Promis
 export const emailVerified = async (db: Executor, userId: string): Promise<boolean> =>
   expectRow(await db.select({ verified: userColumns.email_verified }).from(users).where(eq(users.id, userId))).verified;
 
-/** Keeps the first time; a second confirmation changes nothing. */
 export const markEmailVerified = async (db: Executor, userId: string): Promise<void> => {
   await db
     .update(users)
