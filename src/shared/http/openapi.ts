@@ -19,13 +19,11 @@ const problem = z
   })
   .meta({ id: "Problem" });
 
-/** An error response: RFC 9457 problem details, sent by `sendProblem`. */
 export const problemResponse = { content: { "application/problem+json": { schema: problem } } };
 
 /**
- * The type provider emits every registered schema twice, `<id>` for responses and `<id>Input` for requests.
- * The clients know one name per schema (the Rust contract's), so a request schema keeps its input form under `<id>`.
- * ponytail: a schema used both ways must look the same both ways (true of the shared enums).
+ * Clients know one name per schema, so a request schema's `<id>Input` form goes under `<id>`. ponytail: a schema
+ * used both ways must look the same both ways (true of the shared enums).
  */
 const transformObject: typeof jsonSchemaTransformObject = (document) => {
   const text = JSON.stringify(jsonSchemaTransformObject(document));

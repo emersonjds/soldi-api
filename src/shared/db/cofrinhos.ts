@@ -6,18 +6,12 @@ import { Money } from "../money/money.ts";
 import type { Executor } from "./client.ts";
 import { lockEntries } from "./locks.ts";
 
-/**
- * D57, D58 (`cofrinhos::{domain, repo, service}`): the guard every entry write runs and the erase of a deleted
- * cofrinho. Shared because transactions, settings, categories and bills run it, and cofrinhos imports them.
- */
+/** D57, D58. Shared because transactions, settings, categories and bills run it, and cofrinhos imports them. */
 
-/** D58: each cofrinho's lowest running balance, by cofrinho id. */
+/** D58: by cofrinho id. */
 export type LowestDays = Map<string, Decimal>;
 
-/**
- * D58 (B3): the lowest running balance over the days from `opening` to `today`, zero before any movement; `days` are
- * `[date, signed amount]` rows in any order.
- */
+/** D58 (B3): zero before any movement; `days` are `[date, signed amount]` rows in any order. */
 export const lowest = (days: [string, string][], opening: string, today: string): Decimal => {
   const byDay = new Map<string, Decimal>();
   for (const [date, amount] of days) {
@@ -32,13 +26,13 @@ export const lowest = (days: [string, string][], opening: string, today: string)
   return low;
 };
 
-/** D58 (B5): refuses when a cofrinho's lowest day falls below zero and below its lowest before. */
+/** D58 (B5): below zero and below its lowest before. */
 export const checkLowest = (before: LowestDays, after: LowestDays): void => {
   const worse = [...after].some(([id, low]) => low.lt(0) && low.lt(before.get(id) ?? 0));
   if (worse) throw AppError.rule("insufficient-cofrinho", "The cofrinho would hold less than nothing on some day.");
 };
 
-/** D58: a resgate is dated today or earlier. */
+/** D58 */
 export const checkResgateDate = (date: string, today: string): void => {
   if (date > today) throw AppError.rule("future-resgate", "A resgate is dated today or earlier.");
 };
@@ -55,7 +49,7 @@ const checkNoBill = (hasBill: boolean): void => {
 
 type CofrinhoDay = { cofrinho: string; date: string; amount: string };
 
-/** D58: per cofrinho of the user, archived ones included, the net of its deposits and resgates on each day. */
+/** D58: archived ones included. */
 export const cofrinhoDays = async (
   db: Executor,
   userId: string,
@@ -80,7 +74,6 @@ export const cofrinhoDays = async (
   return rows;
 };
 
-/** The cofrinho's deposits less its resgates from `opening` to `today`. */
 const balance = async (db: Executor, userId: string, id: string, opening: string, today: string): Promise<string> => {
   const { rows } = await db.execute<{ balance: string }>(sql`
     SELECT COALESCE(SUM(CASE WHEN category_id = ${id} THEN amount ELSE -amount END), 0)::text AS balance
@@ -108,11 +101,7 @@ const deleteMovements = async (db: Executor, userId: string, id: string): Promis
   );
 };
 
-/**
- * D58: each cofrinho's lowest day from `opening`, read under the caller's settings lock (B6), so a write checked
- * against it runs alone. The Rust server reads `opening` itself; the caller passes it here, holding the same lock.
- * ponytail: reads every cofrinho of the user; per-id filter if one user's cofrinho days outgrow a query.
- */
+/** D58 (B6): under the caller's settings lock. ponytail: reads every cofrinho; per-id filter if one user's days outgrow a query. */
 export const lowestDays = async (db: Executor, userId: string, opening: string, today: string): Promise<LowestDays> => {
   const days = new Map<string, [string, string][]>();
   for (const { cofrinho, date, amount } of await cofrinhoDays(db, userId, opening, today)) {
@@ -123,7 +112,7 @@ export const lowestDays = async (db: Executor, userId: string, opening: string, 
   return new Map([...days].map(([id, rows]) => [id, lowest(rows, opening, today)]));
 };
 
-/** D58 (B3, B5): after a write, against `lowestDays` taken before it in the same transaction. */
+/** D58 (B3, B5): against `lowestDays` taken before the write in the same transaction. */
 export const checkNeverNegative = async (
   db: Executor,
   userId: string,
