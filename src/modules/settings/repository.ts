@@ -20,7 +20,6 @@ const settingsColumns = {
   daily_estimate_on: settings.dailyEstimateOn,
 };
 
-/** Locks the row until the transaction ends. */
 export const findSettings = async (db: Executor, userId: string): Promise<Settings> =>
   expectRow(await db.select(settingsColumns).from(settings).where(eq(settings.userId, userId)).for("update"));
 
