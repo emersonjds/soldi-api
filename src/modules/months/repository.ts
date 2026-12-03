@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 
 import type { Executor } from "../../shared/db/client.ts";
 import { expectRow } from "../../shared/http/problem.ts";
+import { byName, byText } from "../../shared/text/text.ts";
 import type { BillMonth, DaySum, MonthBill, Payment } from "./domain.ts";
 
 /** A card's spends from `cardsFrom` (D28). */
@@ -29,7 +30,9 @@ export const monthBills = async (db: Executor, userId: string): Promise<MonthBil
     FROM recurring_bills b JOIN categories c ON c.user_id = b.user_id AND c.id = b.category_id
     WHERE b.user_id = ${userId} AND (b.archived_at IS NULL OR b.closing_day IS NOT NULL)
     ORDER BY b.due_day, lower(b.name), b.id`);
-  return rows;
+  return rows.sort(
+    (left, right) => left.due_day - right.due_day || byName(left.name, right.name) || byText(left.id, right.id),
+  );
 };
 
 export const payments = async (db: Executor, userId: string, from: string, to: string): Promise<Payment[]> => {
