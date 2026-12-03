@@ -110,7 +110,7 @@ const yearReportSchema = z.object({
   cards: z.array(yearCardSchema),
 });
 
-/** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
+/** Always sent, `null` when unset. */
 const categoryShareResponse = categoryShareSchema
   .partial({ parent_id: true, delta_pct: true })
   .meta({ id: "CategoryShare" });

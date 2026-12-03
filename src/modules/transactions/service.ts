@@ -56,7 +56,7 @@ export {
   seriesBlockers,
 } from "./repository.ts";
 
-/** D30b: refuses when the fatura of any `[card, date]` is paid; one check per card, in card order. */
+/** D30b: one check per card, in card order. */
 const checkFaturasOpen = async (db: Executor, userId: string, spends: [string | null, string][]): Promise<void> => {
   const byCard = new Map<string, string[]>();
   for (const [cardId, date] of spends) {
@@ -65,10 +65,7 @@ const checkFaturasOpen = async (db: Executor, userId: string, spends: [string | 
   for (const cardId of [...byCard.keys()].sort()) await checkFaturaOpen(db, userId, cardId, byCard.get(cardId) ?? []);
 };
 
-/**
- * D36: grows the user's open series through `until`, copying each one's last member under its lock.
- * ponytail: growth stops before the first paid fatura, one query per dropped date (as Rust).
- */
+/** D36. ponytail: growth stops before the first paid fatura, one query per dropped date. */
 export const extendOpenSeries = async (db: Database, userId: string, until: string): Promise<void> => {
   const behind = await repository.openSeriesBehind(db, userId, until);
   if (behind.length === 0 || (await repository.countPeriod(db, userId, null)) >= MAX_ENTRIES) return;
@@ -79,8 +76,7 @@ export const extendOpenSeries = async (db: Database, userId: string, until: stri
       await repository.lockSeries(transaction, series.id);
       await lockEntries(transaction, userId);
       const end = await repository.seriesEnd(transaction, userId, series.id);
-      // Re-read under the locks: a concurrent read may have grown it, Parar série closed it, or a cofrinho delete
-      // erased its last member (D57).
+      // Re-read under the locks: a concurrent read, Parar série or a cofrinho delete (D57) may have changed it.
       const last = await repository.findEntry(transaction, userId, id);
       if (last?.series?.open_ended !== true) return;
       const held = await repository.countPeriod(transaction, userId, null);
@@ -105,10 +101,7 @@ export const listTransactions = async (
   return repository.listEntries(db, userId, first, to, categoryId, null);
 };
 
-/**
- * SOL-137: refuses `adding` entries that would take the user past `MAX_ENTRIES`. Holds the user's entry lock until
- * the transaction ends, so concurrent creates count in turn.
- */
+/** SOL-137: holds the user's entry lock until the transaction ends. */
 export const checkRoom = async (db: Executor, userId: string, adding: number): Promise<void> => {
   await lockEntries(db, userId);
   if ((await repository.countPeriod(db, userId, null)) + adding > MAX_ENTRIES) throw quotaReached();
@@ -133,36 +126,34 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
   });
 };
 
-/** The opening date, read under the settings row lock the D58 checks share. */
+/** Under the settings row lock the D58 checks share. */
 export const checkOpening = async (db: Executor, userId: string, date: string): Promise<string> => {
   const { opening_date: opening } = await getSettings(db, userId);
   if (date < opening) throw AppError.rule("before-opening-date", "The date is before the opening date.");
   return opening;
 };
 
-/** D28: one of the caller's unarchived cards. */
+/** D28 */
 const checkCard = async (db: Executor, userId: string, cardId: string): Promise<void> => {
   if (!(await cardIsLive(db, userId, cardId))) {
     throw AppError.invalid("card_id", "must be one of your cards");
   }
 };
 
-/** Before any member. */
 const SERIES_FLOOR = "0001-01-01";
 
 type Reach = { seriesId: string; from: string };
 
-/** D33: the series a change or a deletion reaches and the first date it reaches: `this` none, `following` this entry's date on, `all` every member. */
+/** D33: `null` for `this`. */
 const reachOf = (scope: Scope, current: Transaction): Reach | null => {
   if (current.series == null || scope === "this") return null;
   return { seriesId: current.series.id, from: scope === "all" ? SERIES_FLOOR : current.date };
 };
 
-/** Where a move fetches the reached members from. */
 const fetchFrom = (scope: Scope, every: RepeatEvery, date: string): string =>
   scope === "all" ? SERIES_FLOOR : periodStart(every, date);
 
-/** The entry, its series locked first when it has one; SOL-102 refuses any archived-cofrinho member the scope reaches. */
+/** Series lock first; SOL-102 refuses any archived-cofrinho member the scope reaches. */
 const lockedEntry = async (db: Executor, userId: string, id: string, scope: Scope): Promise<Transaction> => {
   let current = await repository.findEntry(db, userId, id);
   if (current?.series != null) {
@@ -195,7 +186,7 @@ const savedEntry = async (db: Executor, userId: string, id: string): Promise<Tra
   return saved;
 };
 
-/** R2, R9, D36: with `repeat_months`, `installments` or `open_ended`, the series in one database transaction. */
+/** R2, R9, D36 */
 export const createTransaction = (db: Database, userId: string, body: CreateTransaction): Promise<Transaction> => {
   const input = check(body);
   return db.transaction(async (transaction) => {
@@ -231,7 +222,7 @@ export const createTransaction = (db: Database, userId: string, body: CreateTran
   });
 };
 
-/** L1–L4 (D19): the series ends after `months` entries; growth copies the edited member `next`. The caller holds the series lock. */
+/** L1–L4 (D19): the caller holds the series lock. */
 const resize = async (
   db: Executor,
   userId: string,
@@ -258,11 +249,7 @@ const resize = async (
   await repository.insertCopies(db, userId, next, seriesId, edited.every, added, amounts);
 };
 
-/**
- * R6, M1 (D20, D33): `following` also rewrites the series' later members and moves their day, `all` every member;
- * `repeat_months` starts a series or resizes it (D19); `open_ended` opens or stops one (D36). Absent fields stay;
- * `null` clears `note` and `card_id`.
- */
+/** R6, M1 (D19, D20, D33, D36): absent fields stay; `null` clears `note` and `card_id`. */
 export const updateTransaction = (
   db: Database,
   userId: string,
@@ -311,7 +298,7 @@ export const updateTransaction = (
     checkKind(next.kind, category);
     if (current.cofrinho_id === null && category.id !== current.category.id) checkPlainCategory(category);
     const cardId = next.card_id ?? null;
-    // D28: a kind change also rewrites the card on every reached member.
+    // D28
     const writesCard = cardId !== current.card_id || next.kind !== current.kind;
     // An entry keeps a since-archived card; a new card, or one written on later members, must be live.
     if (cardId !== null && writesCard && (reach !== null || cardId !== current.card_id)) {
@@ -400,7 +387,7 @@ export const updateTransaction = (
     return savedEntry(transaction, userId, id);
   });
 
-/** `following` on a series member also deletes the members dated after it, `all` every member (D33). */
+/** D33 */
 export const deleteTransaction = (db: Database, userId: string, id: string, scope: Scope): Promise<void> =>
   db.transaction(async (transaction) => {
     const current = await lockedEntry(transaction, userId, id, scope);

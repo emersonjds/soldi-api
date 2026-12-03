@@ -186,9 +186,9 @@ describe("transactions domain", () => {
   });
 
   it("sol30_a_period_is_a_month_a_year_or_all", () => {
-    expect(period("2026-02")).toEqual(["2026-02-01", "2026-02-28"]);
-    expect(period("2100")).toEqual(["2100-01-01", "2100-12-31"]);
-    expect(period("2100-12")).toEqual(["2100-12-01", "2100-12-31"]);
+    expect(period("2026-02")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(period("2100")).toEqual({ from: "2100-01-01", to: "2100-12-31" });
+    expect(period("2100-12")).toEqual({ from: "2100-12-01", to: "2100-12-31" });
     expect(period("all")).toBeNull();
     for (const text of ["1999", "2101", "1999-12", "2101-01", "+202", "2026-13", "", "All"]) {
       expect(problemOf(() => period(text)).status, text).toBe(400);

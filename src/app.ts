@@ -37,9 +37,8 @@ export const buildApp = async ({
   mailer = { kind: "log" },
   publicUrl = "http://localhost:8080",
 }: AppOptions) => {
-  // axum's default body limit and the Rust server's 30 s timeout; the Rust server logs no request lines.
   const app = Fastify({ logger, disableRequestLogging: true, bodyLimit: 2 * 1024 * 1024, handlerTimeout: 30_000 });
-  // Awaited: it compresses only routes declared after it loads. tower-http compresses anything above 32 bytes.
+  // Awaited: it compresses only routes declared after it loads.
   await app.register(fastifyCompress, { threshold: 32 });
   registerProblemHandlers(app);
   app.addHook("onRequest", redirectWww);

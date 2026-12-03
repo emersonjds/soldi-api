@@ -4,14 +4,13 @@ import { isDecimal } from "../../shared/money/money.ts";
 import { isCalendarDate } from "../../shared/today/today.ts";
 import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 
-/** `rust_decimal::serde::str`: a decimal string; a JSON number is refused. */
 const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
 const calendarDate = z.string().meta({ format: "date" });
 
 const dateInput = calendarDate.refine(isCalendarDate, { message: "must be a YYYY-MM-DD date" });
 
-/** The contract's bounds, documented only: the domain refuses out-of-range values with Rust's fields and messages. */
+/** Documented only: the domain refuses out-of-range values with its own fields and messages. */
 const day = z.int().meta({ minimum: 1, maximum: 31 });
 
 const parcelas = z.int().meta({ minimum: 2, maximum: 60 });
@@ -80,7 +79,7 @@ const billSchema = z.object({
   variable: z.boolean(),
 });
 
-/** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
+/** Always sent, `null` when unset. */
 export const billResponse = billSchema
   .partial({
     amount: true,

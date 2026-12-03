@@ -35,7 +35,7 @@ const active = async (db: Executor, userId: string, id: string, locked = false):
   return category;
 };
 
-/** For an entry: the category, share-locked; an archived one only when `active` is false; else a 404. */
+/** Share-locked; archived too unless `active`; else a 404. */
 export const sharedCategory = async (db: Executor, userId: string, id: string, active: boolean): Promise<Category> => {
   const category = await repository.findShared(db, userId, id, active);
   if (category === undefined) throw AppError.notFound();
@@ -61,12 +61,8 @@ export const cardGroup = async (db: Executor, userId: string): Promise<string> =
 export const listCategories = (db: Executor, userId: string, includeSystem: boolean): Promise<Category[]> =>
   repository.listCategories(db, userId, includeSystem);
 
-/**
- * D26: a group that shows in a kind where its color is taken moves to the lowest token free in every kind it shows
- * in, or keeps its color when none is.
- * ponytail: cross-kind uniqueness lives here only (`categories_top_color_idx` is per kind); two concurrent writes in
- * different kinds can share a color. Upgrade: a per-user advisory lock.
- */
+// D26. ponytail: color uniqueness across kinds lives only here (`categories_top_color_idx` is per kind); concurrent
+// writes in two kinds can share a color. Upgrade: a per-user advisory lock.
 const fitGroupColor = async (db: Executor, userId: string, parentId: string): Promise<void> => {
   const parent = await active(db, userId, parentId, true);
   const kinds = [...(await repository.childKinds(db, userId, parentId)), parent.kind];
@@ -88,7 +84,12 @@ export const createCategory = (db: Database, userId: string, input: CreateCatego
     const parentId = input.parent_id ?? null;
     const parent = parentId === null ? undefined : await active(transaction, userId, parentId, true);
     if (parent !== undefined) checkParent(undefined, input.kind, false, parent);
-    checkGoal(isCofrinhoParent(parent), input.target ?? null, input.deadline ?? null, note !== null);
+    checkGoal({
+      isCofrinho: isCofrinhoParent(parent),
+      target: input.target ?? null,
+      deadline: input.deadline ?? null,
+      hasNote: note !== null,
+    });
     const color =
       parent?.color ??
       pickColor(input.color ?? undefined, await repository.topColors(transaction, userId, [input.kind], null));
@@ -108,12 +109,7 @@ export const createCategory = (db: Database, userId: string, input: CreateCatego
   });
 };
 
-/**
- * D27: one category changes kind on its own; its subcategories keep theirs. A subcategory wears its parent's color and
- * the parent applies D26; a top-level keeps its color when free in every kind it now shows in, else takes the lowest
- * free one.
- * ponytail: a conta fixa created in between blocks nothing; bills lock no category row.
- */
+/** D27, D26. ponytail: a conta fixa created in between blocks nothing; bills lock no category row. */
 const changeKind = async (db: Executor, userId: string, category: Category, kind: CategoryKind): Promise<void> => {
   const parent =
     category.parent_id === null ? undefined : await repository.findActive(db, userId, category.parent_id, true);
@@ -146,8 +142,7 @@ export const updateCategory = (db: Database, userId: string, id: string, input: 
       await changeKind(transaction, userId, category, input.kind);
       category = await active(transaction, userId, id);
     }
-    // ponytail: crossing moves (A under B, B under A) lock in opposite order; Postgres aborts one as a deadlock (500).
-    // Lock both ids in id order if it ever shows up.
+    // ponytail: crossing moves lock in opposite order; Postgres aborts one as a deadlock (500). Lock in id order if seen.
     if (input.parent_id !== undefined && input.parent_id !== category.parent_id && category.parent_id !== null) {
       checkCofrinhoStays(await repository.findActive(transaction, userId, category.parent_id));
     }
@@ -174,7 +169,12 @@ export const updateCategory = (db: Database, userId: string, id: string, input: 
       color = pickColor(input.color ?? undefined, await repository.topColors(transaction, userId, kinds, id));
     }
     const cofrinho = isCofrinhoParent(parent);
-    checkGoal(cofrinho, input.target ?? null, input.deadline ?? null, typeof note === "string");
+    checkGoal({
+      isCofrinho: cofrinho,
+      target: input.target ?? null,
+      deadline: input.deadline ?? null,
+      hasNote: typeof note === "string",
+    });
     const goal = cofrinho
       ? { target: input.target, deadline: input.deadline, note }
       : { target: null, deadline: null, note: null };

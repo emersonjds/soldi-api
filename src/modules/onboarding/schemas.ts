@@ -5,7 +5,7 @@ import { currency, dateInput, decimal } from "../settings/schemas.ts";
 
 export type { User } from "../auth/schemas.ts";
 
-/** The contract's `maxItems` is documented only: the service refuses more than 50 bills with Rust's field and message. */
+/** The contract's `maxItems` is documented only: the service refuses more than 50 bills. */
 export const onboardingBody = z
   .strictObject({
     opening_balance: decimal,
