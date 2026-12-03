@@ -136,18 +136,22 @@ describe("categories domain", () => {
     expect(isCofrinhoParent(economia)).toBe(true);
     expect(isCofrinhoParent(resgate)).toBe(false);
     expect(isCofrinhoParent(undefined)).toBe(false);
-    expect(() => checkGoal(true, "10000.00", deadline, false)).not.toThrow();
-    expect(() => checkGoal(false, null, null, false)).not.toThrow();
-    expect(slug(() => checkGoal(false, null, deadline, false))).toBe("not-a-cofrinho");
-    expect(slug(() => checkGoal(false, "1", null, false))).toBe("not-a-cofrinho");
+    expect(() => checkGoal({ isCofrinho: true, target: "10000.00", deadline, hasNote: false })).not.toThrow();
+    expect(() => checkGoal({ isCofrinho: false, target: null, deadline: null, hasNote: false })).not.toThrow();
+    expect(slug(() => checkGoal({ isCofrinho: false, target: null, deadline, hasNote: false }))).toBe("not-a-cofrinho");
+    expect(slug(() => checkGoal({ isCofrinho: false, target: "1", deadline: null, hasNote: false }))).toBe(
+      "not-a-cofrinho",
+    );
     for (const target of ["0", "-1", "1.001"]) {
-      expect(field(() => checkGoal(true, target, null, false))).toBe("target");
+      expect(field(() => checkGoal({ isCofrinho: true, target, deadline: null, hasNote: false }))).toBe("target");
     }
     expect(slug(() => checkNotSavings(economia))).toBe("savings-category");
     expect(slug(() => checkParent(undefined, "income", false, resgate))).toBe("savings-category");
     expect(() => checkNotSavings(category(3, "daily", null))).not.toThrow();
-    expect(slug(() => checkGoal(false, null, null, true))).toBe("not-a-cofrinho");
-    expect(() => checkGoal(true, null, null, true)).not.toThrow();
+    expect(slug(() => checkGoal({ isCofrinho: false, target: null, deadline: null, hasNote: true }))).toBe(
+      "not-a-cofrinho",
+    );
+    expect(() => checkGoal({ isCofrinho: true, target: null, deadline: null, hasNote: true })).not.toThrow();
   });
 
   it("a_top_level_color_is_free_in_its_kind", () => {

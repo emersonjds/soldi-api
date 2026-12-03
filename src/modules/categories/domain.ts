@@ -206,12 +206,22 @@ export const categoryHasCardEntries = (): AppError =>
   );
 
 /** `target`, `deadline` and a `note` are set only on a cofrinho; a target is money greater than zero. */
-export const checkGoal = (cofrinho: boolean, target: string | null, deadline: string | null, note: boolean): void => {
+export const checkGoal = ({
+  isCofrinho,
+  target,
+  deadline,
+  hasNote,
+}: {
+  isCofrinho: boolean;
+  target: string | null;
+  deadline: string | null;
+  hasNote: boolean;
+}): void => {
   if (target !== null) {
     if (new Money(target).lte(0)) throw AppError.invalid("target", "must be greater than zero");
     checkMoney("target", target);
   }
-  if (!cofrinho && (target !== null || deadline !== null || note)) {
+  if (!isCofrinho && (target !== null || deadline !== null || hasNote)) {
     throw AppError.rule("not-a-cofrinho", "Only a subcategory of Economia has a target, a deadline or a note.");
   }
 };
