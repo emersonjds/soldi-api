@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 
 import type { Executor } from "../../shared/db/client.ts";
 import { expectRow } from "../../shared/http/problem.ts";
+import { byName, byText } from "../../shared/text/text.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import type { Bill, CreateBill, SetBillMonth } from "./schemas.ts";
 
@@ -26,7 +27,9 @@ export const listBills = async (
     WHERE user_id = ${userId} AND archived_at IS NULL
       AND (${includeInactive} OR last_month IS NULL OR last_month >= ${thisMonth}::date)
     ORDER BY due_day, lower(name), id`);
-  return rows;
+  return rows.sort(
+    (left, right) => left.due_day - right.due_day || byName(left.name, right.name) || byText(left.id, right.id),
+  );
 };
 
 /** Unarchived only. */
