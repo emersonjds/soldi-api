@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.3
+
+- A client now has 30 s to send a whole request, the same budget as the handler; a slower one gets 408 and the socket closes, so a slowloris-style client can no longer hold sockets open even without Railway's edge in front (SOL-237).
+
 ## 0.18.2
 
 - Comments in `src/` cut from about 8% to 4.3% of lines: what is left is external constraints, quirks and decision references. No behavior or contract change (SOL-243).

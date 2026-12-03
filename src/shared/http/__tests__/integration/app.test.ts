@@ -39,6 +39,12 @@ describe("app", () => {
     expect(response.headers["content-type"]).toBe("application/problem+json");
   });
 
+  it("a client gets 30 s to send the whole request, like the handler budget", async () => {
+    const app = await buildTestApp();
+
+    expect(app.server.requestTimeout).toBe(30_000);
+  });
+
   it("responses_carry_the_security_headers", async () => {
     const app = await buildTestApp();
     for (const [url, policy] of [
