@@ -12,56 +12,55 @@ const TOKENS = 24;
 export const MAX_PINS = 24;
 
 /** D29: the owner's standard; top-levels with a fixed color, unique across all outflow. */
-const TOPS: [string, CategoryKind, string, string][] = [
-  ["Salário", "income", "briefcase", "cat-11"],
-  ["Extra", "income", "sparkles", "cat-12"],
-  ["Reembolso", "income", "undo-2", "cat-1"],
-  ["Alimentação", "daily", "utensils", "cat-1"],
-  ["Gasto", "daily", "wallet", "cat-2"],
-  ["Transporte", "daily", "bus", "cat-3"],
-  ["Saúde", "bill", "heart-pulse", "cat-4"],
-  ["Lazer", "daily", "gamepad-2", "cat-5"],
-  ["Casa", "bill", "home", "cat-6"],
-  ["Educação", "bill", "graduation-cap", "cat-7"],
-  ["Veículo", "bill", "car", "cat-8"],
-  [CARD_GROUP, "bill", "credit-card", "cat-9"],
-  ["Assinaturas", "bill", "repeat", "cat-10"],
-  ["Família", "daily", "users", "cat-12"],
+const TOPS: Pick<Seed, "name" | "kind" | "icon" | "color">[] = [
+  { name: "Salário", kind: "income", icon: "briefcase", color: "cat-11" },
+  { name: "Extra", kind: "income", icon: "sparkles", color: "cat-12" },
+  { name: "Reembolso", kind: "income", icon: "undo-2", color: "cat-1" },
+  { name: "Alimentação", kind: "daily", icon: "utensils", color: "cat-1" },
+  { name: "Gasto", kind: "daily", icon: "wallet", color: "cat-2" },
+  { name: "Transporte", kind: "daily", icon: "bus", color: "cat-3" },
+  { name: "Saúde", kind: "bill", icon: "heart-pulse", color: "cat-4" },
+  { name: "Lazer", kind: "daily", icon: "gamepad-2", color: "cat-5" },
+  { name: "Casa", kind: "bill", icon: "home", color: "cat-6" },
+  { name: "Educação", kind: "bill", icon: "graduation-cap", color: "cat-7" },
+  { name: "Veículo", kind: "bill", icon: "car", color: "cat-8" },
+  { name: CARD_GROUP, kind: "bill", icon: "credit-card", color: "cat-9" },
+  { name: "Assinaturas", kind: "bill", icon: "repeat", color: "cat-10" },
+  { name: "Família", kind: "daily", icon: "users", color: "cat-12" },
 ];
 
-/** Subcategories by parent name; they wear the parent's color. */
-const CHILDREN: [string, string, CategoryKind, string][] = [
-  ["Alimentação", "Mercado", "daily", "shopping-cart"],
-  ["Alimentação", "Comer fora", "daily", "utensils-crossed"],
-  ["Alimentação", "iFood", "daily", "bike"],
-  ["Transporte", "Uber", "daily", "car-taxi-front"],
-  ["Transporte", "Combustível", "daily", "fuel"],
-  ["Saúde", "Plano de saúde", "bill", "shield-plus"],
-  ["Saúde", "Farmácia", "daily", "pill"],
-  ["Saúde", "Consultas", "daily", "stethoscope"],
-  ["Lazer", "Viagem", "daily", "plane"],
-  ["Casa", "Aluguel", "bill", "key-round"],
-  ["Casa", "Financiamento", "bill", "landmark"],
-  ["Casa", "Condomínio", "bill", "building-2"],
-  ["Casa", "Luz", "bill", "zap"],
-  ["Casa", "Água", "bill", "droplets"],
-  ["Casa", "Internet", "bill", "wifi"],
-  ["Casa", "Gás", "bill", "flame"],
-  ["Educação", "Escola", "bill", "school"],
-  ["Educação", "Cursos", "bill", "book-open"],
-  ["Educação", "Material", "daily", "pencil"],
-  ["Veículo", "Parcela", "bill", "receipt"],
-  ["Veículo", "Seguro", "bill", "shield"],
-  ["Veículo", "IPVA", "bill", "file-text"],
-  ["Família", "Pets", "daily", "paw-print"],
-  ["Família", "Presentes", "daily", "gift"],
-  ["Família", "Mesada", "bill", "hand-coins"],
+const CHILDREN: (Pick<Seed, "name" | "kind" | "icon"> & { parent: string })[] = [
+  { parent: "Alimentação", name: "Mercado", kind: "daily", icon: "shopping-cart" },
+  { parent: "Alimentação", name: "Comer fora", kind: "daily", icon: "utensils-crossed" },
+  { parent: "Alimentação", name: "iFood", kind: "daily", icon: "bike" },
+  { parent: "Transporte", name: "Uber", kind: "daily", icon: "car-taxi-front" },
+  { parent: "Transporte", name: "Combustível", kind: "daily", icon: "fuel" },
+  { parent: "Saúde", name: "Plano de saúde", kind: "bill", icon: "shield-plus" },
+  { parent: "Saúde", name: "Farmácia", kind: "daily", icon: "pill" },
+  { parent: "Saúde", name: "Consultas", kind: "daily", icon: "stethoscope" },
+  { parent: "Lazer", name: "Viagem", kind: "daily", icon: "plane" },
+  { parent: "Casa", name: "Aluguel", kind: "bill", icon: "key-round" },
+  { parent: "Casa", name: "Financiamento", kind: "bill", icon: "landmark" },
+  { parent: "Casa", name: "Condomínio", kind: "bill", icon: "building-2" },
+  { parent: "Casa", name: "Luz", kind: "bill", icon: "zap" },
+  { parent: "Casa", name: "Água", kind: "bill", icon: "droplets" },
+  { parent: "Casa", name: "Internet", kind: "bill", icon: "wifi" },
+  { parent: "Casa", name: "Gás", kind: "bill", icon: "flame" },
+  { parent: "Educação", name: "Escola", kind: "bill", icon: "school" },
+  { parent: "Educação", name: "Cursos", kind: "bill", icon: "book-open" },
+  { parent: "Educação", name: "Material", kind: "daily", icon: "pencil" },
+  { parent: "Veículo", name: "Parcela", kind: "bill", icon: "receipt" },
+  { parent: "Veículo", name: "Seguro", kind: "bill", icon: "shield" },
+  { parent: "Veículo", name: "IPVA", kind: "bill", icon: "file-text" },
+  { parent: "Família", name: "Pets", kind: "daily", icon: "paw-print" },
+  { parent: "Família", name: "Presentes", kind: "daily", icon: "gift" },
+  { parent: "Família", name: "Mesada", kind: "bill", icon: "hand-coins" },
 ];
 
 /** SOL-20 */
-const SAVINGS: [string, CategoryKind, string][] = [
-  ["Economia", "bill", "cat-13"],
-  ["Resgate", "income", "cat-2"],
+const SAVINGS: Pick<Seed, "name" | "kind" | "color">[] = [
+  { name: "Economia", kind: "bill", color: "cat-13" },
+  { name: "Resgate", kind: "income", color: "cat-2" },
 ];
 
 export type Seed = {
@@ -74,30 +73,28 @@ export type Seed = {
   parent: string | null;
 };
 
-export const defaults = (): Seed[] => {
-  const top = (name: string, kind: CategoryKind, icon: string, color: string, isSavings: boolean): Seed => ({
-    name,
-    kind,
-    icon,
-    color,
-    is_savings: isSavings,
-    is_card_group: name === CARD_GROUP,
-    parent: null,
-  });
-  return [
-    ...TOPS.map(([name, kind, icon, color]) => top(name, kind, icon, color, false)),
-    ...SAVINGS.map(([name, kind, color]) => top(name, kind, "piggy-bank", color, true)),
-    ...CHILDREN.map(([parent, name, kind, icon]) => ({
-      name,
-      kind,
-      icon,
-      color: TOPS.find(([topName]) => topName === parent)?.[3] ?? "",
-      is_savings: false,
-      is_card_group: false,
-      parent,
-    })),
-  ];
+const colorOf = (parent: string): string => {
+  const top = TOPS.find((candidate) => candidate.name === parent);
+  if (top === undefined) throw new Error(`seed parent "${parent}" is not a top-level`);
+  return top.color;
 };
+
+const seed = ({
+  is_savings = false,
+  parent = null,
+  ...fields
+}: Pick<Seed, "name" | "kind" | "icon" | "color"> & Partial<Pick<Seed, "is_savings" | "parent">>): Seed => ({
+  ...fields,
+  is_savings,
+  is_card_group: parent === null && fields.name === CARD_GROUP,
+  parent,
+});
+
+export const defaults = (): Seed[] => [
+  ...TOPS.map((top) => seed(top)),
+  ...SAVINGS.map((saving) => seed({ ...saving, icon: "piggy-bank", is_savings: true })),
+  ...CHILDREN.map((child) => seed({ ...child, color: colorOf(child.parent) })),
+];
 
 export const colorTaken = (): AppError =>
   AppError.rule("color-taken", "Another active category of this kind has this color.");
