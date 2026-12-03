@@ -12,7 +12,7 @@ import {
 } from "../../shared/db/schema.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
-import { defaults } from "../categories/domain.ts";
+import { defaults, type Seed } from "../categories/domain.ts";
 import { DEVICE_DAYS } from "./domain.ts";
 import type { User } from "./schemas.ts";
 
@@ -219,7 +219,7 @@ const bools = (values: readonly boolean[]) => sql`${sql.param(values)}::bool[]`;
 export const insertDefaultCategories = async (db: Executor, userId: string): Promise<void> => {
   const seeds = defaults();
   const tops = seeds.filter((seed) => seed.parent === null);
-  const children = seeds.filter((seed) => seed.parent !== null);
+  const children = seeds.filter((seed): seed is Seed & { parent: string } => seed.parent !== null);
   const names = texts(tops.map((top) => top.name));
   const kinds = texts(tops.map((top) => top.kind));
   const icons = texts(tops.map((top) => top.icon));
@@ -230,7 +230,7 @@ export const insertDefaultCategories = async (db: Executor, userId: string): Pro
     sql`INSERT INTO categories (user_id, name, kind, icon, color, is_savings, is_card_group)
         SELECT ${userId}::uuid, * FROM UNNEST(${names}, ${kinds}, ${icons}, ${colors}, ${savings}, ${cardGroups})`,
   );
-  const parents = texts(children.map((child) => child.parent ?? ""));
+  const parents = texts(children.map((child) => child.parent));
   const childNames = texts(children.map((child) => child.name));
   const childKinds = texts(children.map((child) => child.kind));
   const childIcons = texts(children.map((child) => child.icon));
