@@ -61,10 +61,8 @@ export const cardGroup = async (db: Executor, userId: string): Promise<string> =
 export const listCategories = (db: Executor, userId: string, includeSystem: boolean): Promise<Category[]> =>
   repository.listCategories(db, userId, includeSystem);
 
-/**
- * D26. ponytail: color uniqueness across kinds lives only here (`categories_top_color_idx` is per kind); concurrent
- * writes in two kinds can share a color. Upgrade: a per-user advisory lock.
- */
+// D26. ponytail: color uniqueness across kinds lives only here (`categories_top_color_idx` is per kind); concurrent
+// writes in two kinds can share a color. Upgrade: a per-user advisory lock.
 const fitGroupColor = async (db: Executor, userId: string, parentId: string): Promise<void> => {
   const parent = await active(db, userId, parentId, true);
   const kinds = [...(await repository.childKinds(db, userId, parentId)), parent.kind];

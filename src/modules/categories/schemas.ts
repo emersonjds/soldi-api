@@ -6,7 +6,6 @@ import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 
 export const categoryKind = z.enum(["income", "bill", "daily"]).meta({ id: "CategoryKind" });
 
-/** A JSON number is refused. */
 const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
 const calendarDate = z.string().meta({ format: "date" });
