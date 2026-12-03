@@ -1,6 +1,7 @@
 import { monthOf, yearOf } from "../../shared/calendar/calendar.ts";
 import { AppError } from "../../shared/http/problem.ts";
 import { Money, percent, roundMoney } from "../../shared/money/money.ts";
+import { byName } from "../../shared/text/text.ts";
 import type { Cofrinho, Cofrinhos, NextContribution } from "./schemas.ts";
 
 /** `Economia` itself (`parent`) or one of its active subcategories, with its balance. */
@@ -46,12 +47,6 @@ export const cofrinho = (row: Balance, today: string): Cofrinho => {
   };
 };
 
-/** By code unit, not by locale. */
-const byText = (left: string, right: string): number => {
-  if (left < right) return -1;
-  return left > right ? 1 : 0;
-};
-
 export const cofrinhos = (
   rows: Balance[],
   savedThisMonth: string,
@@ -63,10 +58,7 @@ export const cofrinhos = (
   items: rows
     .filter((row) => !row.parent || new Money(row.balance).gt(0))
     .map((row) => ({ ...cofrinho(row, today), next_contribution: next.get(row.category_id) ?? null }))
-    .sort(
-      (left, right) =>
-        Number(left.done) - Number(right.done) || byText(left.name.toLowerCase(), right.name.toLowerCase()),
-    ),
+    .sort((left, right) => Number(left.done) - Number(right.done) || byName(left.name, right.name)),
 });
 
 export const notACofrinho = (): AppError =>
