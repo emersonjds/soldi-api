@@ -5,7 +5,6 @@ import { applySettings } from "../settings/service.ts";
 import * as repository from "./repository.ts";
 import type { Onboarding, User } from "./schemas.ts";
 
-/** Opening balance, first bills and `onboarded_at`, all or nothing. */
 export const completeOnboarding = async (db: Database, userId: string, input: Onboarding): Promise<User> => {
   const bills = input.bills ?? [];
   if (bills.length > 50) throw AppError.invalid("bills", "must have at most 50 bills");
