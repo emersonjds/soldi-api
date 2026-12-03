@@ -708,6 +708,48 @@ describe("cofrinho entries", () => {
     expect(await balanceOf(reserva)).toBe("90.00");
   });
 
+  it("sol194_a_resgate_keeps_its_kind_and_category", async () => {
+    const today = todaySaoPaulo();
+    const user = await opened("ana@example.com", `${today.slice(0, 7)}-01`);
+    const reserva = await createReserva(user);
+    await deposit(user, reserva, today, "500");
+    const resgate = `${TRANSACTIONS}/${await withdraw(user, reserva, today, "200")}`;
+    const aluguel = await categoryId(user, "Aluguel");
+    const salario = await categoryId(user, "Salário");
+
+    const refused = [
+      [await user.patch(resgate, { kind: "bill", category_id: aluguel }), "kind"],
+      [await user.patch(resgate, { category_id: salario }), "category_id"],
+    ] as const;
+
+    for (const [{ status, body: problem }, field] of refused) {
+      expect(status, JSON.stringify(problem)).toBe(422);
+      expect(firstField(problem)).toBe(field);
+    }
+    const kept = await user.patch(resgate, { kind: "income", category_id: await categoryId(user, "Resgate") });
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+    expect(await balanceOf(reserva)).toBe("300.00");
+  });
+
+  it("sol194_resgate_takes_only_a_cofrinho_resgate", async () => {
+    const today = todaySaoPaulo();
+    const user = await opened("ana@example.com", `${today.slice(0, 7)}-01`);
+    const resgate = await categoryId(user, "Resgate");
+    const typed = await user.post(TRANSACTIONS, { date: today, amount: "100", kind: "income", category_id: resgate });
+    const { body: entry } = await user.post(TRANSACTIONS, {
+      date: today,
+      amount: "100",
+      kind: "income",
+      category_id: await categoryId(user, "Salário"),
+    });
+
+    for (const { status, body: problem } of [typed, await user.patch(uri(entry), { category_id: resgate })]) {
+      expect(status, JSON.stringify(problem)).toBe(422);
+      expect(firstField(problem)).toBe("category_id");
+    }
+    expect(await count(user, "all")).toBe(1);
+  });
+
   it("d58_a_write_that_leaves_a_cofrinho_negative_on_any_day_changes_nothing", async () => {
     const today = todaySaoPaulo();
     const firstOfMonth = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
