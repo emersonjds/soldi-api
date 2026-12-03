@@ -138,7 +138,7 @@ const slash56 = (ip: string): string => {
 export const clientIp = (headers: IncomingHttpHeaders, peer: string | undefined): string | undefined => {
   const header = headers["x-forwarded-for"];
   const lastLine = Array.isArray(header) ? header.at(-1) : header;
-  // Rust's `HeaderValue::to_str` refuses a value with a byte outside tab and 0x20..=0x7E; the peer is used then.
+  // A value with a byte outside tab and 0x20..=0x7E falls back to the peer, as the contract does.
   const visibleLine = lastLine !== undefined && /^[\t\x20-\x7e]*$/.test(lastLine) ? lastLine : undefined;
   const lastAddress = visibleLine?.split(",").at(-1)?.trim();
   const ip =

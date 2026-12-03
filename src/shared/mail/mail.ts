@@ -12,7 +12,6 @@ export type Mailer = { kind: "log" } | { kind: "resend"; apiKey: string; from: s
 
 export const recordingMailer = (): RecordingMailer => ({ kind: "recording", sent: [], tasks: [] });
 
-/** Waits for every tracked task, then returns what was sent so far. */
 export const sentMessages = async (mailer: RecordingMailer): Promise<Message[]> => {
   await Promise.allSettled(mailer.tasks.splice(0));
   return [...mailer.sent];
