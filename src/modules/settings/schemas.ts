@@ -5,7 +5,6 @@ import { isCalendarDate } from "../../shared/today/today.ts";
 
 export const currency = z.enum(["BRL", "USD", "GBP", "EUR"]).meta({ id: "Currency" });
 
-/** A JSON number is refused. */
 export const decimal = z.string().refine(isDecimal, { message: "must be a decimal string" });
 
 const calendarDate = z.string().meta({ format: "date" });

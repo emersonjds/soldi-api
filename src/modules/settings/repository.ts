@@ -23,7 +23,7 @@ const settingsColumns = {
 export const findSettings = async (db: Executor, userId: string): Promise<Settings> =>
   expectRow(await db.select(settingsColumns).from(settings).where(eq(settings.userId, userId)).for("update"));
 
-/** R-S2: the Diário from `from` to `to`, card spends out exactly like `flows_by_day` (D28). */
+/** R-S2: card spends out exactly like `flowsByDay` (D28). */
 export const cashDaily = async (db: Executor, userId: string, from: string, to: string): Promise<string> => {
   const [row] = await db
     .select({ total: sql<string>`COALESCE(SUM(${transactions.amount}), 0)` })
