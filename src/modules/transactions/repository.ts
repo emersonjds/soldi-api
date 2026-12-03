@@ -208,7 +208,6 @@ export const lockSeries = async (db: Executor, seriesId: string): Promise<void> 
 const inPeriod = (period: Period | null) =>
   period === null ? sql`true` : sql`date BETWEEN ${period.from} AND ${period.to}`;
 
-/** SOL-30: every date when `period` is `null`. */
 export const countPeriod = async (db: Executor, userId: string, period: Period | null): Promise<number> => {
   const { rows } = await db.execute<{ count: number }>(
     sql`SELECT count(*)::int AS count FROM transactions WHERE user_id = ${userId} AND ${inPeriod(period)}`,
@@ -224,7 +223,6 @@ export const periodSeries = async (db: Executor, userId: string, period: Period 
   return rows.map((row) => row.series_id);
 };
 
-/** SOL-30: every date when `period` is `null`. */
 export const deletePeriod = async (db: Executor, userId: string, period: Period | null): Promise<number> => {
   const { rowCount } = await db.execute(
     sql`DELETE FROM transactions WHERE user_id = ${userId} AND ${inPeriod(period)}`,
