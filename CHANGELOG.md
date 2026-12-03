@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+- soldi-api owns the contract now: `pnpm openapi` writes the document `/api/openapi.json` serves to `contract/openapi.json`, a freshness test fails when the two differ, and every release tag carries it. Components keep the 60 names the clients use. The frozen Rust copy and its normalizer are gone (SOL-222).
+- Production runs on soldi-api since 2026-12-02. `getsoldi.app` reaches it through soldi-web's Caddy over Railway's private network, and the Rust server stays idle as the rollback target (SOL-221).
+- `scripts/parity-compare.mjs` compares every read path of soldi-api and the Rust server byte for byte on one database. On the staging snapshot it found 0 differences in 868 answers (SOL-220).
+
 ## 0.17.6
 
 - `railway.json` fixes the Railway service config in the repo: Dockerfile builder, health check on `/api/health` with a 30 s timeout, restart on failure.

@@ -5,28 +5,30 @@ import { transactionResponse } from "../transactions/schemas.ts";
 
 const calendarDate = z.string().meta({ format: "date" });
 
-const tier = z.enum(["red", "light_red", "yellow", "light_green", "green"]);
+const tier = z.enum(["red", "light_red", "yellow", "light_green", "green"]).meta({ id: "Tier" });
 
 export const monthParams = z.object({ month: z.string() });
 
 export const faturaParams = z.object({ month: z.string(), card_id: uuidInput });
 
-export const updateMonthNoteBody = z.strictObject({ note: z.string() });
+export const updateMonthNoteBody = z.strictObject({ note: z.string() }).meta({ id: "UpdateMonthNote" });
 
-const daySchema = z.object({
-  date: calendarDate,
-  income: z.string(),
-  withdrawn: z.string(),
-  bills: z.string(),
-  daily: z.string(),
-  previsto: z.string(),
-  balance: z.string(),
-  tier,
-  projected_balance: z.string(),
-  projected_tier: tier,
-  is_today: z.boolean(),
-  is_future: z.boolean(),
-});
+const daySchema = z
+  .object({
+    date: calendarDate,
+    income: z.string(),
+    withdrawn: z.string(),
+    bills: z.string(),
+    daily: z.string(),
+    previsto: z.string(),
+    balance: z.string(),
+    tier,
+    projected_balance: z.string(),
+    projected_tier: tier,
+    is_today: z.boolean(),
+    is_future: z.boolean(),
+  })
+  .meta({ id: "Day" });
 
 const billOfMonthSchema = z.object({
   bill_id: uuid,
@@ -47,12 +49,14 @@ const billOfMonthSchema = z.object({
   skipped: z.boolean(),
 });
 
-export const totalsSchema = z.object({
-  income: z.string(),
-  spent: z.string(),
-  saved: z.string(),
-  performance: z.string(),
-});
+export const totalsSchema = z
+  .object({
+    income: z.string(),
+    spent: z.string(),
+    saved: z.string(),
+    performance: z.string(),
+  })
+  .meta({ id: "Totals" });
 
 const savingsSchema = z.object({ saved: z.string(), rate_pct: z.string().nullable() });
 
@@ -73,29 +77,39 @@ const monthViewSchema = z.object({
 });
 
 /** utoipa leaves the `Option` fields out of `required`; they are always sent, `null` when unset. */
-export const monthViewResponse = z.object({
-  ...monthViewFields,
-  bills_of_month: z.array(
-    billOfMonthSchema.partial({ transaction_id: true, lands_on: true, installment: true, installments: true }),
-  ),
-  savings: savingsSchema.partial({ rate_pct: true }),
-});
+export const monthViewResponse = z
+  .object({
+    ...monthViewFields,
+    bills_of_month: z.array(
+      billOfMonthSchema
+        .partial({ transaction_id: true, lands_on: true, installment: true, installments: true })
+        .meta({ id: "BillOfMonth" }),
+    ),
+    savings: savingsSchema.partial({ rate_pct: true }).meta({ id: "MonthSavings" }),
+  })
+  .meta({ id: "MonthView" });
 
-const faturaAheadSchema = z.object({ month: z.string(), total: z.string() });
+const faturaAheadSchema = z.object({ month: z.string(), total: z.string() }).meta({ id: "FaturaAhead" });
 
-export const cardFaturaResponse = z.object({
-  month: z.string(),
-  total: z.string(),
-  carried: z.string(),
-  paid: z.string(),
-  entries: z.array(transactionResponse),
-  ahead: z.array(faturaAheadSchema),
-});
+export const cardFaturaResponse = z
+  .object({
+    month: z.string(),
+    total: z.string(),
+    carried: z.string(),
+    paid: z.string(),
+    entries: z.array(transactionResponse),
+    ahead: z.array(faturaAheadSchema),
+  })
+  .meta({ id: "CardFatura" });
 
-export const forecastResponse = z.object({
-  today: calendarDate,
-  days: z.array(z.object({ date: calendarDate, projected_balance: z.string(), projected_tier: tier })),
-});
+export const forecastResponse = z
+  .object({
+    today: calendarDate,
+    days: z.array(
+      z.object({ date: calendarDate, projected_balance: z.string(), projected_tier: tier }).meta({ id: "ForecastDay" }),
+    ),
+  })
+  .meta({ id: "Forecast" });
 
 export type Tier = z.infer<typeof tier>;
 export type Day = z.infer<typeof daySchema>;
