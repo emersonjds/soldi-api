@@ -1,34 +1,44 @@
 import { z } from "zod";
 
-export const signUpBody = z.strictObject({
-  email: z.string(),
-  name: z.string().nullable().optional(),
-  password: z.string(),
-});
+export const signUpBody = z
+  .strictObject({
+    email: z.string(),
+    name: z.string().nullable().optional(),
+    password: z.string(),
+  })
+  .meta({ id: "SignUp" });
 
-export const signInBody = z.strictObject({ email: z.string(), password: z.string() });
+export const signInBody = z.strictObject({ email: z.string(), password: z.string() }).meta({ id: "SignIn" });
 
-export const updateMeBody = z.strictObject({ name: z.string() });
+export const updateMeBody = z.strictObject({ name: z.string() }).meta({ id: "UpdateMe" });
 
-export const changePasswordBody = z.strictObject({ current_password: z.string(), new_password: z.string() });
+export const changePasswordBody = z
+  .strictObject({ current_password: z.string(), new_password: z.string() })
+  .meta({ id: "ChangePassword" });
 
-export const deleteAccountBody = z.strictObject({ password: z.string() });
+export const deleteAccountBody = z.strictObject({ password: z.string() }).meta({ id: "DeleteAccount" });
 
-export const requestPasswordResetBody = z.strictObject({ email: z.string() });
+export const requestPasswordResetBody = z.strictObject({ email: z.string() }).meta({ id: "RequestPasswordReset" });
 
-export const confirmPasswordResetBody = z.strictObject({ token: z.string(), new_password: z.string() });
+export const confirmPasswordResetBody = z
+  .strictObject({ token: z.string(), new_password: z.string() })
+  .meta({ id: "ConfirmPasswordReset" });
 
-export const confirmEmailVerificationBody = z.strictObject({ token: z.string() });
+export const confirmEmailVerificationBody = z
+  .strictObject({ token: z.string() })
+  .meta({ id: "ConfirmEmailVerification" });
 
-export const userResponse = z.object({
-  // The Rust contract states the format without a pattern; `z.uuid()` would add one.
-  id: z.string().meta({ format: "uuid" }),
-  email: z.string(),
-  name: z.string(),
-  onboarded: z.boolean(),
-  tour_seen: z.boolean(),
-  email_verified: z.boolean(),
-});
+export const userResponse = z
+  .object({
+    // The Rust contract states the format without a pattern; `z.uuid()` would add one.
+    id: z.string().meta({ format: "uuid" }),
+    email: z.string(),
+    name: z.string(),
+    onboarded: z.boolean(),
+    tour_seen: z.boolean(),
+    email_verified: z.boolean(),
+  })
+  .meta({ id: "User" });
 
 export type User = z.infer<typeof userResponse>;
 
