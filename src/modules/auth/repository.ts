@@ -59,7 +59,7 @@ export const updateName = async (db: Executor, userId: string, name: string): Pr
 export const findPasswordHash = async (db: Executor, userId: string): Promise<string | null> =>
   expectRow(await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, userId))).passwordHash;
 
-/** False when the stored hash is no longer `checked`: another change got there first. */
+/** False when another change got there first. */
 export const updatePasswordHash = async (
   db: Executor,
   userId: string,
@@ -73,7 +73,7 @@ export const updatePasswordHash = async (
   return updated.rowCount === 1;
 };
 
-/** Every row of the user goes with it (FK cascades). False when the stored hash is no longer `checked`. */
+/** FK cascades. False when the stored hash is no longer `checked`. */
 export const deleteUser = async (db: Executor, userId: string, checked: string | null): Promise<boolean> => {
   const deleted = await db
     .delete(users)
@@ -94,12 +94,11 @@ export const insertPasswordReset = async (db: Executor, userId: string, tokenHas
   await db.insert(passwordResets).values({ userId, tokenHash });
 };
 
-/** Serializes link requests of one user until the transaction ends, so only one link stays live. */
+/** Only one link stays live. */
 export const lockPasswordResets = async (db: Executor, userId: string): Promise<void> => {
   await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('password_resets:' || ${userId}::text))`);
 };
 
-/** A live link of the user issued in the last 15 minutes. */
 export const hasRecentPasswordReset = async (db: Executor, userId: string): Promise<boolean> => {
   const { rows } = await db.execute<{ recent: boolean }>(
     sql`SELECT EXISTS (SELECT 1 FROM password_resets WHERE user_id = ${userId} AND expires_at > now()
@@ -116,7 +115,7 @@ export const passwordResetIsLive = async (db: Executor, tokenHash: Buffer): Prom
   return expectRow(rows).live;
 };
 
-/** Spends a live reset link; the owner's id, or `undefined` for an unknown, expired or used one. */
+/** `undefined` for an unknown, expired or used link. */
 export const takePasswordReset = async (db: Executor, tokenHash: Buffer): Promise<string | undefined> => {
   const [row] = await db
     .delete(passwordResets)
@@ -136,7 +135,7 @@ export const markEmailVerified = async (db: Executor, userId: string): Promise<v
     .where(eq(users.id, userId));
 };
 
-/** Serializes link requests of one user until the transaction ends, so only one link stays live. */
+/** Only one link stays live. */
 export const lockEmailVerifications = async (db: Executor, userId: string): Promise<void> => {
   await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('email_verifications:' || ${userId}::text))`);
 };
@@ -150,7 +149,7 @@ export const insertEmailVerification = async (db: Executor, userId: string, toke
   await db.insert(emailVerifications).values({ userId, tokenHash });
 };
 
-/** Spends a live verification link; the owner's id, or `undefined` for an unknown, expired or used one. */
+/** `undefined` for an unknown, expired or used link. */
 export const takeEmailVerification = async (db: Executor, tokenHash: Buffer): Promise<string | undefined> => {
   const [row] = await db
     .delete(emailVerifications)
@@ -168,7 +167,6 @@ export const insertTrustedDevice = async (db: Executor, userId: string, tokenHas
   );
 };
 
-/** The device belongs to the account with this e-mail and is younger than `DEVICE_DAYS`. */
 export const deviceIsTrusted = async (db: Executor, email: string, tokenHash: Buffer): Promise<boolean> => {
   const { rows } = await db.execute<{ trusted: boolean }>(
     sql`SELECT EXISTS (
@@ -200,7 +198,6 @@ export const deleteSession = async (db: Executor, user: CurrentUser): Promise<vo
   await db.delete(sessions).where(and(eq(sessions.id, user.sessionId), eq(sessions.userId, user.id)));
 };
 
-/** Every session of the user except the one that made the request. */
 export const deleteOtherSessions = async (db: Executor, user: CurrentUser): Promise<void> => {
   await db.delete(sessions).where(and(eq(sessions.userId, user.id), ne(sessions.id, user.sessionId)));
 };
@@ -209,7 +206,7 @@ export const deleteAllSessions = async (db: Executor, userId: string): Promise<v
   await db.delete(sessions).where(eq(sessions.userId, userId));
 };
 
-/** From `settings::repo::insert_defaults`; stays here because sign-up runs it in its own transaction and slices do not import each other's repositories. */
+/** Here because sign-up runs it in its own transaction and slices do not import each other's repositories. */
 export const insertDefaultSettings = async (db: Executor, userId: string): Promise<void> => {
   await db.insert(settings).values({ userId, openingDate: todaySaoPaulo() });
 };
@@ -218,7 +215,7 @@ export const insertDefaultSettings = async (db: Executor, userId: string): Promi
 const texts = (values: readonly string[]) => sql`${sql.param(values)}::text[]`;
 const bools = (values: readonly boolean[]) => sql`${sql.param(values)}::bool[]`;
 
-/** `categories::repo::seed` with `categories::domain::defaults()`: top-levels first, then the subcategories joined on their parent's name. Stays here because sign-up runs it in its own transaction and slices do not import each other's repositories. */
+/** Top-levels first, then the subcategories joined on their parent's name; here for the reason above. */
 export const insertDefaultCategories = async (db: Executor, userId: string): Promise<void> => {
   const seeds = defaults();
   const tops = seeds.filter((seed) => seed.parent === null);
