@@ -27,11 +27,7 @@ const exists = async (db: Executor, query: SQL): Promise<boolean> => {
   return rows[0]?.exists === true;
 };
 
-/**
- * Active categories: income, then bills, then daily; within a kind by parent name, each parent followed by its
- * subcategories by name. A subcategory of another kind than its parent sits in its own kind's section. `Resgate`
- * only with `includeSystem`.
- */
+/** Income, bills, daily; each parent then its subcategories by name, in their own kind's section. `Resgate` only with `includeSystem`. */
 export const listCategories = async (db: Executor, userId: string, includeSystem: boolean): Promise<Category[]> => {
   const { rows } = await db.execute<Category>(sql`
     SELECT c.id, c.name, c.kind, c.icon, c.color, c.parent_id, c.is_savings, c.is_card_group, c.target,
@@ -45,10 +41,7 @@ export const listCategories = async (db: Executor, userId: string, includeSystem
   return rows;
 };
 
-/**
- * The user's active category; `locked` takes `FOR NO KEY UPDATE`, so a concurrent child create, move or recolor of
- * this parent waits, and a later recolor of it cannot deadlock on a share lock.
- */
+/** `locked` takes `FOR NO KEY UPDATE`: concurrent child writes wait and a later recolor cannot deadlock on a share lock. */
 export const findActive = async (
   db: Executor,
   userId: string,
@@ -72,7 +65,7 @@ export const savings = async (db: Executor, userId: string, kind: CategoryKind):
       .where(and(eq(categories.userId, userId), eq(categories.kind, kind), eq(categories.isSavings, true))),
   );
 
-/** The user's category, archived too unless `active`, share-locked so a concurrent kind change finishes first. */
+/** Share-locked so a concurrent kind change finishes first. */
 export const findShared = async (
   db: Executor,
   userId: string,
@@ -95,10 +88,7 @@ export const hasChildren = (db: Executor, userId: string, id: string): Promise<b
 export const hasEntries = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM transactions WHERE user_id = ${userId} AND category_id = ${id}`);
 
-/**
- * D26: colors of the user's active top-levels that show in any of `kinds` (own kind or an active subcategory's),
- * `except` left out both as a top-level and as a subcategory.
- */
+/** D26: `except` left out both as a top-level and as a subcategory. */
 export const topColors = async (
   db: Executor,
   userId: string,
@@ -116,7 +106,6 @@ export const topColors = async (
   return rows.map((row) => row.color);
 };
 
-/** The kinds of the category's active subcategories. */
 export const childKinds = async (db: Executor, userId: string, id: string): Promise<CategoryKind[]> => {
   const { rows } = await db.execute<{ kind: CategoryKind }>(sql`
     SELECT DISTINCT kind FROM categories WHERE user_id = ${userId} AND parent_id = ${id} AND archived_at IS NULL`);
@@ -168,7 +157,6 @@ export type CategoryChange = {
   note?: string | null | undefined;
 };
 
-/** `undefined` when no active category of the user has this id. */
 export const updateCategory = async (
   db: Executor,
   userId: string,
@@ -192,7 +180,7 @@ export const updateCategory = async (
   return row;
 };
 
-/** Archives the category with its subcategories in one statement; false when no active category of the user has this id. */
+/** With its subcategories, in one statement. */
 export const archiveCategory = async (db: Executor, userId: string, id: string): Promise<boolean> => {
   const { rows } = await db.execute<{ archived: boolean }>(sql`
     WITH parent AS (
@@ -206,7 +194,6 @@ export const archiveCategory = async (db: Executor, userId: string, id: string):
   return rows[0]?.archived === true;
 };
 
-/** Whether an active category of `kind` other than `id` already has the category's name. */
 export const nameTaken = (db: Executor, userId: string, id: string, kind: CategoryKind): Promise<boolean> =>
   exists(
     db,
@@ -216,21 +203,18 @@ export const nameTaken = (db: Executor, userId: string, id: string, kind: Catego
           AND lower(other.name) = lower(this.name) AND other.archived_at IS NULL`,
   );
 
-/** Whether an unarchived conta fixa, active or paused, points at the category itself. */
+/** Unarchived bills, paused included, of the category itself. */
 export const hasBills = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(
     db,
     sql`SELECT 1 FROM recurring_bills WHERE user_id = ${userId} AND category_id = ${id} AND archived_at IS NULL`,
   );
 
-/** D28: whether any entry of the category itself sits on a card. */
+/** D28 */
 export const hasCardEntries = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM transactions WHERE user_id = ${userId} AND category_id = ${id} AND card_id IS NOT NULL`);
 
-/**
- * Moves the category and every entry of its own to `kind`, wearing `color` when given; its subcategories keep theirs.
- * Kind and color change in one row write so the per-kind color index never sees the old color in the new kind.
- */
+/** Subcategories keep theirs; one row write so the per-kind color index never sees the old color in the new kind. */
 export const changeKind = async (
   db: Executor,
   userId: string,
@@ -247,7 +231,7 @@ export const changeKind = async (
     WHERE user_id = ${userId} AND category_id IN (SELECT id FROM moved)`);
 };
 
-/** The caller's active top-level pins by rank; archived or re-parented ones keep a stale rank until the next `setPins`. */
+/** Archived or re-parented pins keep a stale rank until the next `setPins`. */
 export const pins = async (db: Executor, userId: string): Promise<string[]> => {
   const rows = await db
     .select({ id: categories.id })
@@ -264,7 +248,6 @@ export const pins = async (db: Executor, userId: string): Promise<string[]> => {
   return rows.map((row) => row.id);
 };
 
-/** Serializes one user's pin writes until the transaction ends. */
 export const lockPins = async (db: Executor, userId: string): Promise<void> => {
   await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('pins:' || ${userId}::text, 0))`);
 };
@@ -288,7 +271,7 @@ export const setPins = async (db: Executor, userId: string, ids: string[]): Prom
     WHERE c.user_id = ${userId} AND c.id = p.id`);
 };
 
-/** Serializes one user's card-group lookups until the transaction ends: concurrent first cards share one group. */
+/** Concurrent first cards share one group. */
 export const lockCardGroup = async (db: Executor, userId: string): Promise<void> => {
   await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('card-group:' || ${userId}::text, 0))`);
 };
@@ -302,7 +285,7 @@ export const findCardGroup = async (db: Executor, userId: string): Promise<strin
   return firstId(rows);
 };
 
-/** D43: flags the active top-level `bill` named `Cartão` as the card group. */
+/** D43 */
 export const adoptCardGroup = async (db: Executor, userId: string): Promise<string | undefined> => {
   const { rows } = await db.execute<{ id: string }>(sql`
     UPDATE categories SET is_card_group = true, updated_at = now()
@@ -312,10 +295,7 @@ export const adoptCardGroup = async (db: Executor, userId: string): Promise<stri
   return firstId(rows);
 };
 
-/**
- * D43: a new top-level `Cartão` flagged as the card group, or a top-level `bill` of that name created since
- * `adoptCardGroup` flagged in its place; none when a subcategory holds the name.
- */
+/** D43: or a top-level `bill` of that name created since `adoptCardGroup`; none when a subcategory holds the name. */
 export const insertCardGroup = async (db: Executor, userId: string, color: string): Promise<string | undefined> => {
   const { rows } = await db.execute<{ id: string }>(sql`
     INSERT INTO categories (user_id, name, kind, icon, color, is_card_group)
