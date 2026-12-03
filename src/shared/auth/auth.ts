@@ -10,7 +10,6 @@ import { type Limiter, writeKeys } from "../limits/limits.ts";
 import { reportError } from "../observability/observability.ts";
 import { todaySaoPaulo } from "../today/today.ts";
 
-/** The signed-in caller, from the session cookie. */
 export type CurrentUser = { id: string; sessionId: string };
 
 /** The signed-in caller; D55: the bills auto-pay catch-up runs first, and its failure only logs. */
@@ -35,14 +34,14 @@ export const decorateCurrentUser = (app: FastifyInstance): void => {
   app.decorateRequest(CURRENT_USER, null);
 };
 
-/** Route `onRequest` hook: the caller is resolved before the body is read, as the Rust extractor runs before `JsonBody`. */
+/** Route `onRequest` hook: the caller is resolved before the body is read. */
 export const signedIn =
   (db: Executor, limiter: Limiter) =>
   async (request: FastifyRequest): Promise<void> => {
     request.setDecorator(CURRENT_USER, await currentUser(request, db, limiter));
   };
 
-/** Route `preParsing` hook for routes the Rust server gives no `JsonBody`: whatever body arrives is never parsed. */
+/** Route `preParsing` hook for body-less routes: whatever body arrives is never parsed. */
 export const ignoreBody: preParsingHookHandler = async (request, _reply, payload) => {
   delete request.headers["content-type"];
   delete request.headers["content-length"];
@@ -50,7 +49,6 @@ export const ignoreBody: preParsingHookHandler = async (request, _reply, payload
   return payload;
 };
 
-/** The caller resolved by `signedIn`. */
 export const userOf = (request: FastifyRequest): CurrentUser => request.getDecorator<CurrentUser>(CURRENT_USER);
 
 /** Answers 403 to cross-site browser writes before any handler runs. */
