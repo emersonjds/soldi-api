@@ -50,7 +50,6 @@ const emailTaken = (error: unknown): AppError => {
     : appError;
 };
 
-/** Settings and default categories come in the same transaction. */
 export const signUp = async (db: Database, input: SignUp): Promise<SignedIn> => {
   const email = normalizeEmail(input.email);
   const name = displayName(input.name, email);
