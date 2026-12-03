@@ -3,6 +3,7 @@
 // it mints a one-hour session per user, GETs the same paths from both servers, compares status and bytes, and
 // deletes the sessions. Only paths, counts and the JSON location of a difference are printed, never values.
 import { createHash, randomBytes } from "node:crypto";
+
 import pg from "/app/node_modules/pg/lib/index.js";
 
 const servers = {
@@ -56,7 +57,9 @@ const firstDifference = (left, right, location = "$") => {
 
 const describe = (apiText, rustText) => {
   try {
-    return firstDifference(JSON.parse(apiText), JSON.parse(rustText)) ?? "same JSON, different bytes (key order or spacing)";
+    return (
+      firstDifference(JSON.parse(apiText), JSON.parse(rustText)) ?? "same JSON, different bytes (key order or spacing)"
+    );
   } catch {
     return "not JSON on one side";
   }
@@ -72,10 +75,10 @@ try {
   for (const [index, user] of users.entries()) {
     const token = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(token).digest();
-    await client.query("INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [
-      user.id,
-      tokenHash,
-    ]);
+    await client.query(
+      "INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')",
+      [user.id, tokenHash],
+    );
     minted.push(tokenHash);
     for (const path of paths) {
       const [api, rust] = await Promise.all(
