@@ -37,7 +37,13 @@ export const buildApp = async ({
   mailer = { kind: "log" },
   publicUrl = "http://localhost:8080",
 }: AppOptions) => {
-  const app = Fastify({ logger, disableRequestLogging: true, bodyLimit: 2 * 1024 * 1024, handlerTimeout: 30_000 });
+  const app = Fastify({
+    logger,
+    disableRequestLogging: true,
+    bodyLimit: 2 * 1024 * 1024,
+    handlerTimeout: 30_000,
+    requestTimeout: 30_000,
+  });
   // Awaited: it compresses only routes declared after it loads.
   await app.register(fastifyCompress, { threshold: 32 });
   registerProblemHandlers(app);
