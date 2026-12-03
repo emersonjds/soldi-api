@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.2
+
+- Comments in `src/` cut from about 8% to 4.3% of lines: what is left is external constraints, quirks and decision references. No behavior or contract change (SOL-243).
+- The default category seed is built from objects with named fields by one `seed()` builder, and a subcategory whose parent is missing throws instead of getting an empty color. A snapshot test pins all 41 seed rows.
+- `period()` returns named `{ from, to }` bounds and the category goal check takes named fields instead of positional booleans.
+
 ## 0.18.1
 
 - A resgate keeps its kind and category: a PATCH that turns it into a Saída or moves it out of Resgate answers 422 instead of leaving the cofrinho and Guardado out of step. `Resgate` takes only the resgates the Cofrinhos screen writes; an Entrada typed straight into it, or moved into it, answers 422 (SOL-194).
