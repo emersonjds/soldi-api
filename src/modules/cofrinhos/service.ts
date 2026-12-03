@@ -1,4 +1,4 @@
-import { firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
+import { firstOf, latest, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { AppError } from "../../shared/http/problem.ts";
@@ -20,7 +20,7 @@ export const listCofrinhos = async (db: Database, userId: string, month: string 
   const first = month === undefined ? firstOf(today) : parseMonth(month);
   const { opening_date: opening } = await getSettings(db, userId);
   const rows = await repository.balances(db, userId, opening, today);
-  const savedThisMonth = await saved(db, userId, first, monthEnd(first));
+  const savedThisMonth = await saved(db, userId, latest(first, opening), monthEnd(first));
   const next = await repository.nextContributions(db, userId, today);
   return cofrinhos(rows, savedThisMonth, next, today);
 };
