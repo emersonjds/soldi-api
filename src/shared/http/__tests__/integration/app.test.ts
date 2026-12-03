@@ -64,6 +64,16 @@ describe("app", () => {
     }
   });
 
+  it("api answers are not stored by any cache, except the health check and the docs", async () => {
+    const app = await buildTestApp();
+    const cacheControlOf = async (url: string) => (await app.inject({ method: "GET", url })).headers["cache-control"];
+
+    expect(await cacheControlOf("/api/auth/me")).toBe("no-store");
+    expect(await cacheControlOf("/api/nothing")).toBe("no-store");
+    expect(await cacheControlOf("/api/health")).toBeUndefined();
+    expect(await cacheControlOf("/api/docs/")).toBeUndefined();
+  });
+
   it("the_contract_and_its_docs_are_served", async () => {
     const app = await buildTestApp();
     const spec = await app.inject({ method: "GET", url: "/api/openapi.json" });

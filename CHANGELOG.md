@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.4
+
+- Every `/api` answer except `/api/health` and `/api/docs` now carries `Cache-Control: no-store`, so balances, entries and the profile never stay in a shared device's or an intermediate cache after sign-out (SOL-238).
+
 ## 0.18.3
 
 - A client now has 30 s to send a whole request, the same budget as the handler; a slower one gets 408 and the socket closes, so a slowloris-style client can no longer hold sockets open even without Railway's edge in front (SOL-237).

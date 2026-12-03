@@ -21,7 +21,12 @@ const securityHeaders = {
 export const setSecurityHeaders: onSendHookHandler = (request, reply, payload, done) => {
   const [path = ""] = request.url.split("?");
   const json = (path === "/api" || path.startsWith("/api/")) && !path.startsWith("/api/docs");
-  const headers = { ...securityHeaders, "content-security-policy": json ? jsonPolicy : pagesPolicy };
+  const headers = {
+    ...securityHeaders,
+    "content-security-policy": json ? jsonPolicy : pagesPolicy,
+    // SOL-238: balances and profile answers never stay in a shared device's or intermediate cache.
+    ...(json && path !== "/api/health" && { "cache-control": "no-store" }),
+  };
   for (const [name, value] of Object.entries(headers)) {
     if (!reply.hasHeader(name)) reply.header(name, value);
   }
