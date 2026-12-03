@@ -510,6 +510,20 @@ describe("cofrinhos", () => {
     expect(await count(user, "all")).toBe(1);
   });
 
+  it("saved_this_month_starts_at_the_opening_date_like_the_months_guardado", async () => {
+    const { user, today, reserva } = await setup();
+    const lastMonth = addMonths(firstOf(today), -1);
+    await openAt(user, "0", lastMonth);
+    await deposit(user, reserva, lastMonth, "300");
+    expect((await user.patch("/api/settings", { opening_date: `${lastMonth.slice(0, 8)}02` })).status).toBe(200);
+
+    const { body: cofrinhos } = await user.get(`${COFRINHOS}?month=${lastMonth.slice(0, 7)}`);
+    const { body: month } = await user.get(`/api/months/${lastMonth.slice(0, 7)}`);
+
+    expect(month.savings).toMatchObject({ saved: "0.00" });
+    expect(cofrinhos.saved_this_month).toBe("0.00");
+  });
+
   it("d58_a_cofrinho_negative_from_old_data_still_takes_deposits_and_fixes", async () => {
     const { user, today, reserva } = await setup();
     await deposit(user, reserva, today, "500");
