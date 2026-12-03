@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- A resgate keeps its kind and category: a PATCH that turns it into a Saída or moves it out of Resgate answers 422 instead of leaving the cofrinho and Guardado out of step. `Resgate` takes only the resgates the Cofrinhos screen writes; an Entrada typed straight into it, or moved into it, answers 422 (SOL-194).
+
 ## 0.18.0
 
 - soldi-api owns the contract now: `pnpm openapi` writes the document `/api/openapi.json` serves to `contract/openapi.json`, a freshness test fails when the two differ, and every release tag carries it. Components keep the 60 names the clients use. The frozen Rust copy and its normalizer are gone (SOL-222).
