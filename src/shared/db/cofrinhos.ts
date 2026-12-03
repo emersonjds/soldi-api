@@ -32,7 +32,6 @@ export const checkLowest = (before: LowestDays, after: LowestDays): void => {
   if (worse) throw AppError.rule("insufficient-cofrinho", "The cofrinho would hold less than nothing on some day.");
 };
 
-/** D58 */
 export const checkResgateDate = (date: string, today: string): void => {
   if (date > today) throw AppError.rule("future-resgate", "A resgate is dated today or earlier.");
 };
