@@ -6,7 +6,7 @@ type KnownPath = { segments: string[]; methods: string[] };
 
 const CATCH_ALL = "*";
 
-/** matchit's rank of a segment: a static segment wins over a parameter, a parameter over a wildcard. */
+/** A static segment wins over a parameter, a parameter over a wildcard. */
 const rankOf = (segment: string): string => {
   if (segment === CATCH_ALL) return "0";
   return segment.startsWith(":") ? "1" : "2";
@@ -29,10 +29,7 @@ const routeOf = (knownPaths: Map<string, KnownPath>, path: string): KnownPath | 
   return candidates.sort((left, right) => rank(right).localeCompare(rank(left)))[0];
 };
 
-/**
- * axum's router: a known path without the method is an empty 405 listing the path's methods in registration order,
- * `GET` bringing `HEAD`; anything else is the 404 problem, compressed like any reply and read without its body.
- */
+/** A known path without the method: an empty 405 listing its methods in registration order, `GET` bringing `HEAD`; else the 404 problem. */
 export const registerFallbacks = (app: FastifyInstance): void => {
   const knownPaths = new Map<string, KnownPath>();
   app.addHook("onRoute", ({ url, method, routePath, prefixTrailingSlash }) => {
@@ -42,7 +39,7 @@ export const registerFallbacks = (app: FastifyInstance): void => {
     for (const routeUrl of urls) {
       const known = knownPaths.get(routeUrl) ?? { segments: routeUrl.split("/"), methods: [] };
       const methods = [method].flat();
-      // @fastify/static declares `["HEAD", "GET"]`; axum's `get` lists `GET,HEAD`.
+      // @fastify/static declares `["HEAD", "GET"]`; the contract lists `GET,HEAD`.
       const ordered = methods.filter((name) => name !== "HEAD" || !methods.includes("GET"));
       for (const routeMethod of ordered.flatMap((name) => (name === "GET" ? ["GET", "HEAD"] : [name]))) {
         if (!known.methods.includes(routeMethod)) known.methods.push(routeMethod);
@@ -50,7 +47,7 @@ export const registerFallbacks = (app: FastifyInstance): void => {
       knownPaths.set(routeUrl, known);
     }
   });
-  // Scans matched routes too: find-my-way sends `PATCH /api/categories/pins` to `:id`, matchit to `pins` (405).
+  // Scans matched routes too: find-my-way sends `PATCH /api/categories/pins` to `:id`; the contract answers 405.
   app.addHook("onRequest", async (request, reply) => {
     const [path = ""] = request.url.split("?");
     const known = routeOf(knownPaths, path);

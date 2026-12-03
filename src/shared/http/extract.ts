@@ -3,14 +3,14 @@ import { z } from "zod";
 
 import { AppError } from "./problem.ts";
 
-/** axum's `json_content_type`: `application/json` or any `application/*+json` (the suffix after the last `+`). */
+/** `application/json` or any `application/*+json`. */
 export const JSON_SUFFIX = /^application\/[a-z0-9][^;]*\+json(;|$)/;
 
-/** axum's `Json` checks the content type before reading, so a body-less request without one is a 400 too. */
+/** Checked before reading, so a body-less request without one is a 400 too. */
 export const requireJsonContentType: preValidationHookHandler = async (request) => {
   const { body, params } = request.routeOptions.schema ?? {};
   if (body === undefined || request.headers["content-type"] !== undefined) return;
-  // axum extracts `Path` before `Json`: a bad path is left to Fastify's params validation, which answers first.
+  // A bad path is left to Fastify's params validation, which answers first.
   if (params instanceof z.ZodType && !params.safeParse(request.params).success) return;
   throw AppError.badRequest("Expected request with `Content-Type: application/json`");
 };

@@ -4,12 +4,8 @@ import { faturaDue, firstOf } from "../calendar/calendar.ts";
 import { AppError, expectRow } from "../http/problem.ts";
 import type { Executor } from "./client.ts";
 
-/**
- * D28, D30b (`bills::repo::{find_card, find_any_card, paid_in}`, `bills::service::check_fatura_open`): cards and their
- * faturas. Shared because transactions checks them and bills, which imports transactions, owns them.
- */
+/** D28, D30b. Shared because transactions checks cards and bills, which imports transactions, owns them. */
 
-/** One of the user's unarchived cards. */
 export const cardIsLive = async (db: Executor, userId: string, id: string): Promise<boolean> => {
   const { rows } = await db.execute<{ live: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM recurring_bills
@@ -17,7 +13,6 @@ export const cardIsLive = async (db: Executor, userId: string, id: string): Prom
   return expectRow(rows).live;
 };
 
-/** The user's card, archived or not. */
 const findAnyCard = async (
   db: Executor,
   userId: string,
@@ -29,7 +24,7 @@ const findAnyCard = async (
   return rows[0];
 };
 
-/** Whether the bill has a payment dated in one of `months` (each a month's first day). */
+/** `months` are first days. */
 export const paidIn = async (db: Executor, userId: string, id: string, months: string[]): Promise<boolean> => {
   const { rows } = await db.execute<{ paid: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM transactions
@@ -38,10 +33,10 @@ export const paidIn = async (db: Executor, userId: string, id: string, months: s
   return expectRow(rows).paid;
 };
 
-/** D30b: a paid fatura is frozen. */
+/** D30b */
 export const faturaPaid = (): AppError => AppError.rule("fatura-paid", "This fatura is already paid.");
 
-/** D30b: whether a spend on the card dated one of `dates` lands in a paid fatura. */
+/** D30b */
 export const faturaIsPaid = async (
   db: Executor,
   userId: string,
@@ -55,7 +50,7 @@ export const faturaIsPaid = async (
   return paidIn(db, userId, cardId, months);
 };
 
-/** D30b: refuses when a spend on the card dated one of `dates` lands in a paid fatura. */
+/** D30b */
 export const checkFaturaOpen = async (
   db: Executor,
   userId: string,
