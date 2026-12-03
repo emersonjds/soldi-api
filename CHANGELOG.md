@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.5
+
+- The categories report answers a share of a zero total as `"0.0"`, the same as the year report and every other percentage, instead of `"0"` (SOL-234).
+
 ## 0.18.4
 
 - Every `/api` answer except `/api/health` and `/api/docs` now carries `Cache-Control: no-store`, so balances, entries and the profile never stay in a shared device's or an intermediate cache after sign-out (SOL-238).
