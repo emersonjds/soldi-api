@@ -42,7 +42,6 @@ export type MonthBill = {
 
 export type Payment = { bill_id: string; transaction_id: string; amount: string; date: string };
 
-/** D56 */
 export type BillMonth = { bill_id: string; month: string; amount: string | null; skipped: boolean };
 
 /** `bill id|first day of the month` (D56). */
@@ -93,7 +92,6 @@ export const tier = (balance: Decimal, thresholds: Settings): Tier => {
   return "green";
 };
 
-/** D17 */
 type Unpaid = { bill: MonthBill; amount: Decimal; dueDate: string; landsOn: string };
 
 /** The earliest spend a fatura due on or after `opening` can hold (D28). */
