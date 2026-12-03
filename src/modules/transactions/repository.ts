@@ -4,6 +4,7 @@ import type { Executor } from "../../shared/db/client.ts";
 import { transactions } from "../../shared/db/schema.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import type { CategoryKind } from "../categories/schemas.ts";
+import type { Period } from "./domain.ts";
 import type { CreateTransaction, RepeatEvery, Transaction } from "./schemas.ts";
 
 type Row = {
@@ -204,11 +205,11 @@ export const lockSeries = async (db: Executor, seriesId: string): Promise<void> 
   await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${seriesId}::text, 0))`);
 };
 
-const inPeriod = (period: [string, string] | null) =>
-  period === null ? sql`true` : sql`date BETWEEN ${period[0]} AND ${period[1]}`;
+const inPeriod = (period: Period | null) =>
+  period === null ? sql`true` : sql`date BETWEEN ${period.from} AND ${period.to}`;
 
 /** SOL-30: every date when `period` is `null`. */
-export const countPeriod = async (db: Executor, userId: string, period: [string, string] | null): Promise<number> => {
+export const countPeriod = async (db: Executor, userId: string, period: Period | null): Promise<number> => {
   const { rows } = await db.execute<{ count: number }>(
     sql`SELECT count(*)::int AS count FROM transactions WHERE user_id = ${userId} AND ${inPeriod(period)}`,
   );
@@ -216,11 +217,7 @@ export const countPeriod = async (db: Executor, userId: string, period: [string,
 };
 
 /** SOL-67: in lock order. */
-export const periodSeries = async (
-  db: Executor,
-  userId: string,
-  period: [string, string] | null,
-): Promise<string[]> => {
+export const periodSeries = async (db: Executor, userId: string, period: Period | null): Promise<string[]> => {
   const { rows } = await db.execute<{ series_id: string }>(sql`
     SELECT DISTINCT series_id FROM transactions
     WHERE user_id = ${userId} AND series_id IS NOT NULL AND ${inPeriod(period)} ORDER BY 1`);
@@ -228,7 +225,7 @@ export const periodSeries = async (
 };
 
 /** SOL-30: every date when `period` is `null`. */
-export const deletePeriod = async (db: Executor, userId: string, period: [string, string] | null): Promise<number> => {
+export const deletePeriod = async (db: Executor, userId: string, period: Period | null): Promise<number> => {
   const { rowCount } = await db.execute(
     sql`DELETE FROM transactions WHERE user_id = ${userId} AND ${inPeriod(period)}`,
   );

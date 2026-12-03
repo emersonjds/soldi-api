@@ -134,14 +134,16 @@ export const checkPlainCategory = (category: Category): void => {
 };
 
 /** SOL-30: the inclusive dates of a `YYYY-MM` or a `YYYY` (years 2000 to 2100), or `null` for `all`. */
-export const period = (text: string): [string, string] | null => {
+export type Period = { from: string; to: string };
+
+export const period = (text: string): Period | null => {
   if (text === "all") return null;
   const monthly = /^\d{4}-(0[1-9]|1[0-2])$/.test(text);
   const year = yearOf(text);
   if (!(monthly || /^\d{4}$/.test(text)) || year < 2000 || year > 2100) {
     throw AppError.badRequest("period must be YYYY-MM, YYYY or all");
   }
-  return monthly ? [`${text}-01`, monthEnd(`${text}-01`)] : [`${text}-01-01`, `${text}-12-31`];
+  return monthly ? { from: `${text}-01`, to: monthEnd(`${text}-01`) } : { from: `${text}-01-01`, to: `${text}-12-31` };
 };
 
 const dayOf = (date: string): number => Number(date.slice(8, 10));
