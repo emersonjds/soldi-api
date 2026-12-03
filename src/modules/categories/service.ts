@@ -86,7 +86,12 @@ export const createCategory = (db: Database, userId: string, input: CreateCatego
     const parentId = input.parent_id ?? null;
     const parent = parentId === null ? undefined : await active(transaction, userId, parentId, true);
     if (parent !== undefined) checkParent(undefined, input.kind, false, parent);
-    checkGoal(isCofrinhoParent(parent), input.target ?? null, input.deadline ?? null, note !== null);
+    checkGoal({
+      isCofrinho: isCofrinhoParent(parent),
+      target: input.target ?? null,
+      deadline: input.deadline ?? null,
+      hasNote: note !== null,
+    });
     const color =
       parent?.color ??
       pickColor(input.color ?? undefined, await repository.topColors(transaction, userId, [input.kind], null));
@@ -166,7 +171,12 @@ export const updateCategory = (db: Database, userId: string, id: string, input: 
       color = pickColor(input.color ?? undefined, await repository.topColors(transaction, userId, kinds, id));
     }
     const cofrinho = isCofrinhoParent(parent);
-    checkGoal(cofrinho, input.target ?? null, input.deadline ?? null, typeof note === "string");
+    checkGoal({
+      isCofrinho: cofrinho,
+      target: input.target ?? null,
+      deadline: input.deadline ?? null,
+      hasNote: typeof note === "string",
+    });
     const goal = cofrinho
       ? { target: input.target, deadline: input.deadline, note }
       : { target: null, deadline: null, note: null };
