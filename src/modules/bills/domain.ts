@@ -5,7 +5,7 @@ import type { CreateBill, SetBillMonth } from "./schemas.ts";
 
 const inRange = (value: number, low: number, high: number): boolean => value >= low && value <= high;
 
-/** The bill with its name trimmed; error fields start with `prefix` (`"bills[2]."`). D28: a conta fixa has an amount and no closing day, a card the reverse. */
+/** Error fields start with `prefix` (`"bills[2]."`). D28: a conta fixa has an amount and no closing day, a card the reverse. */
 export const check = <Body extends CreateBill>(
   bill: Body,
   prefix: string,
@@ -50,7 +50,7 @@ export const checkPlan = (installments: number, lastMonth: string, thisMonth: st
   }
 };
 
-/** What a patch does to a bill's parcelas (D46). */
+/** D46 */
 export type PlanPatch = { kind: "keep" } | { kind: "drop" } | { kind: "set"; installments: number; lastMonth: string };
 
 /** D46: both absent keep the plan, both `null` drop it, both values set it. */
