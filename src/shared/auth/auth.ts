@@ -51,7 +51,6 @@ export const ignoreBody: preParsingHookHandler = async (request, _reply, payload
 
 export const userOf = (request: FastifyRequest): CurrentUser => request.getDecorator<CurrentUser>(CURRENT_USER);
 
-/** Answers 403 to cross-site browser writes before any handler runs. */
 export const rejectCrossSiteWrites: onRequestHookHandler = (request, _reply, done) => {
   const authority = request.headers[":authority"];
   const crossSite = isCrossSiteWrite(request.method, request.headers, Array.isArray(authority) ? undefined : authority);

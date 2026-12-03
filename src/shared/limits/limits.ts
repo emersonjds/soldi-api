@@ -130,11 +130,8 @@ const slash56 = (ip: string): string => {
   return new URL(`http://[${masked.join(":")}]`).hostname.slice(1, -1);
 };
 
-/**
- * The last `X-Forwarded-For` address, else the socket peer; IPv4-mapped addresses become IPv4 and IPv6 is cut to
- * its /56, one residential allocation. Railway's edge appends the address it saw, so earlier entries come from the
- * client and can be forged. A loopback client (local runs and e2e, never behind Railway) gets no IP key.
- */
+// The last `X-Forwarded-For` address (Railway's edge appends the one it saw; earlier ones can be forged), else the
+// socket peer; IPv4-mapped becomes IPv4, IPv6 is cut to its /56; a loopback client (local, e2e) gets no IP key.
 export const clientIp = (headers: IncomingHttpHeaders, peer: string | undefined): string | undefined => {
   const header = headers["x-forwarded-for"];
   const lastLine = Array.isArray(header) ? header.at(-1) : header;

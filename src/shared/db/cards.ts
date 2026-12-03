@@ -33,10 +33,8 @@ export const paidIn = async (db: Executor, userId: string, id: string, months: s
   return expectRow(rows).paid;
 };
 
-/** D30b */
 export const faturaPaid = (): AppError => AppError.rule("fatura-paid", "This fatura is already paid.");
 
-/** D30b */
 export const faturaIsPaid = async (
   db: Executor,
   userId: string,
@@ -50,7 +48,6 @@ export const faturaIsPaid = async (
   return paidIn(db, userId, cardId, months);
 };
 
-/** D30b */
 export const checkFaturaOpen = async (
   db: Executor,
   userId: string,
