@@ -5,7 +5,7 @@ import type { RepeatEvery } from "../transactions/schemas.ts";
 import type { Balance } from "./domain.ts";
 import type { NextContribution } from "./schemas.ts";
 
-/** `Economia` and its active subcategories with their balances from `opening` to `today` (D58). */
+/** D58: `Economia` and its active subcategories. */
 export const balances = async (db: Executor, userId: string, opening: string, today: string): Promise<Balance[]> => {
   const { rows } = await db.execute<Balance>(sql`
     SELECT c.id AS category_id, c.name, c.icon, c.color, c.target::text AS target, c.deadline::text AS deadline,
