@@ -16,11 +16,7 @@ import type {
   YearReport,
 } from "./schemas.ts";
 
-/**
- * A category's total in one month; `month` is its first day. `group_*` describe its top-level category: its parent,
- * or itself. `savings`: its category or its parent is `Economia`; `cofrinho`: the entry has a `cofrinho_id`;
- * `fatura_payment`: the entry pays a card's fatura.
- */
+/** `group_*`: the top-level (its parent, or itself); `savings`: it or its parent is `Economia`; `fatura_payment`: pays a card's fatura. */
 export type CategorySum = {
   category_id: string;
   name: string;
@@ -41,13 +37,13 @@ export type CategorySum = {
   fatura_payment: boolean;
 };
 
-/** One month's income without resgates, its Economia deposits and its resgates; `month` is its first day. */
+/** `income` without resgates; `month` is its first day. */
 export type MonthSaving = { month: string; income: string; deposited: string; withdrawn: string };
 
-/** The dates a year reads, both inclusive. */
+/** Both inclusive. */
 export type DateRange = { from: string; to: string };
 
-/** What an entry is to its month (D54). */
+/** D54 */
 type Flow = "income" | "spent" | "saved" | "withdrawn" | "ignored";
 
 export const flow = (sum: CategorySum): Flow => {
@@ -74,7 +70,7 @@ const groupId = (sum: CategorySum): string => sum.parent_id ?? sum.category_id;
 
 const isShare = (kind: Flow): boolean => kind === "spent" || kind === "income";
 
-/** Rust's `String` order for the ASCII and Latin names Soldi holds. */
+/** Plain code-unit order, not locale order. */
 const byText = (left: string, right: string): number => Number(left > right) - Number(left < right);
 
 const add = (map: Map<string, Decimal>, key: string, amount: Decimal | string) => {
@@ -83,7 +79,7 @@ const add = (map: Map<string, Decimal>, key: string, amount: Decimal | string) =
 
 const sumOf = (amounts: Decimal[]): Decimal => amounts.reduce((total, amount) => total.plus(amount), new Money(0));
 
-/** A year from 2000 to 2100 (SOL-30's bound). */
+/** SOL-30's bound. */
 export const parseYear = (text: string): number => {
   const year = Number(text);
   if (!/^\d{4}$/.test(text) || year < 2000 || year > 2100) {
@@ -92,14 +88,14 @@ export const parseYear = (text: string): number => {
   return year;
 };
 
-/** The dates `year` reads: from the opening date or January 1 to December 31; none before the opening or after today's year. */
+/** `null` before the opening or after today's year. */
 export const yearRange = (year: number, opening: string, today: string): DateRange | null => {
   const from = latest(`${year}-01-01`, opening);
   const to = `${year}-12-31`;
   return from <= to && year <= yearOf(today) ? { from, to } : null;
 };
 
-/** `yearRange` cut at the end of today's month (D31). */
+/** D31 */
 export const countedRange = (year: number, opening: string, today: string): DateRange | null => {
   const range = yearRange(year, opening, today);
   if (range === null) return null;
@@ -114,10 +110,7 @@ type GroupTotal = Omit<CategoryGroup, "amount" | "pct" | "previous_amount" | "de
   previous: Decimal;
 };
 
-/**
- * `sums` hold `month` and the month before it; only Gastos and Entradas (D54) are shares, one per category, and
- * categories without them in `month` are left out. `saved` is the month's Guardado.
- */
+/** `sums` hold `month` and the one before; only Gastos and Entradas (D54) are shares. */
 export const categoryReport = (month: string, sums: CategorySum[]): CategoryReport => {
   const saved = spending(sums.filter((sum) => sum.month === month)).saved;
   const merged = new Map<string, Merged>();
@@ -209,10 +202,7 @@ export const categoryReport = (month: string, sums: CategorySum[]): CategoryRepo
 
 const NO_SAVING = { income: "0", deposited: "0", withdrawn: "0" };
 
-/**
- * Every month of `range`, newest first, the ones without entries at zero. Months after today's are a forecast of the
- * entries already dated there (D16), left out of the totals.
- */
+/** Newest first, empty months at zero; months after today's are a forecast (D16), left out of the totals. */
 export const savingsYear = (year: number, range: DateRange | null, today: string, sums: MonthSaving[]): SavingsYear => {
   const byMonth = new Map(sums.map((sum) => [sum.month, sum]));
   const months: SavingsMonth[] = [];
@@ -254,10 +244,7 @@ export const savingsYear = (year: number, range: DateRange | null, today: string
   };
 };
 
-/**
- * P5 (N4): `pct` of `incomeTotal` half to even, what `savedTotal` still lacks and how far it got, floored at 0 and
- * never capped so a beaten target reads above 100.
- */
+/** P5 (N4): half to even, floored at 0 and never capped, so a beaten target reads above 100. */
 export const savingsTarget = (pct: string, incomeTotal: string, savedTotal: string): SavingsTarget => {
   const saved = new Money(savedTotal);
   const amount = roundMoney(new Money(pct).times(incomeTotal).div(100));
@@ -278,7 +265,7 @@ const byAmount =
   (left: Row, right: Row): number =>
     right.total.cmp(left.total) || byText(left.name, right.name) || byText(idOf(left), idOf(right));
 
-/** The year's totals as its months' (D54), the top three months, the top five outflow and income groups and the card spends. */
+/** D54 */
 export const yearReport = (year: number, range: DateRange | null, sums: CategorySum[]): YearReport => {
   const total = spending(sums);
   const byMonth = new Map<string, Decimal>();
