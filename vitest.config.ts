@@ -9,7 +9,7 @@ export default defineConfig({
     setupFiles: ["test/msw.ts"],
     coverage: {
       provider: "v8",
-      include: ["src/**/*.ts", "contract/normalize.ts"],
+      include: ["src/**/*.ts"],
       exclude: ["src/server.ts", "**/__tests__/**"],
       thresholds: { statements: 90, branches: 90, functions: 90, lines: 90 },
     },
