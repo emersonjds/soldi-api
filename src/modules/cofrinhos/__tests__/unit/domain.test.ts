@@ -86,4 +86,15 @@ describe("cofrinhos domain", () => {
       ["Viagem", "2.00"],
     ]);
   });
+
+  it("sol233_an_accented_name_sorts_with_its_letter", () => {
+    const sorted = cofrinhos(
+      [row("Zebra", null, null, "1"), row("Água", null, null, "2")],
+      "0",
+      new Map(),
+      "2026-11-05",
+    );
+
+    expect(sorted.items.map((item) => item.name)).toEqual(["Água", "Zebra"]);
+  });
 });

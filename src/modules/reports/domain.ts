@@ -3,6 +3,7 @@ import type { Decimal } from "decimal.js";
 import { addMonths, earliest, firstOf, latest, monthEnd, yearOf } from "../../shared/calendar/calendar.ts";
 import { AppError } from "../../shared/http/problem.ts";
 import { Money, percent, roundMoney, type Spending, totals } from "../../shared/money/money.ts";
+import { byName, byText } from "../../shared/text/text.ts";
 import type { CategoryKind } from "../categories/schemas.ts";
 import type {
   CategoryGroup,
@@ -70,9 +71,6 @@ const groupId = (sum: CategorySum): string => sum.parent_id ?? sum.category_id;
 
 const isShare = (kind: Flow): boolean => kind === "spent" || kind === "income";
 
-/** Plain code-unit order, not locale order. */
-const byText = (left: string, right: string): number => Number(left > right) - Number(left < right);
-
 const add = (map: Map<string, Decimal>, key: string, amount: Decimal | string) => {
   map.set(key, (map.get(key) ?? new Money(0)).plus(amount));
 };
@@ -134,7 +132,7 @@ export const categoryReport = (month: string, sums: CategorySum[]): CategoryRepo
     .sort(
       (left, right) =>
         right.amount.cmp(left.amount) ||
-        byText(left.sum.name, right.sum.name) ||
+        byName(left.sum.name, right.sum.name) ||
         byText(left.sum.category_id, right.sum.category_id),
     );
   const groups: CategoryGroup[] = [];
@@ -160,7 +158,7 @@ export const categoryReport = (month: string, sums: CategorySum[]): CategoryRepo
       group.total = group.total.plus(amount);
       if (sum.parent_id !== null) group.children.push(sum.category_id);
     }
-    sectionGroups.sort((left, right) => right.total.cmp(left.total) || byText(left.name, right.name));
+    sectionGroups.sort((left, right) => right.total.cmp(left.total) || byName(left.name, right.name));
     for (const { total: groupTotal, previous, ...group } of sectionGroups) {
       groups.push({
         ...group,
@@ -263,7 +261,7 @@ type Totaled<Row> = Omit<Row, "amount" | "pct"> & { total: Decimal };
 const byAmount =
   <Row extends { name: string; total: Decimal }>(idOf: (row: Row) => string) =>
   (left: Row, right: Row): number =>
-    right.total.cmp(left.total) || byText(left.name, right.name) || byText(idOf(left), idOf(right));
+    right.total.cmp(left.total) || byName(left.name, right.name) || byText(idOf(left), idOf(right));
 
 /** D54 */
 export const yearReport = (year: number, range: DateRange | null, sums: CategorySum[]): YearReport => {
