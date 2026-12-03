@@ -4,6 +4,7 @@ import type { Executor } from "../../shared/db/client.ts";
 import { transactions } from "../../shared/db/schema.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import type { CategoryKind } from "../categories/schemas.ts";
+import type { Period } from "./domain.ts";
 import type { CreateTransaction, RepeatEvery, Transaction } from "./schemas.ts";
 
 type Row = {
@@ -83,7 +84,6 @@ const selectEntries = sql`
     FROM transactions m WHERE m.user_id = t.user_id AND m.series_id = t.series_id
   ) s ON true`;
 
-/** Entries dated `from` to `to`, of one category and one card when given, newest date first, then newest entry first. */
 export const listEntries = async (
   db: Executor,
   userId: string,
@@ -100,7 +100,7 @@ export const listEntries = async (
   return rows.map(toTransaction);
 };
 
-/** A cofrinho's entries and resgates, Economia's with its subcategories', newest date first, then newest entry first. */
+/** Economia's take in its subcategories'. */
 export const movements = async (
   db: Executor,
   userId: string,
@@ -154,7 +154,6 @@ export const insertEntry = async (
   return expectRow(rows).id;
 };
 
-/** False when the user has no entry with this id. */
 export const updateEntry = async (
   db: Executor,
   userId: string,
@@ -181,10 +180,7 @@ export const deleteEntry = async (db: Executor, userId: string, id: string): Pro
   await db.delete(transactions).where(and(eq(transactions.userId, userId), eq(transactions.id, id)));
 };
 
-/**
- * SOL-102: whether entry `id`, or with `seriesId` that series' members dated `from` on, is a deposit into or a resgate
- * from an archived cofrinho.
- */
+/** SOL-102: with `seriesId`, that series' members dated `from` on. */
 export const movesArchivedCofrinho = async (
   db: Executor,
   userId: string,
@@ -204,43 +200,37 @@ export const movesArchivedCofrinho = async (
   return expectRow(rows).archived;
 };
 
-/** Serializes every write to one series until the transaction ends; taken before any row lock. */
+/** Taken before any row lock. */
 export const lockSeries = async (db: Executor, seriesId: string): Promise<void> => {
   await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${seriesId}::text, 0))`);
 };
 
-const inPeriod = (period: [string, string] | null) =>
-  period === null ? sql`true` : sql`date BETWEEN ${period[0]} AND ${period[1]}`;
+const inPeriod = (period: Period | null) =>
+  period === null ? sql`true` : sql`date BETWEEN ${period.from} AND ${period.to}`;
 
-/** SOL-30: the user's entries dated in `period`; every date when `null`. */
-export const countPeriod = async (db: Executor, userId: string, period: [string, string] | null): Promise<number> => {
+export const countPeriod = async (db: Executor, userId: string, period: Period | null): Promise<number> => {
   const { rows } = await db.execute<{ count: number }>(
     sql`SELECT count(*)::int AS count FROM transactions WHERE user_id = ${userId} AND ${inPeriod(period)}`,
   );
   return expectRow(rows).count;
 };
 
-/** SOL-67: the series with members dated in `period`, in lock order. */
-export const periodSeries = async (
-  db: Executor,
-  userId: string,
-  period: [string, string] | null,
-): Promise<string[]> => {
+/** SOL-67: in lock order. */
+export const periodSeries = async (db: Executor, userId: string, period: Period | null): Promise<string[]> => {
   const { rows } = await db.execute<{ series_id: string }>(sql`
     SELECT DISTINCT series_id FROM transactions
     WHERE user_id = ${userId} AND series_id IS NOT NULL AND ${inPeriod(period)} ORDER BY 1`);
   return rows.map((row) => row.series_id);
 };
 
-/** SOL-30: deletes the user's entries dated in `period`, every date when `null`. */
-export const deletePeriod = async (db: Executor, userId: string, period: [string, string] | null): Promise<number> => {
+export const deletePeriod = async (db: Executor, userId: string, period: Period | null): Promise<number> => {
   const { rowCount } = await db.execute(
     sql`DELETE FROM transactions WHERE user_id = ${userId} AND ${inPeriod(period)}`,
   );
   return rowCount ?? 0;
 };
 
-/** R8: the entry becomes the bill's payment; false unless it is a standalone `bill` entry. */
+/** R8: false unless it is a standalone `bill` entry. */
 export const linkBill = async (
   db: Executor,
   userId: string,
@@ -272,10 +262,7 @@ export const seriesBlockers = async (
   return expectRow(rows);
 };
 
-/**
- * D44: deletes the series' members after `through`; the rest become `billId`'s payments, out of any series, each
- * keeping its date, amount, note and category.
- */
+/** D44: members after `through` go; the rest become `billId`'s payments, out of any series. */
 export const linkSeries = async (
   db: Executor,
   userId: string,
@@ -293,10 +280,7 @@ export const linkSeries = async (
     WHERE user_id = ${userId} AND series_id = ${seriesId}`);
 };
 
-/**
- * D55: the user's bill `billIds[i]` paid on `dates[i]` with the month's own amount (D56), else its amount, and its
- * category; a month already paid, another user's bill or a category no longer `bill` writes nothing.
- */
+/** D55, D56: a month already paid, another user's bill or a category no longer `bill` writes nothing. */
 export const insertAutoPayments = async (
   db: Executor,
   userId: string,
@@ -316,7 +300,6 @@ export const insertAutoPayments = async (
   return rowCount ?? 0;
 };
 
-/** Deletes the bill's payment dated `from` to `to`; false when there is none. */
 export const deletePayment = async (
   db: Executor,
   userId: string,
@@ -330,10 +313,7 @@ export const deletePayment = async (
   return rowCount === 1;
 };
 
-/**
- * Copies of `entry` on each of `dates`, in `seriesId`, with `amounts[i]` on `dates[i]`; they take the series'
- * `series_open` and `series_offset` from a member already written.
- */
+/** Copies take `series_open` and `series_offset` from a member already written. */
 export const insertCopies = async (
   db: Executor,
   userId: string,
@@ -370,7 +350,7 @@ export const setSeries = async (
   return rows.length === 1;
 };
 
-/** D36: opens or closes every member of the series. */
+/** D36 */
 export const setOpen = async (db: Executor, userId: string, seriesId: string, open: boolean): Promise<void> => {
   await db
     .update(transactions)
@@ -380,7 +360,7 @@ export const setOpen = async (db: Executor, userId: string, seriesId: string, op
     );
 };
 
-/** D36: deletes the series' members after entry `id` dated `date`, in series order. */
+/** D36: after `(date, id)`, in series order. */
 export const deleteAfter = async (
   db: Executor,
   userId: string,
@@ -393,10 +373,7 @@ export const deleteAfter = async (
     WHERE user_id = ${userId} AND series_id = ${seriesId} AND (date, id) > (${date}::date, ${id}::uuid)`);
 };
 
-/**
- * R6: the series' members dated after `from` take `entry`'s kind, category and note, its card with `card` (each keeps
- * its own otherwise), and `amount` when given; without it each keeps its own (parcelas differ by the remainder).
- */
+/** R6: without `amount` each member keeps its own (parcelas differ by the remainder). */
 export const updateFollowing = async (
   db: Executor,
   userId: string,
@@ -414,16 +391,12 @@ export const updateFollowing = async (
     WHERE user_id = ${userId} AND series_id = ${seriesId} AND date > ${from}::date`);
 };
 
-/** Deletes the series' members dated `from` on. */
 export const deleteFollowing = async (db: Executor, userId: string, seriesId: string, from: string): Promise<void> => {
   await db.execute(sql`
     DELETE FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId} AND date >= ${from}::date`);
 };
 
-/**
- * D36: the last member of each of the user's open series whose next member falls by `until`, a month's last day: one
- * step after the last member lands in the next member's month. A series whose card is archived stops growing (D28).
- */
+/** D36: series whose next member falls by `until`; an archived card stops growth (D28). */
 export const openSeriesBehind = async (db: Executor, userId: string, until: string): Promise<string[]> => {
   const { rows } = await db.execute<{ id: string }>(sql`
     SELECT id FROM (
@@ -437,7 +410,7 @@ export const openSeriesBehind = async (db: Executor, userId: string, until: stri
   return rows.map((row) => row.id);
 };
 
-/** M3 (D32): the dates of the series' last four members, last first. */
+/** M3 (D32): last first. */
 export const seriesEnd = async (db: Executor, userId: string, seriesId: string): Promise<string[]> => {
   const { rows } = await db.execute<{ date: string }>(sql`
     SELECT date::text AS date FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId}
@@ -447,7 +420,7 @@ export const seriesEnd = async (db: Executor, userId: string, seriesId: string):
 
 export type Member = { id: string; date: string; card_id: string | null };
 
-/** M1, D30b: the series' members dated `from` on, by `(date, id)`, with their card. */
+/** M1, D30b */
 export const membersFrom = async (db: Executor, userId: string, seriesId: string, from: string): Promise<Member[]> => {
   const { rows } = await db.execute<Member>(sql`
     SELECT id, date::text AS date, card_id FROM transactions
@@ -456,7 +429,7 @@ export const membersFrom = async (db: Executor, userId: string, seriesId: string
   return rows;
 };
 
-/** M1, M6: `dates[i]` onto entry `ids[i]`; nothing else changes. */
+/** M1, M6 */
 export const setDates = async (db: Executor, userId: string, ids: string[], dates: string[]): Promise<void> => {
   await db.execute(sql`
     UPDATE transactions t SET date = m.date, updated_at = now()
@@ -464,7 +437,7 @@ export const setDates = async (db: Executor, userId: string, ids: string[], date
     WHERE t.user_id = ${userId} AND t.id = m.id`);
 };
 
-/** L3: deletes the series' members positioned after `keep` by `(date, id)`, `series_offset` counted. */
+/** L3: `series_offset` counted. */
 export const deleteBeyond = async (db: Executor, userId: string, seriesId: string, keep: number): Promise<void> => {
   await db.execute(sql`
     DELETE FROM transactions WHERE user_id = ${userId} AND id IN (

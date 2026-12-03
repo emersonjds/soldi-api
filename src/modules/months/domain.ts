@@ -22,10 +22,10 @@ import type { Settings } from "../settings/schemas.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import type { BillOfMonth, CardFatura, Day, Forecast, MonthView, Tier } from "./schemas.ts";
 
-/** What the ledger holds for one kind on one date; `withdrawn` marks the resgates' sum and `card_id` the spends on a card (D28). */
+/** `withdrawn` marks the resgates' sum, `card_id` the spends on a card (D28). */
 export type DaySum = { date: string; kind: CategoryKind; withdrawn: boolean; card_id: string | null; amount: string };
 
-/** A bill with its category's icon and color, and the São Paulo day it started owing; a card has a `closing_day` and no `amount` (D28). */
+/** Carries the São Paulo day it started owing; a card has a `closing_day` and no `amount` (D28). */
 export type MonthBill = {
   id: string;
   name: string;
@@ -40,30 +40,24 @@ export type MonthBill = {
   variable: boolean;
 };
 
-/** A bill's entry and its date. */
 export type Payment = { bill_id: string; transaction_id: string; amount: string; date: string };
 
-/** D56: one month of a conta fixa or parcelada set apart: its own amount, or skipped. */
 export type BillMonth = { bill_id: string; month: string; amount: string | null; skipped: boolean };
 
-/** `bill id|first day of the month` → that month's override (D56). */
+/** `bill id|first day of the month` (D56). */
 export type BillMonths = Map<string, BillMonth>;
 
-/** `card id|first day of the due month` → the fatura's sum (D28). */
+/** `card id|first day of the due month` (D28). */
 export type Faturas = Map<string, Decimal>;
 
 const monthKey = (billId: string, month: string): string => `${billId}|${month}`;
 
-/** The sum held under `key`, zero when nothing is. */
 const zeroOr = (sums: Map<string, Decimal>, key: string): Decimal => sums.get(key) ?? new Money(0);
 
 export const billMonths = (rows: BillMonth[]): BillMonths =>
   new Map(rows.map((row) => [monthKey(row.bill_id, row.month), row]));
 
-/**
- * `month` is its first day; `sums` cover `opening_date` to the month's end (a card's spends from `cardsFrom`),
- * `payments` and `billMonths` the opening date's month to the month's end; `spending` is the month's (D54).
- */
+/** `month` is its first day; `sums` from `opening_date` (cards from `cardsFrom`), `payments` and `billMonths` from its month (D54). */
 export type MonthInput = {
   month: string;
   settings: Settings;
@@ -98,7 +92,6 @@ export const tier = (balance: Decimal, thresholds: Settings): Tier => {
   return "green";
 };
 
-/** One month of a bill with no payment dated in it (D17). */
 type Unpaid = { bill: MonthBill; amount: Decimal; dueDate: string; landsOn: string };
 
 /** The earliest spend a fatura due on or after `opening` can hold (D28). */
@@ -126,7 +119,7 @@ export const faturas = (bills: MonthBill[], sums: DaySum[], payments: Payment[])
   const byKey = (left: { card: string; month: string }, right: { card: string; month: string }) =>
     monthKey(left.card, left.month).localeCompare(monthKey(right.card, right.month));
   walk.sort(byKey);
-  // Rust walks a BTreeMap by (card, month); a carry lands after the key that made it, and `for…of` reads the live array.
+  // Walked by (card, month): a carry lands after the key that made it, and `for…of` reads the live array.
   for (const { card, month } of walk) {
     const key = monthKey(card, month);
     const paidAmount = paid.get(key);
@@ -140,14 +133,14 @@ export const faturas = (bills: MonthBill[], sums: DaySum[], payments: Payment[])
   return found;
 };
 
-/** How many faturas after the viewed one the card panel lists (SOL-119). */
+/** SOL-119 */
 export const FATURAS_AHEAD = 6;
 
 export const checkOpening = (month: string, opening: string): void => {
   if (month < firstOf(opening)) throw AppError.rule("month-before-opening", "The month is before the opening date.");
 };
 
-/** SOL-119: `card`'s fatura due in `month` (its first day), from the shared `faturas` map. */
+/** SOL-119: `month` is its first day. */
 export const cardFatura = (
   card: MonthBill,
   month: string,
@@ -187,16 +180,13 @@ const amountIn = (bill: MonthBill, all: Faturas, overrides: BillMonths, month: s
 const skipped = (overrides: BillMonths, bill: MonthBill, month: string): boolean =>
   overrides.get(monthKey(bill.id, month))?.skipped === true;
 
-/** D35: the parcela a parcelado `bill` holds in the month of `due`. */
+/** D35 */
 const installmentIn = (bill: MonthBill, due: string): number | null =>
   bill.last_month === null || bill.installments === null
     ? null
     : installmentOf(firstOf(due), bill.last_month, bill.installments);
 
-/**
- * D17: a month of `bill` is owed when its due date is on or after the opening date and the bill's `active_since`,
- * inside its run (D35); a card's (D28) when its fatura is above zero; never a skipped month (D56).
- */
+/** D17: due on or after the opening date and `active_since`, inside its run (D35); a card's when above zero (D28); never skipped (D56). */
 const owed = (bill: MonthBill, amount: Decimal, due: string, opening: string, overrides: BillMonths): boolean =>
   due >= opening &&
   (bill.closing_day === null ? due >= bill.active_since : amount.gt(0)) &&
@@ -262,7 +252,7 @@ const previstoOn = (settings: Settings, today: string, date: string, daily: Deci
     ? Decimal.max(new Money(settings.daily_estimate).minus(daily), 0)
     : new Money(0);
 
-/** R2: the previstos of the days before `from`. */
+/** R2 */
 const estimatedBefore = (settings: Settings, today: string, flows: Map<string, Flows>, from: string): Decimal => {
   let estimated: Decimal = new Money(0);
   if (!settings.daily_estimate_on) return estimated;
@@ -272,7 +262,7 @@ const estimatedBefore = (settings: Settings, today: string, flows: Map<string, F
   return estimated;
 };
 
-/** The entries on or after `opening`, a card's spends left to its faturas. */
+/** A card's spends left to its faturas. */
 const flowsByDay = (sums: DaySum[], bills: MonthBill[], opening: string): Map<string, Flows> => {
   const cards = new Set(bills.filter((bill) => bill.closing_day !== null).map((bill) => bill.id));
   const flows = new Map<string, Flows>();
@@ -288,7 +278,6 @@ const flowsByDay = (sums: DaySum[], bills: MonthBill[], opening: string): Map<st
   return flows;
 };
 
-/** The opening balance plus the net of every day `through` accepts. */
 const balanceOver = (settings: Settings, flows: Map<string, Flows>, through: (date: string) => boolean): Decimal =>
   [...flows].reduce(
     (balance, [date, flow]) => (through(date) ? balance.plus(net(flow)) : balance),
@@ -414,7 +403,7 @@ export type ForecastInput = {
   today: string;
 };
 
-/** D16, D17: each day from today (the opening date, when later) to `horizonEnd`, walked like `monthView` with every unpaid month landed. */
+/** D16, D17: from today (or the opening date, when later) to `horizonEnd`, every unpaid month landed. */
 export const forecast = (input: ForecastInput): Forecast => {
   const { settings, sums, bills, payments, today } = input;
   const overrides = billMonths(input.billMonths);
