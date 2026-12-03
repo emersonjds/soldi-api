@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.6
+
+- Names sort the way Portuguese does, accents and case ignored: "Água" sits with the A's instead of after "Zebra", in the cofrinhos list, the category and year reports, and bills due on the same day. Bills are re-sorted in code, so the order no longer depends on the database collation (SOL-233).
+
 ## 0.18.5
 
 - The categories report answers a share of a zero total as `"0.0"`, the same as the year report and every other percentage, instead of `"0"` (SOL-234).
