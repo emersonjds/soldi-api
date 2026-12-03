@@ -4,7 +4,7 @@ import type { Executor } from "../../shared/db/client.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import type { BillMonth, DaySum, MonthBill, Payment } from "./domain.ts";
 
-/** Entries dated `from` to `to`, and a card's spends from `cardsFrom` (D28). */
+/** A card's spends from `cardsFrom` (D28). */
 export const daySums = async (
   db: Executor,
   userId: string,
@@ -21,10 +21,7 @@ export const daySums = async (
   return rows;
 };
 
-/**
- * Unarchived bills, stopped ones included (D35: their months up to `last_month` still owe), and every card (D28: an
- * archived card's faturas still owe), by due day, then name, with the day each started owing.
- */
+/** Stopped bills too (D35) and every card, archived too (D28), by due day then name. */
 export const monthBills = async (db: Executor, userId: string): Promise<MonthBill[]> => {
   const { rows } = await db.execute<MonthBill>(sql`
     SELECT b.id, b.name, c.icon, c.color, b.amount::text AS amount, b.due_day, b.closing_day,
@@ -35,7 +32,6 @@ export const monthBills = async (db: Executor, userId: string): Promise<MonthBil
   return rows;
 };
 
-/** Every bill entry dated `from` to `to`. */
 export const payments = async (db: Executor, userId: string, from: string, to: string): Promise<Payment[]> => {
   const { rows } = await db.execute<Payment>(sql`
     SELECT recurring_bill_id AS bill_id, id AS transaction_id, amount::text AS amount, date::text AS date
@@ -44,7 +40,7 @@ export const payments = async (db: Executor, userId: string, from: string, to: s
   return rows;
 };
 
-/** D56: the user's month overrides from `from` to `to` (first days). */
+/** D56 */
 export const billMonthRows = async (db: Executor, userId: string, from: string, to: string): Promise<BillMonth[]> => {
   const { rows } = await db.execute<BillMonth>(sql`
     SELECT bill_id, month::text AS month, amount::text AS amount, skipped FROM bill_months
@@ -52,7 +48,7 @@ export const billMonthRows = async (db: Executor, userId: string, from: string, 
   return rows;
 };
 
-/** Stores the user's note for `month` (its first day), or deletes it when `null`. */
+/** `null` deletes it. */
 export const setNote = async (db: Executor, userId: string, month: string, note: string | null): Promise<void> => {
   await db.execute(
     note === null
@@ -62,7 +58,7 @@ export const setNote = async (db: Executor, userId: string, month: string, note:
   );
 };
 
-/** Guardado from `from` to `to`: deposits into Economia and its subcategories less resgates (D54). */
+/** D54: deposits into Economia and its subcategories less resgates. */
 export const saved = async (db: Executor, userId: string, from: string, to: string): Promise<string> => {
   const { rows } = await db.execute<{ saved: string }>(sql`
     SELECT COALESCE(SUM(CASE WHEN t.kind = 'bill' THEN t.amount ELSE -t.amount END), 0)::text AS saved
