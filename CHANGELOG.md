@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.8
+
+- A one-off Guardar (a deposit into Economia or a cofrinho) dated after today is refused with `future-guardar`, on create and on edit, like a future Resgate; a device clock ahead of São Paulo no longer hides the money until that date. Series may still start in the future: their deposits are planned (D58) (SOLM-86).
+
 ## 0.18.7
 
 - Cofrinhos "guardado no mês" counts from the opening date, like Guardado on the month: a deposit left before a later opening date no longer shows on one screen and not the other (SOL-195).

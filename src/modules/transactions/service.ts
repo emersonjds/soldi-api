@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import { monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import { cardIsLive, checkFaturaOpen, faturaIsPaid } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
-import { checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
+import { checkGuardarDate, checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError, toAppError } from "../../shared/http/problem.ts";
 import { Money } from "../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
-import { sharedCategory } from "../categories/service.ts";
+import type { Category } from "../categories/schemas.ts";
+import { findActive, isCofrinhoParent, sharedCategory } from "../categories/service.ts";
 import { getSettings } from "../settings/service.ts";
 import {
   alreadyRepeated,
@@ -63,6 +64,19 @@ const checkFaturasOpen = async (db: Executor, userId: string, spends: [string | 
     if (cardId !== null) byCard.set(cardId, [...(byCard.get(cardId) ?? []), date]);
   }
   for (const cardId of [...byCard.keys()].sort()) await checkFaturaOpen(db, userId, cardId, byCard.get(cardId) ?? []);
+};
+
+/** SOLM-86: a one-off deposit into a cofrinho; a series' future members stay planned (D58). */
+const checkOneOffGuardar = async (
+  db: Executor,
+  userId: string,
+  category: Category,
+  date: string,
+  today: string,
+): Promise<void> => {
+  if (date <= today || category.kind !== "bill") return;
+  const parent = category.parent_id === null ? undefined : await findActive(db, userId, category.parent_id);
+  if (category.is_savings || isCofrinhoParent(parent)) checkGuardarDate(date, today);
 };
 
 /** D36. ponytail: growth stops before the first paid fatura, one query per dropped date. */
@@ -198,6 +212,9 @@ export const createTransaction = (db: Database, userId: string, body: CreateTran
     const skip = (input.first_installment ?? 1) - 1;
     const count = input.repeat_months ?? (input.installments == null ? null : input.installments - skip);
     const every = input.repeat_every ?? "month";
+    if (count == null && input.open_ended !== true) {
+      await checkOneOffGuardar(transaction, userId, category, input.date, todaySaoPaulo());
+    }
     let copies: string[] = [];
     if (count != null) copies = repeatDates(input.date, count, every);
     else if (input.open_ended === true) {
@@ -308,6 +325,7 @@ export const updateTransaction = (
     if (moves) checkMove(every, current.date, next.date);
     const opening = await checkOpening(transaction, userId, next.date);
     if (current.cofrinho_id !== null) checkResgateDate(next.date, today);
+    if (current.series === null) await checkOneOffGuardar(transaction, userId, category, next.date, today);
     let members: repository.Member[] = [{ id, date: current.date, card_id: current.card_id }];
     if (reach !== null) {
       const from = moves ? fetchFrom(scope, every, current.date) : reach.from;
