@@ -47,3 +47,7 @@ Soldi's REST API in Node.js: Fastify 5 + Drizzle + PostgreSQL, TypeScript strict
 ## Cost discipline
 
 One card per session, `/clear` at the end; graph (`search_graph`/`trace_path`/`get_code_snippet`, index both `soldi-api` and `soldi-web`) and context-mode for all navigation and test output; `qa` only for risky changes; `opus` for code that lands in the repo, `sonnet` for briefs and docs, never Fable in a subagent.
+
+# Compact instructions
+
+When compacting, keep: the active card key and its acceptance criteria, the current branch and its last commits, decisions made in this session and why, files touched, and open test or build failures. Drop raw tool output, file contents already committed, and exploration that led nowhere.

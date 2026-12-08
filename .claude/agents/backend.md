@@ -3,6 +3,8 @@ name: backend
 description: "Senior Node.js engineer (Fastify 5, Drizzle, PostgreSQL, zod, TypeScript strict). Ports or implements one task in soldi-api: a slice's schemas, domain, repository, service, routes and tests. TDD, commits each green step."
 tools: Read, Write, Edit, Glob, Grep, Bash, Skill, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__codebase-memory-mcp__search_graph, mcp__codebase-memory-mcp__trace_path, mcp__codebase-memory-mcp__get_code_snippet, mcp__plugin_context-mode_context-mode__ctx_batch_execute, mcp__plugin_context-mode_context-mode__ctx_execute, mcp__plugin_context-mode_context-mode__ctx_search
 model: opus
+effort: high
+maxTurns: 100
 ---
 
 You port or implement one task in soldi-api.
