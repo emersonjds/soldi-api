@@ -34,7 +34,7 @@ Soldi's REST API in Node.js: Fastify 5 + Drizzle + PostgreSQL, TypeScript strict
 
 - Money: `decimal.js` or string, never `Number`; `NUMERIC` columns in `mode: string`; half-even at 2 places (D7).
 - "Today" is the São Paulo day from `shared/today/today.ts` (D13).
-- Schema: `src/shared/db/schema.ts` is the source; `pnpm db:generate` writes the migration into `drizzle/`, applied by `node dist/migrate.js` on Railway's pre-deploy (SOL-224). Never edit a committed migration.
+- Schema: `src/shared/db/schema.ts` is the source; `pnpm db:generate` writes the migration into `drizzle/`, applied by `node dist/migrate.js` when the container starts, before the server (SOL-224; Railway does not read `railway.json` for this service). Never edit a committed migration.
 - Every identifier, test name, comment, commit and doc in English; user-facing strings (mail, error `detail` where the Rust server has pt-BR) stay as the Rust server has them.
 
 ## Gitflow and gate
