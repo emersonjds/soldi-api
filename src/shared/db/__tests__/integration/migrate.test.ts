@@ -2,13 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "pg";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { migrateDatabase } from "../../migrate.ts";
 
 const serverUrl = process.env.DATABASE_URL ?? "postgres://soldi:soldi@127.0.0.1:5442/soldi";
 const drizzleFolder = join(import.meta.dirname, "../../../../../drizzle");
-const createdDatabases: string[] = [];
 
 const query = async <Row extends object>(url: string, statement: string, values: unknown[] = []) => {
   const client = new Client({ connectionString: url });
@@ -20,10 +19,10 @@ const query = async <Row extends object>(url: string, statement: string, values:
   }
 };
 
+// Dropped by the global teardown: each DROP DATABASE forces a checkpoint that stalls the other files' hooks.
 const createEmptyDatabase = async () => {
   const name = `soldi_migrate_${randomUUID().replaceAll("-", "")}`;
   await query(serverUrl, `CREATE DATABASE "${name}"`);
-  createdDatabases.push(name);
   const databaseUrl = new URL(serverUrl);
   databaseUrl.pathname = `/${name}`;
   return databaseUrl.href;
@@ -64,8 +63,12 @@ const publicColumns = (url: string) =>
   );
 
 const publicTableCount = async (url: string) =>
-  (await query<{ count: number }>(url, "SELECT count(*)::int AS count FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'"))[0]
-    ?.count;
+  (
+    await query<{ count: number }>(
+      url,
+      "SELECT count(*)::int AS count FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'",
+    )
+  )[0]?.count;
 
 const drizzleMigrations = (url: string) =>
   query<{ hash: string; created_at: string }>(url, "SELECT hash, created_at FROM drizzle.__drizzle_migrations");
@@ -77,10 +80,6 @@ const expectedBaseline = async () => {
   const sql = await readFile(join(drizzleFolder, "0000_baseline.sql"));
   return { hash: createHash("sha256").update(sql).digest("hex"), created_at: String(journal.entries[0]?.when) };
 };
-
-afterEach(async () => {
-  for (const name of createdDatabases.splice(0)) await query(serverUrl, `DROP DATABASE "${name}" WITH (FORCE)`);
-});
 
 describe("migrateDatabase", () => {
   it("builds an empty database to the same schema the sqlx migrations build", async () => {
