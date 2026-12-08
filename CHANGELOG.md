@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0
+
+- Drizzle owns the schema: `drizzle/0000_baseline.sql` is the 35 sqlx migrations of the Rust server, unchanged. Railway runs `node dist/migrate.js` before every deploy; on a database the Rust server built it records the baseline as applied without running it, and it refuses any other `_sqlx_migrations` state. New schema changes go through `pnpm db:generate`. The sqlx drift check against soldi-web is retired (SOL-224).
+
 ## 0.18.9
 
 - README aligned with soldi-app and soldi-web, with license and open-source badges and the project's promise line (SOL-246, SOL-247). No API change.
