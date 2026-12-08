@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.1
+
+- The container runs `node dist/migrate.js` before the server. 0.19.0 relied on Railway's pre-deploy command from `railway.json`, which Railway does not read for this service, so the migrator never ran in production (SOL-224).
+
 ## 0.19.0
 
 - Drizzle owns the schema: `drizzle/0000_baseline.sql` is the 35 sqlx migrations of the Rust server, unchanged. Railway runs `node dist/migrate.js` before every deploy; on a database the Rust server built it records the baseline as applied without running it, and it refuses any other `_sqlx_migrations` state. New schema changes go through `pnpm db:generate`. The sqlx drift check against soldi-web is retired (SOL-224).

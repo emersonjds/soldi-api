@@ -27,4 +27,5 @@ EXPOSE 8080
 # Slim has no curl or wget: the probe is Node's fetch.
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
     CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT ?? 8080}/api/health`).then((response) => process.exit(response.ok ? 0 : 1), () => process.exit(1))"]
-CMD ["node", "dist/server.js"]
+# Railway ignores railway.json for this service (no pre-deploy), so the container migrates before serving.
+CMD ["sh", "-c", "node dist/migrate.js && exec node dist/server.js"]
