@@ -6,6 +6,7 @@ import { addMonths, dueDate, firstOf } from "../../../../shared/calendar/calenda
 import { cofrinhoDays } from "../../../../shared/db/cofrinhos.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import {
+  addDays,
   firstField,
   type Row,
   slug,
@@ -266,7 +267,7 @@ describe("cofrinhos", () => {
     const { user, today, reserva } = await setup();
     const next = addMonths(firstOf(today), 1);
     await deposit(user, reserva, today, "300");
-    await deposit(user, reserva, next, "50");
+    await created(user, { date: next, amount: "50", kind: "bill", category_id: reserva, repeat_months: 2 });
 
     const defaulted = await list(user);
     const { body: current } = await user.get(`${COFRINHOS}?month=${today.slice(0, 7)}`);
@@ -290,7 +291,6 @@ describe("cofrinhos", () => {
     const edited = await user.patch(`${uri(todays)}?scope=this`, { amount: "1" });
     expect(edited.status, JSON.stringify(edited.body)).toBe(200);
     const next = addMonths(first, 1);
-    await deposit(user, casa, next, "5");
     const later = addMonths(first, 2);
     await created(user, {
       date: later,
@@ -573,5 +573,19 @@ describe("cofrinhos", () => {
     const days = await cofrinhoDays(db(), await userId("ana@example.com"), first, today);
 
     expect(days).toEqual([{ cofrinho: reserva, date: today, amount: "100.00" }]);
+  });
+
+  it("solm86_a_guardar_is_dated_today_or_earlier", async () => {
+    const { user, today, reserva } = await setup();
+    const tomorrow = addDays(today, 1);
+    const saved = await deposit(user, reserva, today, "100");
+
+    expectSlug(
+      await user.post(TRANSACTIONS, { date: tomorrow, amount: "50", kind: "bill", category_id: reserva }),
+      "future-guardar",
+    );
+    expectSlug(await user.patch(uri(saved), { date: tomorrow }), "future-guardar");
+    expect(await count(user, "all")).toBe(1);
+    expect(await balanceOf(user, "Reserva")).toBe("100.00");
   });
 });
