@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.2
+
+- README tagline in English, matching the GitHub description (SOL-248).
+
 ## 0.19.1
 
 - The container runs `node dist/migrate.js` before the server. 0.19.0 relied on Railway's pre-deploy command from `railway.json`, which Railway does not read for this service, so the migrator never ran in production (SOL-224).
