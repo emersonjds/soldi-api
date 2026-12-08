@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { AppError } from "../../../http/problem.ts";
 import { Money } from "../../../money/money.ts";
-import { checkEmpty, checkLowest, checkResgateDate, type LowestDays, lowest } from "../../cofrinhos.ts";
+import {
+  checkEmpty,
+  checkGuardarDate,
+  checkLowest,
+  checkResgateDate,
+  type LowestDays,
+  lowest,
+} from "../../cofrinhos.ts";
 
 const slug = (run: () => unknown): string => {
   try {
@@ -21,6 +28,12 @@ describe("cofrinho guard", () => {
     const today = "2026-11-30";
     expect(slug(() => checkResgateDate("2026-12-01", today))).toBe("future-resgate");
     expect(() => checkResgateDate(today, today)).not.toThrow();
+  });
+
+  it("solm86_a_guardar_dated_after_today_is_refused", () => {
+    const today = "2026-11-30";
+    expect(slug(() => checkGuardarDate("2026-12-01", today))).toBe("future-guardar");
+    expect(() => checkGuardarDate(today, today)).not.toThrow();
   });
 
   it("d58_the_lowest_day_nets_each_day_from_the_opening_to_today", () => {
