@@ -32,7 +32,7 @@ docker compose up -d postgres     # PostgreSQL on 127.0.0.1:5442
 pnpm dev
 ```
 
-The database schema comes from the sqlx migrations in soldi-web. `pnpm db:pull` pulls it into `src/shared/db/schema.ts` and `pnpm db:drift` checks for drift.
+The database schema lives in `src/shared/db/schema.ts`. `pnpm db:generate` writes the next migration into `drizzle/`; `node dist/migrate.js` applies them (Railway's pre-deploy command). Migration `0000_baseline` holds the 35 sqlx migrations of the Rust server, and a database they built is adopted without running it (SOL-224).
 
 ## Layout
 
