@@ -27,6 +27,7 @@
       "!node_modules",
       "!dist",
       "!coverage",
+      "!drizzle",
       "!contract/openapi.json",
       "!**/*.md"
     ]
