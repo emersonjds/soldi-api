@@ -1,6 +1,6 @@
 {
   "name": "soldi-api",
-  "version": "0.18.9",
+  "version": "0.19.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -20,8 +20,7 @@
     "format": "biome check --write",
     "format:check": "biome format",
     "typecheck": "tsc --noEmit",
-    "db:pull": "node db/migrate.ts && drizzle-kit pull && cp drizzle/schema.ts src/shared/db/schema.ts && biome format --write src/shared/db/schema.ts",
-    "db:drift": "node db/drift.ts",
+    "db:generate": "drizzle-kit generate",
     "openapi": "node scripts/openapi.ts"
   },
   "dependencies": {
