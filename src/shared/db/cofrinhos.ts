@@ -36,6 +36,10 @@ export const checkResgateDate = (date: string, today: string): void => {
   if (date > today) throw AppError.rule("future-resgate", "A resgate is dated today or earlier.");
 };
 
+export const checkGuardarDate = (date: string, today: string): void => {
+  if (date > today) throw AppError.rule("future-guardar", "A guardar is dated today or earlier.");
+};
+
 export const checkEmpty = (balance: string): void => {
   if (new Money(balance).gt(0)) {
     throw AppError.rule("cofrinho-not-empty", "Withdraw everything before archiving the cofrinho.");

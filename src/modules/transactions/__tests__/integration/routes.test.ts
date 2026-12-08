@@ -765,7 +765,6 @@ describe("cofrinho entries", () => {
       await user.delete(saved),
       await user.patch(saved, { amount: "100" }),
       await user.patch(saved, { category_id: aluguel }),
-      await user.patch(saved, { date: addDays(today, 1) }),
       await user.patch(resgate, { amount: "600" }),
       await user.delete(`${TRANSACTIONS}?period=${lastMonth.slice(0, 7)}`),
     ];
@@ -774,6 +773,7 @@ describe("cofrinho entries", () => {
       expect(status, JSON.stringify(problem)).toBe(422);
       expect(slug(problem)).toBe("insufficient-cofrinho");
     }
+    expect(slug((await user.patch(saved, { date: addDays(today, 1) })).body)).toBe("future-guardar");
     expect(await count(user, "all")).toBe(2);
     expect(await balanceOf(reserva)).toBe("0.00");
     expect((await user.delete(resgate)).status).toBe(204);
