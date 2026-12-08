@@ -119,4 +119,26 @@ describe("migrateDatabase", () => {
 
     expect(await query(url, "SELECT to_regnamespace('drizzle') AS schema")).toEqual([{ schema: null }]);
   });
+
+  it("does not count a failed sqlx migration as applied", async () => {
+    const url = await createEmptyDatabase();
+    await replaySqlxMigrations(url, 35);
+    await query(url, "UPDATE _sqlx_migrations SET success = false WHERE version = 35");
+
+    await expect(migrateDatabase(url)).rejects.toThrow("_sqlx_migrations has 34 rows, expected 35");
+  });
+
+  it("ignores _sqlx_migrations once the baseline is recorded", async () => {
+    const url = await createEmptyDatabase();
+    await replaySqlxMigrations(url, 35);
+    await migrateDatabase(url);
+    await query(
+      url,
+      "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (36, 'late', true, '\\x00', 1)",
+    );
+
+    await migrateDatabase(url);
+
+    expect(await drizzleMigrations(url)).toEqual([await expectedBaseline()]);
+  });
 });
