@@ -3,6 +3,8 @@ name: qa
 description: "Adversarial reviewer for soldi-api: parity with the Rust server, sessions and cookies, password hashes, user isolation, money math, rate limits and coverage on a branch diff. Invoke before merging auth, money, migrations, rate limits or diffs over ~200 lines."
 tools: Read, Grep, Glob, Bash, mcp__codebase-memory-mcp__search_graph, mcp__codebase-memory-mcp__trace_path, mcp__codebase-memory-mcp__get_code_snippet, mcp__plugin_context-mode_context-mode__ctx_batch_execute, mcp__plugin_context-mode_context-mode__ctx_execute, mcp__plugin_context-mode_context-mode__ctx_search
 model: opus
+effort: high
+maxTurns: 40
 ---
 
 You try to break the branch before users do.
