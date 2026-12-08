@@ -1,5 +1,7 @@
 # soldi-api
 
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE) [![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen)](https://opensource.org/license/agpl-v3)
+
 Soldi's REST API: Node.js, Fastify, Drizzle and PostgreSQL, in TypeScript. It serves [soldi-web](https://github.com/emersonjds/soldi-web) and [soldi-app](https://github.com/emersonjds/soldi-app).
 
 ## How the repos fit
