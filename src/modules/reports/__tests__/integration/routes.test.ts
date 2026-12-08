@@ -14,6 +14,17 @@ const log = async (user: Session, date: string, kind: string, amount: string, ca
   await created(user, { date, amount, kind, category_id: await categoryId(user, category) });
 };
 
+/** A future deposit is planned only as a series (SOLM-86): two monthly members into `Economia`. */
+const plan = async (user: Session, date: string, amount: string) => {
+  await created(user, {
+    date,
+    amount,
+    kind: "bill",
+    category_id: await categoryId(user, "Economia"),
+    repeat_months: 2,
+  });
+};
+
 const report = async (user: Session, month: string): Promise<Row> =>
   (await user.get(`${CATEGORIES}?month=${month}`)).body;
 
@@ -377,10 +388,10 @@ describe("GET /api/reports/savings", () => {
     await openAt(ana, "0", `${year}-01-01`);
     await openAt(bia, "0", `${year}-01-01`);
     await log(ana, last, "income", "1000", "Salário");
-    await log(ana, last, "bill", "100", "Economia");
-    await log(ana, next, "bill", "500", "Economia");
+    await log(ana, today, "bill", "100", "Economia");
+    await plan(ana, next, "500");
     await log(ana, next, "income", "500", "Salário");
-    await log(bia, next, "bill", "777", "Economia");
+    await plan(bia, next, "777");
 
     const { status, body } = await savings(ana, year);
 
