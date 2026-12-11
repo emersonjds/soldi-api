@@ -12,7 +12,7 @@ import type { CardFatura, Forecast, MonthRange, MonthView, UpdateMonthNote } fro
 export { autoPaid, type BillMonth, billMonths, type MonthBill } from "./domain.ts";
 export { billMonthRows, monthBills, saved } from "./repository.ts";
 
-export const MAX_RANGE_MONTHS = 12;
+export const MAX_RANGE_MONTHS = 24;
 
 /** The reads every month from `first` through `end` shares, then each month's view from them. */
 const monthViews = async (db: Database, userId: string, first: string, end: string) => {
@@ -44,7 +44,7 @@ export const getMonth = async (db: Database, userId: string, monthText: string):
   return view(month);
 };
 
-/** SOL-253: up to twelve months and their entries in one read. */
+/** SOL-253: up to 24 months and their entries in one read. */
 export const getMonthRange = async (
   db: Database,
   userId: string,
