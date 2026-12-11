@@ -1093,7 +1093,7 @@ describe("GET /api/months?from&to: the planilha in one read (SOL-253)", () => {
       ["from=2026-13&to=2027-01", "from"],
       ["from=2026-11&to=nov", "to"],
       ["from=2027-01&to=2026-12", "to"],
-      ["from=2026-11&to=2027-11", "to"],
+      ["from=2026-11&to=2028-11", "to"],
     ] as const) {
       const { status, body: problem } = await user.get(`/api/months?${query}`);
       expect(status, query).toBe(422);
@@ -1102,7 +1102,7 @@ describe("GET /api/months?from&to: the planilha in one read (SOL-253)", () => {
     expect((await user.get("/api/months?to=2026-12")).status).toBe(400);
     const before = await user.get(rangeUri("2026-10", "2026-12"));
     expect([before.status, slug(before.body)]).toEqual([422, "month-before-opening"]);
-    expect((await user.get(rangeUri("2026-11", "2027-10"))).status).toBe(200);
+    expect((await user.get(rangeUri("2026-11", "2028-10"))).status).toBe(200);
     expect(await anonymous("GET", rangeUri("2026-11", "2026-12"))).toBe(401);
   });
 });
