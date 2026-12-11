@@ -67,6 +67,7 @@ describe("openapi", () => {
       "Forecast",
       "ForecastDay",
       "Health",
+      "MonthRange",
       "MonthSavings",
       "MonthView",
       "NextContribution",

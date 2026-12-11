@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0
+
+- `GET /api/months?from=YYYY-MM&to=YYYY-MM` answers up to twelve month views and their entries in one request, reading the history since the opening date once instead of once per month; the planilha loads with it (SOL-253).
+
 ## 0.19.2
 
 - README tagline in English, matching the GitHub description (SOL-248).
