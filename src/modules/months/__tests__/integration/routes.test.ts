@@ -1046,3 +1046,63 @@ describe("GET /api/months/{month}/faturas/{card_id}", () => {
     expect((await bia.get(faturaUri(nubank, 2))).body.total).toBe("70.00");
   });
 });
+
+describe("GET /api/months?from&to: the planilha in one read (SOL-253)", () => {
+  const rangeUri = (from: string, to: string): string => `/api/months?from=${from}&to=${to}`;
+
+  it("sol253_a_range_answers_each_months_view_and_entries_as_their_own_reads", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const first = addMonths(firstOf(today()), -1);
+    const months = [0, 1, 2, 3].map((offset) => monthText(addMonths(first, offset)));
+    await openAt(ana, "1000", first);
+    await openAt(bia, "5", first);
+    await fixoSalario(ana);
+    await addBill(ana, "Aluguel", "700", 10, "Aluguel");
+    const porto = await card(ana, "Porto");
+    await spend(ana, `${months[2]}-04`, "50", porto);
+    await log(ana, `${months[0]}-03`, "daily", "12.34", "Mercado");
+    await log(bia, `${months[1]}-02`, "income", "99", "Salário");
+    await openAt(ana, "1000", `${months[0]}-02`);
+
+    const { status, body } = await ana.get(rangeUri(months[0] ?? "", months[3] ?? ""));
+
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(body.months).toEqual(await Promise.all(months.map((month) => view(ana, month))));
+    const lists = await Promise.all(months.toReversed().map((month) => ana.list(`/api/transactions?month=${month}`)));
+    expect(body.transactions).toEqual(lists.flat());
+    expect((body.transactions as Row[]).length).toBeGreaterThan(4);
+  });
+
+  it("sol253_one_month_is_a_range_too", async () => {
+    const user = await anotherUser("ana@example.com");
+    await openAt(user, "10", "2026-11-01");
+
+    const { status, body } = await user.get(rangeUri("2026-11", "2026-11"));
+
+    expect(status).toBe(200);
+    expect(body.months).toEqual([await view(user, "2026-11")]);
+    expect(body.transactions).toEqual([]);
+  });
+
+  it("sol253_a_bad_reversed_or_long_range_is_422_a_missing_end_400_and_no_session_401", async () => {
+    const user = await anotherUser("ana@example.com");
+    await openAt(user, "0", "2026-11-01");
+
+    for (const [query, wrong] of [
+      ["from=2026-13&to=2027-01", "from"],
+      ["from=2026-11&to=nov", "to"],
+      ["from=2027-01&to=2026-12", "to"],
+      ["from=2026-11&to=2027-11", "to"],
+    ] as const) {
+      const { status, body: problem } = await user.get(`/api/months?${query}`);
+      expect(status, query).toBe(422);
+      expect(firstField(problem), query).toBe(wrong);
+    }
+    expect((await user.get("/api/months?to=2026-12")).status).toBe(400);
+    const before = await user.get(rangeUri("2026-10", "2026-12"));
+    expect([before.status, slug(before.body)]).toEqual([422, "month-before-opening"]);
+    expect((await user.get(rangeUri("2026-11", "2027-10"))).status).toBe(200);
+    expect(await anonymous("GET", rangeUri("2026-11", "2026-12"))).toBe(401);
+  });
+});
