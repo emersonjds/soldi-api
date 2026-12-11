@@ -9,6 +9,8 @@ const tier = z.enum(["red", "light_red", "yellow", "light_green", "green"]).meta
 
 export const monthParams = z.object({ month: z.string() });
 
+export const monthRangeQuery = z.object({ from: z.string(), to: z.string() });
+
 export const faturaParams = z.object({ month: z.string(), card_id: uuidInput });
 
 export const updateMonthNoteBody = z.strictObject({ note: z.string() }).meta({ id: "UpdateMonthNote" });
@@ -89,6 +91,11 @@ export const monthViewResponse = z
   })
   .meta({ id: "MonthView" });
 
+/** SOL-253: the planilha's months and their entries, newest entry first. */
+export const monthRangeResponse = z
+  .object({ months: z.array(monthViewResponse), transactions: z.array(transactionResponse) })
+  .meta({ id: "MonthRange" });
+
 const faturaAheadSchema = z.object({ month: z.string(), total: z.string() }).meta({ id: "FaturaAhead" });
 
 export const cardFaturaResponse = z
@@ -118,3 +125,4 @@ export type MonthView = z.infer<typeof monthViewSchema>;
 export type CardFatura = z.infer<typeof cardFaturaResponse>;
 export type Forecast = z.infer<typeof forecastResponse>;
 export type UpdateMonthNote = z.infer<typeof updateMonthNoteBody>;
+export type MonthRange = z.infer<typeof monthRangeResponse>;
