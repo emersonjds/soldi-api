@@ -7,34 +7,61 @@ import { getSettings } from "../settings/service.ts";
 import { extendOpenSeries, listEntries, openUntil } from "../transactions/service.ts";
 import { cardFatura, cardsFrom, checkOpening, FATURAS_AHEAD, faturas, forecast, monthView } from "./domain.ts";
 import * as repository from "./repository.ts";
-import type { CardFatura, Forecast, MonthView, UpdateMonthNote } from "./schemas.ts";
+import type { CardFatura, Forecast, MonthRange, MonthView, UpdateMonthNote } from "./schemas.ts";
 
 export { autoPaid, type BillMonth, billMonths, type MonthBill } from "./domain.ts";
 export { billMonthRows, monthBills, saved } from "./repository.ts";
 
-export const getMonth = async (db: Database, userId: string, monthText: string): Promise<MonthView> => {
-  const month = parseMonth(monthText);
+export const MAX_RANGE_MONTHS = 12;
+
+/** The reads every month from `first` through `end` shares, then each month's view from them. */
+const monthViews = async (db: Database, userId: string, first: string, end: string) => {
   const today = todaySaoPaulo();
-  const end = monthEnd(month);
   await extendOpenSeries(db, userId, openUntil(today, end));
   const settings = await getSettings(db, userId);
   const opening = settings.opening_date;
-  checkOpening(month, opening);
+  checkOpening(first, opening);
   const sums = await repository.daySums(db, userId, opening, end, cardsFrom(opening));
   const bills = await repository.monthBills(db, userId);
   const payments = await repository.payments(db, userId, firstOf(opening), end);
   const overrides = await repository.billMonthRows(db, userId, firstOf(opening), end);
-  const monthSums = await categorySums(db, userId, latest(month, opening), end);
-  return monthView({
-    month,
-    settings,
-    sums,
-    bills,
-    billMonths: overrides,
-    payments,
-    spending: spending(monthSums),
-    today,
-  });
+  return async (month: string): Promise<MonthView> =>
+    monthView({
+      month,
+      settings,
+      sums,
+      bills,
+      billMonths: overrides,
+      payments,
+      spending: spending(await categorySums(db, userId, latest(month, opening), monthEnd(month))),
+      today,
+    });
+};
+
+export const getMonth = async (db: Database, userId: string, monthText: string): Promise<MonthView> => {
+  const month = parseMonth(monthText);
+  const view = await monthViews(db, userId, month, monthEnd(month));
+  return view(month);
+};
+
+/** SOL-253: up to twelve months and their entries in one read. */
+export const getMonthRange = async (
+  db: Database,
+  userId: string,
+  fromText: string,
+  toText: string,
+): Promise<MonthRange> => {
+  const first = parseMonth(fromText, "from");
+  const last = parseMonth(toText, "to");
+  if (last < first) throw AppError.invalid("to", "must not be before from");
+  if (last > addMonths(first, MAX_RANGE_MONTHS - 1)) {
+    throw AppError.invalid("to", `must be at most ${MAX_RANGE_MONTHS} months from from`);
+  }
+  const end = monthEnd(last);
+  const view = await monthViews(db, userId, first, end);
+  const months: MonthView[] = [];
+  for (let month = first; month <= last; month = addMonths(month, 1)) months.push(await view(month));
+  return { months, transactions: await listEntries(db, userId, first, end, null, null) };
 };
 
 /** SOL-119: a card's fatura and the next six. */
