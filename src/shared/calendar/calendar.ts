@@ -8,11 +8,11 @@ export const utcDay = (year: number, month: number, day: number): string =>
   new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
 
 /** From 2000 to 2100. */
-export const parseMonth = (text: string): string => {
+export const parseMonth = (text: string, field = "month"): string => {
   const shaped = /^\d{4}-(0[1-9]|1[0-2])$/.test(text);
   const year = yearOf(text);
   if (!shaped || year < 2000 || year > 2100) {
-    throw AppError.invalid("month", "must be a month as YYYY-MM from 2000 to 2100");
+    throw AppError.invalid(field, "must be a month as YYYY-MM from 2000 to 2100");
   }
   return `${text}-01`;
 };
