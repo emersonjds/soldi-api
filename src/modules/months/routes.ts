@@ -10,15 +10,29 @@ import {
   faturaParams,
   forecastResponse,
   monthParams,
+  monthRangeQuery,
+  monthRangeResponse,
   monthViewResponse,
   updateMonthNoteBody,
 } from "./schemas.ts";
-import { getFatura, getForecast, getMonth, setNote } from "./service.ts";
+import { getFatura, getForecast, getMonth, getMonthRange, setNote } from "./service.ts";
 
 type MonthsOptions = { db: Database; limiter: Limiter };
 
 export const monthsRoutes: FastifyPluginAsyncZod<MonthsOptions> = async (app, { db, limiter }) => {
   const onRequest = signedIn(db, limiter);
+
+  app.get(
+    "/api/months",
+    {
+      onRequest,
+      schema: {
+        querystring: monthRangeQuery,
+        response: { 200: monthRangeResponse, 400: problemResponse, 401: problemResponse, 422: problemResponse },
+      },
+    },
+    (request) => getMonthRange(db, userOf(request).id, request.query.from, request.query.to),
+  );
 
   app.get(
     "/api/months/:month",
