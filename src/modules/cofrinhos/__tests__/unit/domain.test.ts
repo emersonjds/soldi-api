@@ -39,6 +39,21 @@ describe("cofrinhos domain", () => {
     expect(cofrinho(row("Casa", "10", null, "0"), "2026-11-05").monthly_suggestion).toBeNull();
   });
 
+  it("sol197_a_past_deadline_is_overdue_with_no_suggestion_and_this_months_still_suggests", () => {
+    const today = "2026-11-05";
+    const past = cofrinho(row("Carro", "1000", "2026-10-31", "100"), today);
+    const thisMonth = cofrinho(row("Carro", "1000", "2026-11-30", "100"), today);
+    const dueToday = cofrinho(row("Carro", "1000", today, "100"), today);
+    const donePast = cofrinho(row("Carro", "100", "2026-10-31", "100"), today);
+    const noTarget = cofrinho(row("Carro", null, "2026-10-31", "100"), today);
+    const noDeadline = cofrinho(row("Carro", "1000", null, "100"), today);
+
+    expect([past.overdue, past.monthly_suggestion]).toEqual([true, null]);
+    expect([thisMonth.overdue, thisMonth.monthly_suggestion]).toEqual([false, "900.00"]);
+    expect([dueToday.overdue, dueToday.monthly_suggestion]).toEqual([false, "900.00"]);
+    expect([donePast.overdue, noTarget.overdue, noDeadline.overdue]).toEqual([false, false, false]);
+  });
+
   it("done_is_a_balance_at_the_target_and_progress_stops_at_100", () => {
     const today = "2026-11-05";
     const at = cofrinho(row("Viagem", "100", "2027-01-31", "100"), today);
