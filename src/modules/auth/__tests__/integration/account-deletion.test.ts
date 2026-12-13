@@ -20,10 +20,6 @@ const deleteAccount = (user: Session, password: string) => send(deleteRequest(us
 
 const idOf = async (user: Session): Promise<string> => String((await user.get("/api/auth/me")).body.id);
 
-/**
- * A subcategory, a transaction, a recurring bill with a skipped month, a month note, a reset link, a verification
- * link and a trusted device; seeded with SQL until the category, transaction, bill and month routes are ported.
- */
 const fillAccount = async (database: Database, userId: string, email: string) => {
   const today = todaySaoPaulo();
   await database.execute(sql`
@@ -52,7 +48,6 @@ const fillAccount = async (database: Database, userId: string, email: string) =>
     VALUES (${userId}, sha256(convert_to('verify ' || ${email}, 'UTF8')))`);
 };
 
-/** Rows per table that has a `user_id` column, plus the `users` row itself. */
 const rowsOf = async (database: Database, userId: string): Promise<[string, number][]> => {
   const { rows: withUserId } = await database.execute<{ table_name: string }>(sql`
     SELECT table_name::text FROM information_schema.columns
