@@ -86,7 +86,6 @@ export const parseYear = (text: string): number => {
   return year;
 };
 
-/** `null` before the opening or after today's year. */
 export const yearRange = (year: number, opening: string, today: string): DateRange | null => {
   const from = latest(`${year}-01-01`, opening);
   const to = `${year}-12-31`;

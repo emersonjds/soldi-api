@@ -21,7 +21,6 @@ const matches = (segments: string[], pathSegments: string[]): boolean =>
   }) &&
   (segments.at(-1) === CATCH_ALL || segments.length === pathSegments.length);
 
-// ponytail: a linear scan over every route per request; a trie if the route count grows past a few hundred.
 const routeOf = (knownPaths: Map<string, KnownPath>, path: string): KnownPath | undefined => {
   const pathSegments = path.split("/");
   const candidates = [...knownPaths.values()].filter(({ segments }) => matches(segments, pathSegments));

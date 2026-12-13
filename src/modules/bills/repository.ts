@@ -15,7 +15,6 @@ const findWhere = async (db: Executor, condition: ReturnType<typeof sql>): Promi
   return rows[0];
 };
 
-/** Ones that ended before `thisMonth` only with `includeInactive`. */
 export const listBills = async (
   db: Executor,
   userId: string,
@@ -32,11 +31,10 @@ export const listBills = async (
   );
 };
 
-/** Unarchived only. */
 export const findBill = (db: Executor, userId: string, id: string): Promise<Bill | undefined> =>
   findWhere(db, sql`user_id = ${userId} AND id = ${id} AND archived_at IS NULL`);
 
-/** A bill the user can pay: unarchived, or an archived card whose faturas still owe (D28). */
+/** D28: also an archived card whose faturas still owe. */
 export const findPayable = (db: Executor, userId: string, id: string): Promise<Bill | undefined> =>
   findWhere(db, sql`user_id = ${userId} AND id = ${id} AND (archived_at IS NULL OR closing_day IS NOT NULL)`);
 
@@ -108,11 +106,9 @@ const exists = async (db: Executor, query: ReturnType<typeof sql>): Promise<bool
   return expectRow(rows).found;
 };
 
-/** Archived included. */
 export const isBillCategory = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM categories WHERE user_id = ${userId} AND id = ${id} AND kind = 'bill'`);
 
-/** `Economia` itself or one of its cofrinhos. */
 export const isSavingsCategory = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(
     db,
@@ -188,7 +184,7 @@ export const deleteMonth = async (db: Executor, userId: string, billId: string, 
 export const anyBehind = (db: Executor, userId: string, today: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM recurring_bills WHERE user_id = ${userId} AND auto_paid_through < ${today}::date`);
 
-/** D55: with that day. */
+/** D55 */
 export const behind = async (db: Executor, userId: string, today: string): Promise<[string, string][]> => {
   const { rows } = await db.execute<{ id: string; through: string }>(sql`
     SELECT id, auto_paid_through::text AS through FROM recurring_bills
