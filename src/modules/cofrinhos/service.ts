@@ -14,7 +14,6 @@ import { cofrinhos, notACofrinho } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Cofrinhos, Withdraw } from "./schemas.ts";
 
-/** `month` picks `saved_this_month`; today's month when absent. */
 export const listCofrinhos = async (db: Database, userId: string, month: string | undefined): Promise<Cofrinhos> => {
   const today = todaySaoPaulo();
   const first = month === undefined ? firstOf(today) : parseMonth(month);
@@ -25,7 +24,6 @@ export const listCofrinhos = async (db: Database, userId: string, month: string 
   return cofrinhos(rows, savedThisMonth, next, today);
 };
 
-/** 404 when the user has no such active category, 422 `not-a-cofrinho` for one outside `Economia`. */
 const findCofrinho = async (db: Executor, userId: string, id: string): Promise<Category> => {
   const category = await findActive(db, userId, id);
   if (category === undefined) throw AppError.notFound();
