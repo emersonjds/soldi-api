@@ -1078,13 +1078,25 @@
           "date": {
             "type": "string",
             "format": "date"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "amount",
           "day",
           "every",
-          "date"
+          "date",
+          "until"
         ]
       },
       "Cofrinho": {
@@ -1138,6 +1150,9 @@
           "done": {
             "type": "boolean"
           },
+          "overdue": {
+            "type": "boolean"
+          },
           "monthly_suggestion": {
             "type": [
               "string",
@@ -1165,6 +1180,7 @@
           "color",
           "balance",
           "done",
+          "overdue",
           "parent"
         ]
       },

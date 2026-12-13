@@ -9,7 +9,7 @@ import { cardFatura, cardsFrom, checkOpening, FATURAS_AHEAD, faturas, forecast, 
 import * as repository from "./repository.ts";
 import type { CardFatura, Forecast, MonthRange, MonthView, UpdateMonthNote } from "./schemas.ts";
 
-export { autoPaid, type BillMonth, billMonths, type MonthBill } from "./domain.ts";
+export { autoPaid, type BillMonth, billMonths, type MonthBill, nextDue } from "./domain.ts";
 export { billMonthRows, monthBills, saved } from "./repository.ts";
 
 export const MAX_RANGE_MONTHS = 24;
