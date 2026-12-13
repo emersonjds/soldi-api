@@ -106,7 +106,7 @@ export const alreadyRepeated = (): AppError => AppError.rule("already-repeated",
 export const cannotBecomeBill = (): AppError =>
   AppError.rule("cannot-become-bill", "Only a standalone Saída entry can become a recurring bill.");
 
-/** R8: only a `bill` entry outside any series, not yet a bill's payment, becomes a bill. */
+/** R8 */
 export const checkConvertible = (entry: Transaction): void => {
   const standalone = entry.recurring_bill_id === null && entry.cofrinho_id === null && entry.series === null;
   if (entry.kind !== "bill" || !standalone) throw cannotBecomeBill();
