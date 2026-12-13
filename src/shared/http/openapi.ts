@@ -21,7 +21,7 @@ const problem = z
 
 export const problemResponse = { content: { "application/problem+json": { schema: problem } } };
 
-// Clients know one name per schema, so a request schema's `<id>Input` form goes under `<id>`. ponytail: a schema
+// Clients know one name per schema, so a request schema's `<id>Input` form goes under `<id>`. A schema
 // used both ways must look the same both ways (true of the shared enums).
 const transformObject: typeof jsonSchemaTransformObject = (document) => {
   const text = JSON.stringify(jsonSchemaTransformObject(document));

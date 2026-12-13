@@ -34,7 +34,6 @@ export const expectRateLimited = (response: LightMyRequestResponse, windowSecond
   expect(response.json()).toMatchObject({ type: "urn:soldi:error:rate-limited" });
 };
 
-/** The token of the link in a mail: the base64url characters after `token=`. */
 export const tokenIn = (text: string): string => /token=([A-Za-z0-9_-]*)/.exec(text)?.[1] ?? "";
 
 /** The first line holding `needle`, waiting up to 10 s for a detached task to log it. */
@@ -62,7 +61,6 @@ const sessionOf = (app: App, cookie: string | undefined) => {
     patch: (url: string, body: Body) => call("PATCH", url, body),
     put: (url: string, body: Body) => call("PUT", url, body),
     delete: (url: string) => call("DELETE", url),
-    /** A GET answering a JSON array. */
     list: async (url: string): Promise<Body[]> =>
       (await app.inject({ ...jsonRequest(url, cookie), method: "GET" })).json<Body[]>(),
   };
@@ -114,7 +112,6 @@ export const useApp = () => {
     mail: (): RecordingMailer => mail,
     send,
     post: (url: string, body: Body) => sessionOf(app, undefined).post(url, body),
-    /** Another app over the same database, with `mailer` and every log line pushed to `lines`. */
     buildWith: (mailer: Mailer, lines: string[]): Promise<App> =>
       buildApp({
         db: testDatabase.db,
@@ -122,7 +119,6 @@ export const useApp = () => {
         mailer,
         logger: { stream: { write: (line: string) => lines.push(line) } },
       }),
-    /** Signs up a new user and keeps its session cookie. */
     anotherUser: async (email: string, using: App = app): Promise<Session> => {
       const response = await send(jsonRequest("/api/auth/sign-up", undefined, { email, password: PASSWORD }), using);
       expect(response.statusCode).toBe(201);
