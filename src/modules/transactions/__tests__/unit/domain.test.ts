@@ -78,7 +78,6 @@ const field = (run: () => unknown): unknown => problemOf(run).errors?.[0]?.field
 
 const slug = (run: () => unknown): string => problemOf(run).type.replace("urn:soldi:error:", "");
 
-/** The first issue zod raises on the create body, as the 422 names it. */
 const bodyIssue = (extra: Record<string, unknown>) => {
   const parsed = createTransactionBody.safeParse({ ...entry("10"), ...extra });
   const issue = parsed.error?.issues[0];

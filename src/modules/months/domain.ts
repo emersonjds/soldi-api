@@ -171,7 +171,7 @@ export const cardFatura = (
   };
 };
 
-/** What `bill` owes in `month`: its own amount that month (D56), its amount, or a card's fatura. */
+/** D56 */
 const amountIn = (bill: MonthBill, all: Faturas, overrides: BillMonths, month: string): Decimal => {
   const own = overrides.get(monthKey(bill.id, month))?.amount ?? bill.amount;
   return own === null ? zeroOr(all, monthKey(bill.id, month)) : new Money(own);
@@ -186,7 +186,7 @@ const installmentIn = (bill: MonthBill, due: string): number | null =>
     ? null
     : installmentOf(firstOf(due), bill.last_month, bill.installments);
 
-/** D17: due on or after the opening date and `active_since`, inside its run (D35); a card's when above zero (D28); never skipped (D56). */
+/** D17, D35, D28, D56 */
 const owed = (bill: MonthBill, amount: Decimal, due: string, opening: string, overrides: BillMonths): boolean =>
   due >= opening &&
   (bill.closing_day === null ? due >= bill.active_since : amount.gt(0)) &&
@@ -233,6 +233,26 @@ export const autoPaid = (
     if (after < due && due <= today && owed(bill, amount, due, opening, overrides)) dates.push(due);
   }
   return dates;
+};
+
+const NEXT_DUE_MONTHS = 12;
+
+/** SOL-197: the first owed due date after `today` of a conta fixa, with that month's amount; never a card. */
+export const nextDue = (
+  bill: MonthBill,
+  overrides: BillMonths,
+  opening: string,
+  today: string,
+): { date: string; amount: string } | null => {
+  if (bill.closing_day !== null) return null;
+  const horizon = addMonths(firstOf(today), NEXT_DUE_MONTHS);
+  const end = bill.last_month !== null && bill.last_month < horizon ? bill.last_month : horizon;
+  for (let month = firstOf(today); month <= end; month = addMonths(month, 1)) {
+    const due = dueDate(month, bill.due_day);
+    const amount = amountIn(bill, new Map(), overrides, month);
+    if (due > today && owed(bill, amount, due, opening, overrides)) return { date: due, amount: amount.toFixed(2) };
+  }
+  return null;
 };
 
 /** What `late` took before `from`, and what it takes on each day `from..=to`. */

@@ -55,7 +55,6 @@ const addBill = async (user: Session, name: string, amount: string, dueDay: numb
   return body;
 };
 
-/** Every bill starts owing on `date`, as if registered or resumed then. */
 const owingSince = async (date: string) => {
   await db().execute(sql`UPDATE recurring_bills SET active_since = ${date}::date`);
 };
@@ -90,14 +89,12 @@ const faturas = (month: Row): unknown[][] =>
 
 const row = (name: string, amount: string, due: string, paid: boolean): unknown[] => [name, amount, due, true, paid];
 
-/** The notes of 2026's savings year, `[YYYY-MM, note]` newest first. */
 const notes = async (user: Session): Promise<[unknown, unknown][]> => {
   const { status, body } = await user.get("/api/reports/savings?year=2026");
   expect(status, JSON.stringify(body)).toBe(200);
   return (body.months as Row[]).filter((month) => month.note !== null).map((month) => [month.month, month.note]);
 };
 
-/** The user's entries and the distinct months they fall in. */
 const rowsAndMonths = async (email: string): Promise<[number, number]> => {
   const { rows } = await db().execute<{ total: number; months: number }>(sql`
     SELECT count(*)::int AS total, count(DISTINCT date_trunc('month', t.date))::int AS months
@@ -133,7 +130,6 @@ const payFatura = async (user: Session, cardId: string, ahead: number) => {
 const cardSpends = async (user: Session, ahead: number): Promise<number> =>
   (await user.list(`/api/transactions?month=${monthsAhead(ahead)}`)).filter((entry) => entry.card_id !== null).length;
 
-/** Ana and Bia opened this month, each with a card. */
 const twoCards = async (): Promise<[Session, Session, string, string]> => {
   const ana = await anotherUser("ana@example.com");
   const bia = await anotherUser("bia@example.com");

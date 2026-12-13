@@ -77,7 +77,7 @@ const spent = (expected: Spending) => ({
   saved: expected.saved.toFixed(2),
 });
 
-/** Section 5 of SOL-174: October's card purchase and November's entries. */
+/** SOL-174 section 5. */
 const seededMonth = (): CategorySum[] => [
   onCard(child(10, "Lazer", [11, "Lazer"], "2026-10", "450.00")),
   child(20, "Mercado", [21, "Alimentação"], "2026-11", "250.40"),

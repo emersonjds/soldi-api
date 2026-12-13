@@ -78,7 +78,6 @@ const monthViewSchema = z.object({
   savings: savingsSchema,
 });
 
-/** Always sent, `null` when unset. */
 export const monthViewResponse = z
   .object({
     ...monthViewFields,

@@ -10,7 +10,7 @@ import * as schema from "../../schema.ts";
 const tables = Object.values(schema).filter((value) => is(value, PgTable));
 const dialect = new PgDialect();
 
-// ponytail: drizzle-kit 0.31.11 pushSchema drops query params (its `db.query` wrapper ignores `params`),
+// drizzle-kit 0.31.11 pushSchema drops query params (its `db.query` wrapper ignores `params`),
 // so the composite primary key lookup (`$1::regnamespace`, `$2`) fails; push one table at a time and bind them here.
 const withBoundTableParams = (db: Database, tableName: string): Database =>
   new Proxy(db, {

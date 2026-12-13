@@ -57,7 +57,6 @@ const {
   behind,
 } = useTransactions();
 
-/** Runs `write` with a `CHECK (date < '2027-03-01')` on entries, dropped afterwards. */
 const beforeMarch = async (write: () => Promise<void>) => {
   await db().execute(sql`ALTER TABLE transactions ADD CONSTRAINT before_march CHECK (date < '2027-03-01')`);
   try {
@@ -72,7 +71,6 @@ const ok = ({ status, body }: { status: number; body: Row }): Row => {
   return body;
 };
 
-/** Consecutive dates exactly a week apart. */
 const weekly = (dates: string[]): boolean =>
   dates.every((date, index) => index === 0 || daysBetween(dates[index - 1] ?? "", date) === 7);
 

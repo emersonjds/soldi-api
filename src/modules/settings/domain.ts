@@ -37,7 +37,7 @@ const checkEstimate = (value: string): string => {
   return value;
 };
 
-/** R-S1, R-S3: the 3 calendar months before today's, from the opening date; none under 28 days. */
+/** R-S1, R-S3 */
 export const suggestionWindow = (today: string, opening: string): [string, string] | undefined => {
   const month = firstOf(today);
   const threeMonthsBack = monthsBefore(month, 3);
@@ -46,13 +46,12 @@ export const suggestionWindow = (today: string, opening: string): [string, strin
   return daysIn(from, to) >= 28 ? [from, to] : undefined;
 };
 
-/** R-S2..R-S4: the window's cash Diário per day, half-even; none when it could not be saved. */
+/** R-S2..R-S4 */
 export const suggest = (total: string, from: string, to: string): Suggestion | null => {
   const amount = roundMoney(new Money(total).div(daysIn(from, to)));
   return isEstimate(amount) ? { amount: amount.toFixed(2), from, to } : null;
 };
 
-/** The thermometer's lower bounds, strictly increasing; the error names the upper of the first pair out of order. */
 export const checkTiers = (red: string, zero: string, yellow: string, green: string): void => {
   const pairs = [
     [red, zero, "tier_zero"],
@@ -67,7 +66,6 @@ export const checkTiers = (red: string, zero: string, yellow: string, green: str
 const patchedMoney = (field: string, value: string | null | undefined, current: string): string =>
   value === null || value === undefined ? current : checkMoney(field, value);
 
-/** `undefined` keeps the current value, `null` clears it. */
 const patchedNullable = (
   value: string | null | undefined,
   current: string | null,
@@ -77,7 +75,7 @@ const patchedNullable = (
   return value === null ? null : check(value);
 };
 
-/** Checked as a whole; the order of checks is the contract's. */
+/** The order of checks is the contract's. */
 export const apply = (current: Settings, patch: UpdateSettings): Settings => {
   const dailyEstimate = patchedNullable(patch.daily_estimate, current.daily_estimate, checkEstimate);
   if (patch.daily_estimate_on === true && dailyEstimate === null) {

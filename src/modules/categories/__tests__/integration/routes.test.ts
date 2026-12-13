@@ -27,7 +27,6 @@ const slug = (problem: Row): string => String(problem.type).replace("urn:soldi:e
 
 const firstField = (problem: Row): unknown => (problem.errors as Row[] | undefined)?.[0]?.field;
 
-/** The id of the caller's active category with this name. */
 const categoryId = async (user: Session, name: string): Promise<string> =>
   idOf(find(await user.list(CATEGORIES), name));
 
@@ -57,7 +56,6 @@ const moto = async (user: Session, color: string): Promise<string> => {
   return idOf(body);
 };
 
-/** An entry of the category's owner, by SQL until the transaction routes are ported. */
 const log = async (
   categoryIdValue: string,
   entry: { date: string; amount: string; kind: string; billId?: string; cardId?: string },
@@ -70,7 +68,6 @@ const log = async (
   return String(rows[0]?.id);
 };
 
-/** A conta fixa of the category's owner, by SQL until the bill routes are ported. */
 const insertBill = async (categoryIdValue: string, name: string): Promise<string> => {
   const { rows } = await db().execute<{ id: string }>(sql`
     INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day, active_since, auto_paid_through)
@@ -1174,7 +1171,7 @@ describe("categories routes", () => {
   });
 });
 
-/** `tests/cofrinhos.rs`: the D57 delete of a cofrinho. */
+/** `tests/cofrinhos.rs`, D57. */
 describe("deleting a cofrinho", () => {
   const firstOf = (day: string): string => `${day.slice(0, 8)}01`;
   const nextMonth = (day: string): string => {
@@ -1207,7 +1204,6 @@ describe("deleting a cofrinho", () => {
     expect(status, JSON.stringify(body)).toBe(201);
   };
 
-  /** The day's net of the cofrinho owner's entries, until the months slice serves the day balance. */
   const dayBalance = async (user: Session, date: string): Promise<unknown> =>
     ((await monthView(user, date.slice(0, 7))).days as Row[]).find((day) => day.date === date)?.balance;
 
