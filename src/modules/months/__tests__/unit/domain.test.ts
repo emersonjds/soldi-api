@@ -16,6 +16,7 @@ import {
   forecast,
   type MonthBill,
   monthView,
+  nextDue,
   type Payment,
   tier,
 } from "../../domain.ts";
@@ -1333,6 +1334,28 @@ describe("months domain: auto-pay (D55)", () => {
     const february = { ...rent, due_day: 31 };
     expect(auto(february, "2027-02-01", "2027-03-01")).toEqual(["2027-02-28"]);
     expect(auto(february, "2028-02-01", "2028-03-01")).toEqual(["2028-02-29"]);
+  });
+
+  it("sol197_next_due_is_the_first_owed_due_after_today_with_that_months_amount", () => {
+    const rent = fixed("1500", 31);
+    const next = (owing: MonthBill, overrides: BillMonth[] = []) =>
+      nextDue(owing, billMonths(overrides), "2026-01-01", "2027-01-31");
+
+    expect(next(rent)).toEqual({ date: "2027-02-28", amount: "1500.00" });
+    expect(next(rent, [skipped(0, "2027-02-01"), adjusted(0, "2027-03-01", "900")])).toEqual({
+      date: "2027-03-31",
+      amount: "900.00",
+    });
+    expect(next({ ...rent, due_day: 10, active_since: "2027-05-01" })).toEqual({
+      date: "2027-05-10",
+      amount: "1500.00",
+    });
+    expect(next({ ...rent, last_month: "2027-04-01", installments: 2 })).toEqual({
+      date: "2027-03-31",
+      amount: "1500.00",
+    });
+    expect(next({ ...rent, last_month: "2027-01-01" })).toBeNull();
+    expect(next(card(0, "Nubank", 3, 10))).toBeNull();
   });
 
   it("d55_the_watermark_day_itself_is_never_paid_again", () => {
