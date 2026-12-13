@@ -26,8 +26,9 @@ export const cofrinho = (row: Balance, today: string): Cofrinho => {
   const target = row.target === null ? null : new Money(row.target);
   const done = target !== null && balance.gte(target);
   const progress = target === null ? null : percent(balance, target);
+  const overdue = target !== null && row.deadline !== null && row.deadline < today && !done;
   const suggestion =
-    target === null || row.deadline === null || done
+    target === null || row.deadline === null || done || overdue
       ? null
       : roundMoney(target.minus(balance).div(monthsLeft(today, row.deadline))).toFixed(2);
   return {
@@ -41,6 +42,7 @@ export const cofrinho = (row: Balance, today: string): Cofrinho => {
     balance: balance.toFixed(2),
     progress_pct: progress !== null && new Money(progress).gt(100) ? "100.0" : progress,
     done,
+    overdue,
     monthly_suggestion: suggestion,
     parent: row.parent,
     next_contribution: null,
