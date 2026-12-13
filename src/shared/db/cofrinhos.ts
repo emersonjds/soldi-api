@@ -104,7 +104,7 @@ const deleteMovements = async (db: Executor, userId: string, id: string): Promis
   );
 };
 
-/** D58 (B6): under the caller's settings lock. ponytail: reads every cofrinho; per-id filter if one user's days outgrow a query. */
+/** D58 (B6): under the caller's settings lock. */
 export const lowestDays = async (db: Executor, userId: string, opening: string, today: string): Promise<LowestDays> => {
   const days = new Map<string, [string, string][]>();
   for (const { cofrinho, date, amount } of await cofrinhoDays(db, userId, opening, today)) {
