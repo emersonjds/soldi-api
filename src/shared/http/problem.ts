@@ -90,7 +90,6 @@ export const checkNote = (note: string): string | null => {
   return trimmed === "" ? null : trimmed;
 };
 
-/** None is a 404. */
 export const expectRow = <Row>(rows: Row[]): Row => {
   const [row] = rows;
   if (row === undefined) throw AppError.notFound();
