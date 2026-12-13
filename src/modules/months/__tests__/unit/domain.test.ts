@@ -1346,6 +1346,7 @@ describe("months domain: auto-pay (D55)", () => {
       date: "2027-03-31",
       amount: "900.00",
     });
+    expect(next({ ...rent, active_since: "2028-03-01" })).toBeNull();
     expect(next({ ...rent, due_day: 10, active_since: "2027-05-01" })).toEqual({
       date: "2027-05-10",
       amount: "1500.00",
