@@ -11,7 +11,7 @@ const TOKENS = 24;
 
 export const MAX_PINS = 24;
 
-/** D29: the owner's standard; top-levels with a fixed color, unique across all outflow. */
+/** D29: colors unique across all outflow. */
 const TOPS: Pick<Seed, "name" | "kind" | "icon" | "color">[] = [
   { name: "Salário", kind: "income", icon: "briefcase", color: "cat-11" },
   { name: "Extra", kind: "income", icon: "sparkles", color: "cat-12" },
@@ -137,7 +137,7 @@ export const checkColor = (color: string): void => {
 const savingsCategory = (): AppError =>
   AppError.rule("savings-category", "Economia and Resgate are never archived and never subcategories.");
 
-/** D26: a top-level on the same side, `Economia` only for bills, not itself, and only when `id` has no subcategories. */
+/** D26 */
 export const checkParent = (
   id: string | undefined,
   kind: CategoryKind,
@@ -159,7 +159,6 @@ export const checkParent = (
   }
 };
 
-/** `Economia` and `Resgate` stay top-level and active. */
 export const checkNotSavings = (category: Category): void => {
   if (category.is_savings) throw savingsCategory();
 };
@@ -167,17 +166,16 @@ export const checkNotSavings = (category: Category): void => {
 export const isCofrinhoParent = (parent: Category | undefined): boolean =>
   parent?.is_savings === true && parent.kind === "bill";
 
-/** D59: `parent` is the current parent. */
+/** D59 */
 export const checkCofrinhoStays = (parent: Category | undefined): void => {
   if (isCofrinhoParent(parent)) throw AppError.rule("cofrinho-stays", "A cofrinho stays under Economia.");
 };
 
-/** D43: the card group stays a top-level group, so a card never lands under `Economia`. */
+/** D43: a card never lands under `Economia`. */
 export const checkNotCardGroup = (category: Category): void => {
   if (category.is_card_group) throw AppError.invalid("parent_id", "Cartão stays a top-level group");
 };
 
-/** Only `daily` and `bill` swap; `Economia`, its cofrinhos, the card group and income keep their kind. */
 export const checkKindChange = (category: Category, parent: Category | undefined, kind: CategoryKind): void => {
   if (
     category.is_savings ||
@@ -205,7 +203,6 @@ export const categoryHasCardEntries = (): AppError =>
     "Entries on a card use this category; only a Diário entry goes on a card.",
   );
 
-/** `target`, `deadline` and a `note` are set only on a cofrinho; a target is money greater than zero. */
 export const checkGoal = ({
   isCofrinho,
   target,
