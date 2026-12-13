@@ -4,7 +4,7 @@ import type { Executor } from "../../shared/db/client.ts";
 import { users } from "../../shared/db/schema.ts";
 import type { User } from "./schemas.ts";
 
-/** `undefined` when the user was onboarded before. The row stays locked until the transaction ends, so a concurrent second call waits and then gets `undefined`. */
+/** The row stays locked until the transaction ends, so a concurrent second call waits and then gets `undefined`. */
 export const markOnboarded = async (db: Executor, userId: string): Promise<User | undefined> => {
   const [user] = await db
     .update(users)
