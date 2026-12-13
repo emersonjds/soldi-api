@@ -1,4 +1,4 @@
-import { firstOf, latest, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
+import { dueDate, firstOf, latest, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { AppError } from "../../shared/http/problem.ts";
@@ -6,7 +6,7 @@ import { Money } from "../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import type { Category } from "../categories/schemas.ts";
 import { findActive, isCofrinhoParent, savings } from "../categories/service.ts";
-import { saved } from "../months/service.ts";
+import { billMonthRows, billMonths, nextDue, saved } from "../months/service.ts";
 import { getSettings } from "../settings/service.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import { checkEntry, checkOpening, checkRoom, insertEntry, movements } from "../transactions/service.ts";
@@ -14,7 +14,6 @@ import { cofrinhos, notACofrinho } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Cofrinhos, Withdraw } from "./schemas.ts";
 
-/** `month` picks `saved_this_month`; today's month when absent. */
 export const listCofrinhos = async (db: Database, userId: string, month: string | undefined): Promise<Cofrinhos> => {
   const today = todaySaoPaulo();
   const first = month === undefined ? firstOf(today) : parseMonth(month);
@@ -22,10 +21,17 @@ export const listCofrinhos = async (db: Database, userId: string, month: string 
   const rows = await repository.balances(db, userId, opening, today);
   const savedThisMonth = await saved(db, userId, latest(first, opening), monthEnd(first));
   const next = await repository.nextContributions(db, userId, today);
+  const overrides = billMonths(await billMonthRows(db, userId, firstOf(today), "2100-12-31"));
+  for (const bill of await repository.savingsBills(db, userId)) {
+    const due = nextDue(bill, overrides, opening, today);
+    const series = next.get(bill.category_id);
+    if (due === null || (series !== undefined && series.date <= due.date)) continue;
+    const until = bill.last_month === null ? null : dueDate(bill.last_month, bill.due_day);
+    next.set(bill.category_id, { amount: due.amount, day: bill.due_day, every: "month", date: due.date, until });
+  }
   return cofrinhos(rows, savedThisMonth, next, today);
 };
 
-/** 404 when the user has no such active category, 422 `not-a-cofrinho` for one outside `Economia`. */
 const findCofrinho = async (db: Executor, userId: string, id: string): Promise<Category> => {
   const category = await findActive(db, userId, id);
   if (category === undefined) throw AppError.notFound();

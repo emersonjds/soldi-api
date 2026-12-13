@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { jsonRequest, type Session } from "../../../../../test/harness.ts";
-import { addMonths, dueDate, firstOf } from "../../../../shared/calendar/calendar.ts";
+import { addMonths, dueDate, firstOf, yearOf } from "../../../../shared/calendar/calendar.ts";
 import { cofrinhoDays } from "../../../../shared/db/cofrinhos.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import {
@@ -35,14 +35,15 @@ const {
 
 const COFRINHOS = "/api/cofrinhos";
 
+const reservaDeadline = (today: string): string => `${yearOf(today) + 1}-06-30`;
+
 type Setup = { user: Session; today: string; reserva: string; viagem: string };
 
-/** Opened at the first of this month, with `Reserva` (target 10000, deadline 2027-06-30) and `Viagem` (target 100) under `Economia`. */
 const setup = async (): Promise<Setup> => {
   const user = await anotherUser("ana@example.com");
   const today = todaySaoPaulo();
   await openAt(user, "0", firstOf(today));
-  const reserva = await createReserva(user, { target: "10000", deadline: "2027-06-30" });
+  const reserva = await createReserva(user, { target: "10000", deadline: reservaDeadline(today) });
   const viagem = await createReserva(user, { target: "100" }, "Viagem");
   return { user, today, reserva, viagem };
 };
@@ -65,14 +66,13 @@ const item = (cofrinhos: Row, name: string): Row => {
 
 const balanceOf = async (user: Session, name: string): Promise<unknown> => item(await list(user), name).balance;
 
-/** `date` moved `months` months, its day clamped to the month's last. */
+/** Day clamped to the month's last. */
 const shiftMonths = (date: string, months: number): string =>
   dueDate(addMonths(firstOf(date), months), Number(date.slice(8, 10)));
 
 /** A due day other than today's, so D55's auto-pay never deposits during the test. */
 const notDueToday = (today: string): number => (today.slice(8, 10) === "28" ? 27 : 28);
 
-/** A three-month bill series into the category; returns its first member. */
 const repeat = (user: Session, date: string, category: string, amount: string): Promise<Row> =>
   created(user, { date, amount, kind: "bill", category_id: category, repeat_months: 3 });
 
@@ -134,7 +134,7 @@ describe("cofrinhos", () => {
       found.done,
       found.parent,
       found.icon,
-    ]).toEqual([reserva, "300.00", "10000.00", "2027-06-30", "3.0", false, false, "circle-dashed"]);
+    ]).toEqual([reserva, "300.00", "10000.00", reservaDeadline(today), "3.0", false, false, "circle-dashed"]);
     expect(typeof found.monthly_suggestion, JSON.stringify(found)).toBe("string");
     const { body: view } = await user.get(`/api/months/${today.slice(0, 7)}`);
     const totals = view.totals as Row;
@@ -315,18 +315,91 @@ describe("cofrinhos", () => {
       day: 1,
       every: "month",
       date: next,
+      until: later,
     });
     expect(item(cofrinhos, "Viagem").next_contribution).toEqual({
       amount: "40.00",
-      day: Number(inAMonth.slice(8, 10)),
+      day: Number(today.slice(8, 10)),
       every: "month",
       date: inAMonth,
+      until: shiftMonths(today, 2),
     });
     expect(item(cofrinhos, "Reforma").next_contribution).toEqual({
       amount: "9.00",
       day: 1,
       every: "week",
       date: later,
+      until: addDays(later, 14),
+    });
+  });
+
+  it("sol197_a_monthly_series_from_the_31st_keeps_day_31_and_an_open_one_has_no_until", async () => {
+    const { user, reserva } = await setup();
+    const january = `${yearOf(todaySaoPaulo()) + 1}-01-31`;
+    await repeat(user, january, reserva, "100");
+    const ana = await userId("ana@example.com");
+
+    const next = await nextContributions(db(), ana, addDays(january, 1));
+
+    expect(next.get(reserva)).toEqual({
+      amount: "100.00",
+      day: 31,
+      every: "month",
+      date: january.replace("01-31", "02-28"),
+      until: january.replace("01-31", "03-31"),
+    });
+    await db().execute(sql`UPDATE transactions SET series_open = true WHERE category_id = ${reserva}::uuid`);
+    expect((await nextContributions(db(), ana, addDays(january, 1))).get(reserva)?.until).toBeNull();
+  });
+
+  it("sol197_a_conta_fixa_into_the_cofrinho_is_its_next_contribution_unless_a_series_comes_first", async () => {
+    const { user, today, reserva, viagem } = await setup();
+    const first = firstOf(today);
+    const dueDay = notDueToday(today);
+    const thisMonth = dueDate(first, dueDay);
+    const nextDue = thisMonth > today ? thisMonth : dueDate(addMonths(first, 1), dueDay);
+    await repeat(user, addMonths(first, 2), viagem, "40");
+    const bill = { amount: "200", due_day: dueDay, category_id: viagem };
+    createdId(await user.post("/api/bills", { ...bill, name: "Guardar" }));
+    const lastMonth = addMonths(first, 5);
+    createdId(
+      await user.post("/api/bills", {
+        ...bill,
+        name: "Depois",
+        category_id: reserva,
+        last_month: lastMonth,
+        installments: 6,
+      }),
+    );
+    await repeat(user, addDays(today, 1), reserva, "100");
+    const economia = await categoryId(user, "Economia");
+    const casa = createdId(await user.post("/api/categories", { name: "Reforma", kind: "bill", parent_id: economia }));
+    createdId(
+      await user.post("/api/bills", {
+        ...bill,
+        name: "Casa",
+        category_id: casa,
+        last_month: lastMonth,
+        installments: 6,
+      }),
+    );
+
+    const cofrinhos = await list(user);
+
+    expect(item(cofrinhos, "Viagem").next_contribution).toEqual({
+      amount: "200.00",
+      day: dueDay,
+      every: "month",
+      date: nextDue,
+      until: null,
+    });
+    expect(item(cofrinhos, "Reserva").next_contribution).toMatchObject({ amount: "100.00", date: addDays(today, 1) });
+    expect(item(cofrinhos, "Reforma").next_contribution).toEqual({
+      amount: "200.00",
+      day: dueDay,
+      every: "month",
+      date: nextDue,
+      until: dueDate(lastMonth, dueDay),
     });
   });
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+
+- Cofrinhos: a goal past its deadline comes with `overdue: true` and no monthly suggestion; `next_contribution` keeps a series' own day (the 31st stays 31), says when a counted series ends (`until`), and includes a conta fixa that deposits into the cofrinho (SOL-197).
+- Comments trimmed to facts the code cannot show (SOL-258).
+
 ## 0.20.1
 
 - `GET /api/months?from&to` takes up to 24 months, the span of the planilha (a year back, the current month and eleven ahead) (SOL-253).

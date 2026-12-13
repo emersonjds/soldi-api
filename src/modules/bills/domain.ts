@@ -5,7 +5,7 @@ import type { CreateBill, SetBillMonth } from "./schemas.ts";
 
 const inRange = (value: number, low: number, high: number): boolean => value >= low && value <= high;
 
-/** Error fields start with `prefix` (`"bills[2]."`). D28: a conta fixa has an amount and no closing day, a card the reverse. */
+/** D28 */
 export const check = <Body extends CreateBill>(
   bill: Body,
   prefix: string,
@@ -42,7 +42,7 @@ export const check = <Body extends CreateBill>(
   return { ...bill, name, amount };
 };
 
-/** D35: a parcelado bill ends on a month's first day, from `thisMonth` to `installments` months ahead. */
+/** D35 */
 export const checkPlan = (installments: number, lastMonth: string, thisMonth: string): void => {
   const latest = addMonths(thisMonth, installments);
   if (lastMonth !== firstOf(lastMonth) || lastMonth < thisMonth || lastMonth > latest) {
@@ -52,7 +52,7 @@ export const checkPlan = (installments: number, lastMonth: string, thisMonth: st
 
 export type PlanPatch = { kind: "keep" } | { kind: "drop" } | { kind: "set"; installments: number; lastMonth: string };
 
-/** D46: both absent keep the plan, both `null` drop it, both values set it. */
+/** D46 */
 export const planPatch = (installments: number | null | undefined, lastMonth: string | null | undefined): PlanPatch => {
   if (installments === undefined && lastMonth === undefined) return { kind: "keep" };
   if (installments === null && lastMonth === null) return { kind: "drop" };
@@ -60,7 +60,7 @@ export const planPatch = (installments: number | null | undefined, lastMonth: st
   throw AppError.invalid("last_month", "send installments and last_month together");
 };
 
-/** D35: Parar ends after this month, or after a month already paid ahead. */
+/** D35: Parar. */
 export const stopMonth = (today: string, lastPaid: string | null): string => {
   const thisMonth = firstOf(today);
   if (lastPaid === null) return thisMonth;
@@ -70,7 +70,7 @@ export const stopMonth = (today: string, lastPaid: string | null): string => {
 
 export const billEnded = (): AppError => AppError.rule("bill-ended", "This bill ended before that month.");
 
-/** D56: a month keeps its own amount, a skip, or both; neither is `DELETE`. */
+/** D56: neither is `DELETE`. */
 export const checkMonth = (input: SetBillMonth): SetBillMonth => {
   if (input.amount == null) {
     if (!input.skipped) throw AppError.invalid("amount", "is required unless the month is skipped");
@@ -80,7 +80,7 @@ export const checkMonth = (input: SetBillMonth): SetBillMonth => {
   return { ...input, amount: checkMoney("amount", input.amount) };
 };
 
-/** D56: a conta fixa or parcelada owes `month` from `active_since`'s month, inside its run (D35). */
+/** D56, D35 */
 export const checkOccurrence = (
   bill: BillRun & { closing_day: number | null; active_since: string },
   month: string,
