@@ -22,7 +22,7 @@ export const daySums = async (
   return rows;
 };
 
-/** Stopped bills too (D35) and every card, archived too (D28), by due day then name. */
+/** Stopped bills too (D35) and every card, archived too (D28). */
 export const monthBills = async (db: Executor, userId: string): Promise<MonthBill[]> => {
   const { rows } = await db.execute<MonthBill>(sql`
     SELECT b.id, b.name, c.icon, c.color, b.amount::text AS amount, b.due_day, b.closing_day,
@@ -51,7 +51,6 @@ export const billMonthRows = async (db: Executor, userId: string, from: string, 
   return rows;
 };
 
-/** `null` deletes it. */
 export const setNote = async (db: Executor, userId: string, month: string, note: string | null): Promise<void> => {
   await db.execute(
     note === null
