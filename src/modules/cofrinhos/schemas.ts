@@ -45,6 +45,7 @@ const cofrinhoSchema = z.object({
   balance: z.string(),
   progress_pct: z.string().nullable(),
   done: z.boolean(),
+  overdue: z.boolean(),
   monthly_suggestion: z.string().nullable(),
   parent: z.boolean(),
   next_contribution: nextContribution.nullable(),
