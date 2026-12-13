@@ -1291,7 +1291,7 @@ describe("months domain: Diário previsto (SOL-164)", () => {
   });
 });
 
-/** `months/domain.rs` auto-pay fixtures: a conta fixa owing since 2026-01-01, a card, and a skipped month. */
+/** `months/domain.rs` auto-pay fixtures. */
 const fixed = (amount: string, dueDay: number): MonthBill => bill(0, "Aluguel", amount, dueDay);
 
 const auto = (owing: MonthBill, after: string, today: string): string[] =>
