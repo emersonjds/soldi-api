@@ -35,13 +35,15 @@ const {
 
 const COFRINHOS = "/api/cofrinhos";
 
+const reservaDeadline = (today: string): string => `${yearOf(today) + 1}-06-30`;
+
 type Setup = { user: Session; today: string; reserva: string; viagem: string };
 
 const setup = async (): Promise<Setup> => {
   const user = await anotherUser("ana@example.com");
   const today = todaySaoPaulo();
   await openAt(user, "0", firstOf(today));
-  const reserva = await createReserva(user, { target: "10000", deadline: "2027-06-30" });
+  const reserva = await createReserva(user, { target: "10000", deadline: reservaDeadline(today) });
   const viagem = await createReserva(user, { target: "100" }, "Viagem");
   return { user, today, reserva, viagem };
 };
@@ -132,7 +134,7 @@ describe("cofrinhos", () => {
       found.done,
       found.parent,
       found.icon,
-    ]).toEqual([reserva, "300.00", "10000.00", "2027-06-30", "3.0", false, false, "circle-dashed"]);
+    ]).toEqual([reserva, "300.00", "10000.00", reservaDeadline(today), "3.0", false, false, "circle-dashed"]);
     expect(typeof found.monthly_suggestion, JSON.stringify(found)).toBe("string");
     const { body: view } = await user.get(`/api/months/${today.slice(0, 7)}`);
     const totals = view.totals as Row;
