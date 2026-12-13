@@ -28,7 +28,7 @@ export const createBillBody = z
   })
   .meta({ id: "CreateBill" });
 
-/** Absent fields stay; `null` on `installments` and `last_month` together drops the plan (D46). */
+/** `null` on `installments` and `last_month` together drops the plan (D46). */
 export const updateBillBody = z
   .strictObject({
     name: z.string().nullish(),
@@ -79,7 +79,6 @@ const billSchema = z.object({
   variable: z.boolean(),
 });
 
-/** Always sent, `null` when unset. */
 export const billResponse = billSchema
   .partial({
     amount: true,

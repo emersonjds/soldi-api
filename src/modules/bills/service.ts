@@ -39,13 +39,13 @@ const notOneOfYourBillCategories = (field: string): AppError =>
 export const listBills = (db: Executor, userId: string, includeInactive: boolean): Promise<Bill[]> =>
   repository.listBills(db, userId, includeInactive, firstOf(todaySaoPaulo()));
 
-/** Rule 11: one of the caller's active `bill` categories. */
+/** Rule 11 */
 const checkCategory = async (db: Executor, userId: string, id: string): Promise<void> => {
   if ((await repository.billCategoryIds(db, userId, [id])).length === 0)
     throw notOneOfYourBillCategories("category_id");
 };
 
-/** A bill pays and resumes only on a `bill` category; an archived one still counts. */
+/** An archived category still counts. */
 const checkBillKind = async (db: Executor, userId: string, categoryId: string): Promise<void> => {
   if (!(await repository.isBillCategory(db, userId, categoryId))) throw notOneOfYourBillCategories("category_id");
 };
@@ -62,7 +62,7 @@ const found = <Row>(row: Row | undefined): Row => {
   return row;
 };
 
-/** D44: locked and re-read, with the last day its members stay as payments. */
+/** D44 */
 const convertibleSeries = async (
   db: Executor,
   userId: string,
@@ -80,7 +80,7 @@ const convertibleSeries = async (
   return { seriesId, through };
 };
 
-/** R8 (SOL-21), D44: with `transactionId`, that entry becomes the new bill's payment; a monthly series member brings its series. */
+/** R8 (SOL-21), D44 */
 export const createBill = (
   db: Database,
   userId: string,
@@ -316,7 +316,7 @@ export const unpayBill = async (db: Database, userId: string, id: string, monthT
   });
 };
 
-/** D56: `month`'s own amount or skip; never a card, outside the run or on a paid month. */
+/** D56 */
 export const setBillMonth = async (
   db: Database,
   userId: string,
