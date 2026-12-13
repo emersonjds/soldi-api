@@ -34,7 +34,6 @@ const openAt = async (user: Session, balance: string, date: string) => {
   expect(status, JSON.stringify(body)).toBe(200);
 };
 
-/** The id of the caller's active category with this name, by SQL until the category routes are ported. */
 const categoryId = async (email: string, name: string): Promise<string> => {
   const { rows } = await db().execute<{ id: string }>(sql`
     SELECT c.id FROM categories c JOIN users u ON u.id = c.user_id
@@ -44,7 +43,6 @@ const categoryId = async (email: string, name: string): Promise<string> => {
   return row.id;
 };
 
-/** An entry, by SQL until the transaction routes are ported. */
 const log = async (
   email: string,
   date: string,
@@ -60,7 +58,6 @@ const log = async (
     FROM users WHERE email = ${email}`);
 };
 
-/** A conta fixa or a card, by SQL until the bill routes are ported. */
 const insertBill = async (
   email: string,
   bill: { name: string; amount: string | null; dueDay: number; closingDay: number | null; category: string },
