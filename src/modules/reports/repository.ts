@@ -4,7 +4,7 @@ import type { Executor } from "../../shared/db/client.ts";
 import { monthNotes as monthNotesTable } from "../../shared/db/schema.ts";
 import type { CategorySum, MonthSaving } from "./domain.ts";
 
-/** D54: by month, category, kind, card and the flags `flow` reads. */
+/** D54 */
 export const categorySums = async (db: Executor, userId: string, from: string, to: string): Promise<CategorySum[]> => {
   const { rows } = await db.execute<CategorySum>(sql`
     SELECT c.id AS category_id, c.name, c.icon, c.color, t.kind,
@@ -26,7 +26,7 @@ export const categorySums = async (db: Executor, userId: string, from: string, t
   return rows;
 };
 
-/** Deposits are bills under `Economia` or a cofrinho; months without entries are absent. */
+/** Deposits are bills under `Economia` or a cofrinho. */
 export const savingsByMonth = async (
   db: Executor,
   userId: string,
@@ -49,7 +49,6 @@ export const savingsByMonth = async (
   return rows;
 };
 
-/** By first day. */
 export const monthNotes = (db: Executor, userId: string, from: string, to: string) =>
   db
     .select({ month: monthNotesTable.month, note: monthNotesTable.note })

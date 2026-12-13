@@ -110,7 +110,6 @@ const yearReportSchema = z.object({
   cards: z.array(yearCardSchema),
 });
 
-/** Always sent, `null` when unset. */
 const categoryShareResponse = categoryShareSchema
   .partial({ parent_id: true, delta_pct: true })
   .meta({ id: "CategoryShare" });
