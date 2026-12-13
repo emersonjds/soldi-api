@@ -31,6 +31,7 @@ const nextContribution = z
     day: z.int().meta({ minimum: 1, maximum: 31 }),
     every: repeatEvery,
     date: calendarDate,
+    until: calendarDate.nullable(),
   })
   .meta({ id: "NextContribution" });
 
