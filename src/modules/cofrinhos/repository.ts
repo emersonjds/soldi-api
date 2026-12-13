@@ -5,7 +5,7 @@ import type { RepeatEvery } from "../transactions/schemas.ts";
 import type { Balance } from "./domain.ts";
 import type { NextContribution } from "./schemas.ts";
 
-/** D58: `Economia` and its active subcategories. */
+/** D58 */
 export const balances = async (db: Executor, userId: string, opening: string, today: string): Promise<Balance[]> => {
   const { rows } = await db.execute<Balance>(sql`
     SELECT c.id AS category_id, c.name, c.icon, c.color, c.target::text AS target, c.deadline::text AS deadline,
@@ -24,7 +24,6 @@ export const balances = async (db: Executor, userId: string, opening: string, to
 
 type NextRow = { category_id: string; amount: string; date: string; day: number; every: RepeatEvery | null };
 
-/** Per cofrinho, the earliest repeated entry dated after `today`, with its series' step. */
 export const nextContributions = async (
   db: Executor,
   userId: string,

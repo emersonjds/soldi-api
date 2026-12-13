@@ -35,14 +35,13 @@ const active = async (db: Executor, userId: string, id: string, locked = false):
   return category;
 };
 
-/** Share-locked; archived too unless `active`; else a 404. */
 export const sharedCategory = async (db: Executor, userId: string, id: string, active: boolean): Promise<Category> => {
   const category = await repository.findShared(db, userId, id, active);
   if (category === undefined) throw AppError.notFound();
   return category;
 };
 
-/** D43: the account's active card group; with none, an active top-level `bill` named `Cartão` is taken over, or `Cartão` is created. */
+/** D43 */
 export const cardGroup = async (db: Executor, userId: string): Promise<string> => {
   await repository.lockCardGroup(db, userId);
   const found = (await repository.findCardGroup(db, userId)) ?? (await repository.adoptCardGroup(db, userId));
@@ -61,8 +60,7 @@ export const cardGroup = async (db: Executor, userId: string): Promise<string> =
 export const listCategories = (db: Executor, userId: string, includeSystem: boolean): Promise<Category[]> =>
   repository.listCategories(db, userId, includeSystem);
 
-// D26. ponytail: color uniqueness across kinds lives only here (`categories_top_color_idx` is per kind); concurrent
-// writes in two kinds can share a color. Upgrade: a per-user advisory lock.
+// D26: `categories_top_color_idx` is per kind; concurrent writes in two kinds can share a color.
 const fitGroupColor = async (db: Executor, userId: string, parentId: string): Promise<void> => {
   const parent = await active(db, userId, parentId, true);
   const kinds = [...(await repository.childKinds(db, userId, parentId)), parent.kind];
@@ -109,7 +107,7 @@ export const createCategory = (db: Database, userId: string, input: CreateCatego
   });
 };
 
-/** D27, D26. ponytail: a conta fixa created in between blocks nothing; bills lock no category row. */
+/** D27, D26: a conta fixa created in between blocks nothing; bills lock no category row. */
 const changeKind = async (db: Executor, userId: string, category: Category, kind: CategoryKind): Promise<void> => {
   const parent =
     category.parent_id === null ? undefined : await repository.findActive(db, userId, category.parent_id, true);
@@ -142,7 +140,7 @@ export const updateCategory = (db: Database, userId: string, id: string, input: 
       await changeKind(transaction, userId, category, input.kind);
       category = await active(transaction, userId, id);
     }
-    // ponytail: crossing moves lock in opposite order; Postgres aborts one as a deadlock (500). Lock in id order if seen.
+    // Crossing moves lock in opposite order; Postgres aborts one as a deadlock (500).
     if (input.parent_id !== undefined && input.parent_id !== category.parent_id && category.parent_id !== null) {
       checkCofrinhoStays(await repository.findActive(transaction, userId, category.parent_id));
     }

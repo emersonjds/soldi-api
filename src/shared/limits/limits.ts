@@ -59,7 +59,7 @@ type Window = { ends: number; count: number };
 const byCountThenEnd = ([leftKey, left]: [string, Window], [rightKey, right]: [string, Window]): number =>
   left.count - right.count || left.ends - right.ends || (leftKey < rightKey ? -1 : 1);
 
-// ponytail: in-process map, right for one Railway instance; a second instance needs a shared store (Postgres or Redis).
+// In-process map: right for one Railway instance only.
 export const createLimiter = () => {
   const windows = new Map<string, Window>();
   let lastSweep: number | undefined;
@@ -71,8 +71,8 @@ export const createLimiter = () => {
     if (full || now - lastSweep >= SWEEP_EVERY) {
       for (const [storedKey, window] of windows) if (window.ends <= now) windows.delete(storedKey);
       lastSweep = now;
-      // ponytail: the lowest counts (nearest their end among equals) go until EVICT_BATCH slots are free,
-      // so throwaway keys go before refusing counters; a sort, not a selection, at most once per EVICT_BATCH fresh keys.
+      // The lowest counts (nearest their end among equals) go until EVICT_BATCH slots are free,
+      // so throwaway keys go before refusing counters.
       const excess = windows.size - (MAX_KEYS - EVICT_BATCH);
       if (excess > 0) {
         for (const [evictedKey] of [...windows].sort(byCountThenEnd).slice(0, excess)) windows.delete(evictedKey);

@@ -37,7 +37,6 @@ const COFRINHOS = "/api/cofrinhos";
 
 type Setup = { user: Session; today: string; reserva: string; viagem: string };
 
-/** Opened at the first of this month, with `Reserva` (target 10000, deadline 2027-06-30) and `Viagem` (target 100) under `Economia`. */
 const setup = async (): Promise<Setup> => {
   const user = await anotherUser("ana@example.com");
   const today = todaySaoPaulo();
@@ -65,14 +64,13 @@ const item = (cofrinhos: Row, name: string): Row => {
 
 const balanceOf = async (user: Session, name: string): Promise<unknown> => item(await list(user), name).balance;
 
-/** `date` moved `months` months, its day clamped to the month's last. */
+/** Day clamped to the month's last. */
 const shiftMonths = (date: string, months: number): string =>
   dueDate(addMonths(firstOf(date), months), Number(date.slice(8, 10)));
 
 /** A due day other than today's, so D55's auto-pay never deposits during the test. */
 const notDueToday = (today: string): number => (today.slice(8, 10) === "28" ? 27 : 28);
 
-/** A three-month bill series into the category; returns its first member. */
 const repeat = (user: Session, date: string, category: string, amount: string): Promise<Row> =>
   created(user, { date, amount, kind: "bill", category_id: category, repeat_months: 3 });
 

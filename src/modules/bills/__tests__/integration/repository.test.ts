@@ -39,7 +39,6 @@ const bill = (
   variable: false,
 });
 
-/** The user with one R$ 1.500,00 rent due on the 10th, auto-paid through 2026-09-20. */
 const rentOf = async (email: string): Promise<[string, string]> => {
   const [, userId] = await userWithCategories(email);
   await insertAll(db(), userId, [bill("Aluguel", "1500", 10, await category(userId, "Aluguel"))]);

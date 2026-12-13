@@ -43,7 +43,6 @@ export const findUserByEmail = async (db: Executor, email: string): Promise<User
 export const findUser = async (db: Executor, userId: string): Promise<User> =>
   expectRow(await db.select(userColumns).from(users).where(eq(users.id, userId)));
 
-/** Keeps the first time; a second call changes nothing. */
 export const markTourSeen = async (db: Executor, userId: string): Promise<void> => {
   await db
     .update(users)
@@ -89,7 +88,6 @@ export const setPasswordHash = async (db: Executor, userId: string, passwordHash
   await db.update(users).set({ passwordHash, updatedAt: sql`now()` }).where(eq(users.id, userId));
 };
 
-/** Expires in one hour. */
 export const insertPasswordReset = async (db: Executor, userId: string, tokenHash: Buffer): Promise<void> => {
   await db.insert(passwordResets).values({ userId, tokenHash });
 };
@@ -115,7 +113,6 @@ export const passwordResetIsLive = async (db: Executor, tokenHash: Buffer): Prom
   return expectRow(rows).live;
 };
 
-/** `undefined` for an unknown, expired or used link. */
 export const takePasswordReset = async (db: Executor, tokenHash: Buffer): Promise<string | undefined> => {
   const [row] = await db
     .delete(passwordResets)
@@ -143,12 +140,10 @@ export const deleteEmailVerifications = async (db: Executor, userId: string): Pr
   await db.delete(emailVerifications).where(eq(emailVerifications.userId, userId));
 };
 
-/** Expires in 24 hours. */
 export const insertEmailVerification = async (db: Executor, userId: string, tokenHash: Buffer): Promise<void> => {
   await db.insert(emailVerifications).values({ userId, tokenHash });
 };
 
-/** `undefined` for an unknown, expired or used link. */
 export const takeEmailVerification = async (db: Executor, tokenHash: Buffer): Promise<string | undefined> => {
   const [row] = await db
     .delete(emailVerifications)
@@ -157,7 +152,6 @@ export const takeEmailVerification = async (db: Executor, tokenHash: Buffer): Pr
   return row?.userId;
 };
 
-/** Keeps the user's 20 newest devices. */
 export const insertTrustedDevice = async (db: Executor, userId: string, tokenHash: Buffer): Promise<void> => {
   await db.insert(trustedDevices).values({ userId, tokenHash });
   await db.execute(
@@ -214,7 +208,7 @@ export const insertDefaultSettings = async (db: Executor, userId: string): Promi
 const texts = (values: readonly string[]) => sql`${sql.param(values)}::text[]`;
 const bools = (values: readonly boolean[]) => sql`${sql.param(values)}::bool[]`;
 
-/** Top-levels first, then the subcategories joined on their parent's name; here for the reason above. */
+/** Here for the same reason as `insertDefaultSettings`. */
 export const insertDefaultCategories = async (db: Executor, userId: string): Promise<void> => {
   const seeds = defaults();
   const tops = seeds.filter((seed) => seed.parent === null);

@@ -36,7 +36,6 @@ const {
 const BILLS = "/api/bills";
 const NIL = "00000000-0000-0000-0000-000000000000";
 
-/** The first day of the month `months` after the one of `first`. */
 const addMonths = (first: string, months: number): string =>
   new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1 + months, 1)).toISOString().slice(0, 10);
 
@@ -84,7 +83,6 @@ const expectRule = (response: { status: number; body: Row }, rule: string) => {
   expect(slug(response.body)).toBe(rule);
 };
 
-/** The month view of `first`'s month. */
 const monthView = async (user: Session, first: string): Promise<Row> => {
   const { status, body } = await user.get(`/api/months/${monthText(first)}`);
   expect(status, JSON.stringify(body)).toBe(200);
@@ -93,11 +91,9 @@ const monthView = async (user: Session, first: string): Promise<Row> => {
 
 const rowsOf = (view: Row): Row[] => view.bills_of_month as Row[];
 
-/** The month view's `[bill_id, paid]` rows. */
 const billIdsIn = async (user: Session, first: string): Promise<[unknown, boolean][]> =>
   rowsOf(await monthView(user, first)).map((row) => [row.bill_id, row.paid === true]);
 
-/** The month view's row of the bill due on `due`, or `{}`. */
 const rowDue = async (user: Session, first: string, due: string): Promise<Row> =>
   rowsOf(await monthView(user, first)).find((row) => row.due_date === due) ?? {};
 
@@ -112,7 +108,6 @@ const setActiveSince = async (date: string) => {
   await db().execute(sql`UPDATE recurring_bills SET active_since = ${date}::date`);
 };
 
-/** Every stopped bill ended last month, as if stopped then. */
 const endLastMonth = async () => {
   await db().execute(
     sql`UPDATE recurring_bills SET last_month = ${previousMonth()}::date WHERE last_month IS NOT NULL`,
@@ -126,7 +121,6 @@ const setAutoPaidThrough = async (date: string) => {
 const autoPaidThrough = (bill: Row): Promise<unknown> =>
   scalar(sql`SELECT auto_paid_through::text AS value FROM recurring_bills WHERE id = ${String(bill.id)}::uuid`);
 
-/** Every bill owes from `since` and was auto-paid through the day before. */
 const owingSince = async (since: string) => {
   await db().execute(
     sql`UPDATE recurring_bills SET active_since = ${since}::date, auto_paid_through = ${since}::date - 1`,
@@ -146,7 +140,6 @@ const paymentsOf = async (bill: Row): Promise<[string, string][]> => {
 
 const paidOn = (dates: string[], amount: string): [string, string][] => dates.map((date) => [date, amount]);
 
-/** The caller opened two months back with a R$ 1.500,00 rent due on the 1st, owing since last month. */
 const rentBehind = async (user: Session): Promise<Row> => {
   await openAt(user, "1000", twoMonthsBack());
   const bill = await create(user, {
@@ -165,14 +158,12 @@ const openedWithRent = async (): Promise<[Session, Row]> => {
   return [ana, await create(ana, rent(await categoryId(ana, "Aluguel")))];
 };
 
-/** Ana opened this month with the R$ 2.259,56 rent (due on the 5th, owing from today). */
 const anaWithRent = async (): Promise<[Session, Row]> => {
   const ana = await anotherUser("ana@example.com");
   await openAt(ana, "1000", thisMonth());
   return [ana, await create(ana, rent(await categoryId(ana, "Aluguel")))];
 };
 
-/** The bill's month override as `[month, amount, skipped]`, read by SQL. */
 const monthRows = async (bill: Row): Promise<[string, unknown, boolean][]> => {
   const { rows } = await db().execute<{ month: string; amount: string | null; skipped: boolean }>(sql`
     SELECT month::text AS month, amount::text AS amount, skipped FROM bill_months
@@ -180,7 +171,7 @@ const monthRows = async (bill: Row): Promise<[string, unknown, boolean][]> => {
   return rows.map((row) => [row.month, row.amount, row.skipped]);
 };
 
-/** Writes a month override straight to the table: any HTTP request would run the catch-up first. */
+/** Any HTTP request would run the catch-up first. */
 const setMonthRow = async (bill: Row, first: string, amount: string | null, skipped: boolean) => {
   await db().execute(sql`
     INSERT INTO bill_months (user_id, bill_id, month, amount, skipped)
@@ -188,15 +179,15 @@ const setMonthRow = async (bill: Row, first: string, amount: string | null, skip
     WHERE id = ${String(bill.id)}::uuid`);
 };
 
-/** A transaction holding the user's entry lock, as `lockEntries` takes it. */
+/** As `lockEntries` takes it. */
 const holdEntries = (id: string): Promise<PoolClient> =>
   holding("SELECT pg_advisory_xact_lock(hashtextextended('entries:' || $1::text, 0))", [id]);
 
-/** A transaction holding the user's settings row, as `getSettings` takes it. */
+/** As `getSettings` takes it. */
 const holdSettings = (id: string): Promise<PoolClient> =>
   holding("SELECT 1 FROM settings WHERE user_id = $1 FOR UPDATE", [id]);
 
-/** Whether the user's entry lock is free right now, tried from a connection of its own. */
+/** From a connection of its own. */
 const entriesFree = async (id: string): Promise<boolean> => {
   const { rows } = await db().execute<{ free: boolean }>(
     sql`SELECT pg_try_advisory_xact_lock(hashtextextended('entries:' || ${id}::text, 0)) AS free`,
@@ -211,7 +202,6 @@ const caughtUp = async (user: Session): Promise<string> => {
   return id;
 };
 
-/** The caller's active card groups as `[id, name, icon, color]`. */
 const cardGroups = async (user: Session): Promise<unknown[][]> =>
   (await user.list("/api/categories"))
     .filter((category) => category.is_card_group === true)

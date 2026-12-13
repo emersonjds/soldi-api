@@ -27,7 +27,6 @@ const exists = async (db: Executor, query: SQL): Promise<boolean> => {
   return rows[0]?.exists === true;
 };
 
-/** Income, bills, daily; each parent then its subcategories by name, in their own kind's section. `Resgate` only with `includeSystem`. */
 export const listCategories = async (db: Executor, userId: string, includeSystem: boolean): Promise<Category[]> => {
   const { rows } = await db.execute<Category>(sql`
     SELECT c.id, c.name, c.kind, c.icon, c.color, c.parent_id, c.is_savings, c.is_card_group, c.target,
@@ -88,7 +87,7 @@ export const hasChildren = (db: Executor, userId: string, id: string): Promise<b
 export const hasEntries = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM transactions WHERE user_id = ${userId} AND category_id = ${id}`);
 
-/** D26: `except` left out both as a top-level and as a subcategory. */
+/** D26 */
 export const topColors = async (
   db: Executor,
   userId: string,
@@ -119,7 +118,6 @@ export const setColor = async (db: Executor, userId: string, id: string, color: 
     .where(and(eq(categories.userId, userId), eq(categories.id, id)));
 };
 
-/** Archived subcategories included. */
 export const recolorChildren = async (db: Executor, userId: string, parentId: string, color: string): Promise<void> => {
   await db
     .update(categories)
@@ -146,7 +144,6 @@ export const insertCategory = async (db: Executor, userId: string, created: NewC
       .returning(categoryColumns),
   );
 
-/** `undefined` fields stay as they are; `null` clears the nullable ones. */
 export type CategoryChange = {
   name?: string | undefined;
   icon?: string | undefined;
@@ -180,7 +177,6 @@ export const updateCategory = async (
   return row;
 };
 
-/** With its subcategories, in one statement. */
 export const archiveCategory = async (db: Executor, userId: string, id: string): Promise<boolean> => {
   const { rows } = await db.execute<{ archived: boolean }>(sql`
     WITH parent AS (
@@ -203,7 +199,6 @@ export const nameTaken = (db: Executor, userId: string, id: string, kind: Catego
           AND lower(other.name) = lower(this.name) AND other.archived_at IS NULL`,
   );
 
-/** Unarchived bills, paused included, of the category itself. */
 export const hasBills = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(
     db,
@@ -214,7 +209,7 @@ export const hasBills = (db: Executor, userId: string, id: string): Promise<bool
 export const hasCardEntries = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM transactions WHERE user_id = ${userId} AND category_id = ${id} AND card_id IS NOT NULL`);
 
-/** Subcategories keep theirs; one row write so the per-kind color index never sees the old color in the new kind. */
+/** One row write so the per-kind color index never sees the old color in the new kind. */
 export const changeKind = async (
   db: Executor,
   userId: string,
@@ -295,7 +290,7 @@ export const adoptCardGroup = async (db: Executor, userId: string): Promise<stri
   return firstId(rows);
 };
 
-/** D43: or a top-level `bill` of that name created since `adoptCardGroup`; none when a subcategory holds the name. */
+/** D43 */
 export const insertCardGroup = async (db: Executor, userId: string, color: string): Promise<string | undefined> => {
   const { rows } = await db.execute<{ id: string }>(sql`
     INSERT INTO categories (user_id, name, kind, icon, color, is_card_group)

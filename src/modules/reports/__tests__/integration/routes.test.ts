@@ -73,7 +73,6 @@ const centsOf = (rows: unknown): number => list(rows).reduce((total, row) => tot
 
 const monthOf = (year: Row, month: string): Row | undefined => list(year.months).find((row) => row.month === month);
 
-/** Ten thousand entries of 10 over 2025, rotating Salário, Economia and Mercado. */
 const tenThousandEntries = async () => {
   await db().execute(sql`
     INSERT INTO transactions (user_id, date, amount, kind, category_id)
@@ -85,7 +84,7 @@ const tenThousandEntries = async () => {
     WHERE u.email = 'ana@example.com'`);
 };
 
-/** Ana's 2025 per SOL-103's plan: income, Saída, Diário, a deposit, a resgate, card spends and a paid fatura. */
+/** SOL-103's plan. */
 const aYearOfEntries = async (user: Session) => {
   await openAt(user, "0", "2025-01-01");
   const reserva = await createReserva(user, {});
