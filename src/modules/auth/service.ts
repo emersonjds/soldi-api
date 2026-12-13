@@ -77,14 +77,12 @@ export const signIn = async (db: Database, input: SignIn): Promise<SignedIn> => 
 export const deviceIsTrusted = (db: Database, email: string, token: string): Promise<boolean> =>
   repository.deviceIsTrusted(db, email, hashToken(token));
 
-/** Only its hash is stored. */
 export const trustDevice = async (db: Database, userId: string): Promise<string> => {
   const token = newSecret();
   await repository.insertTrustedDevice(db, userId, hashToken(token));
   return token;
 };
 
-/** Other devices stay signed in. */
 export const signOut = (db: Database, user: CurrentUser): Promise<void> => repository.deleteSession(db, user);
 
 export const signOutEverywhere = (db: Database, user: CurrentUser): Promise<void> =>
@@ -96,7 +94,6 @@ export const signOutEverywhere = (db: Database, user: CurrentUser): Promise<void
 export const updateMe = (db: Database, user: CurrentUser, input: UpdateMe): Promise<User> =>
   repository.updateName(db, user.id, checkName(input.name));
 
-/** Other devices are signed out; the session that made the request stays. */
 export const changePassword = async (db: Database, user: CurrentUser, input: ChangePassword): Promise<void> => {
   checkPassword(input.new_password);
   const storedHash = await repository.findPasswordHash(db, user.id);
@@ -147,7 +144,6 @@ export const requestPasswordReset = async (
   });
 };
 
-/** Sets the password, verifies the e-mail and ends every session and every pending link of the user. */
 export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordReset): Promise<void> => {
   checkPassword(input.new_password);
   const tokenHash = hashToken(input.token);
@@ -170,7 +166,7 @@ export const checkUnverified = async (db: Database, user: CurrentUser): Promise<
   if (await repository.emailVerified(db, user.id)) throw emailAlreadyVerified();
 };
 
-/** After the response: voids the user's older links. */
+/** After the response. */
 export const requestEmailVerification = async (
   db: Database,
   mailer: Mailer,
@@ -191,7 +187,7 @@ export const requestEmailVerification = async (
   });
 };
 
-/** Verifies the owner of the link; signs nobody in and ends no session. */
+/** Signs nobody in and ends no session. */
 export const confirmEmailVerification = (db: Database, input: ConfirmEmailVerification): Promise<void> =>
   db.transaction(async (transaction) => {
     const userId = await repository.takeEmailVerification(transaction, hashToken(input.token));
