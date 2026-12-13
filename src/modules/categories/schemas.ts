@@ -61,7 +61,6 @@ const categorySchema = z.object({
   deadline: calendarDate.nullable(),
 });
 
-/** Always sent, `null` when unset. */
 export const categoryResponse = categorySchema
   .partial({ parent_id: true, target: true, deadline: true })
   .meta({ id: "Category" });

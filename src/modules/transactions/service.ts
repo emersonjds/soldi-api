@@ -79,7 +79,7 @@ const checkOneOffGuardar = async (
   if (category.is_savings || isCofrinhoParent(parent)) checkGuardarDate(date, today);
 };
 
-/** D36. ponytail: growth stops before the first paid fatura, one query per dropped date. */
+/** D36: growth stops before the first paid fatura, one query per dropped date. */
 export const extendOpenSeries = async (db: Database, userId: string, until: string): Promise<void> => {
   const behind = await repository.openSeriesBehind(db, userId, until);
   if (behind.length === 0 || (await repository.countPeriod(db, userId, null)) >= MAX_ENTRIES) return;
@@ -266,7 +266,7 @@ const resize = async (
   await repository.insertCopies(db, userId, next, seriesId, edited.every, added, amounts);
 };
 
-/** R6, M1 (D19, D20, D33, D36): absent fields stay; `null` clears `note` and `card_id`. */
+/** R6, M1 (D19, D20, D33, D36) */
 export const updateTransaction = (
   db: Database,
   userId: string,

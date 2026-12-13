@@ -40,7 +40,6 @@ describe("password reset", () => {
     return rows[0]?.count ?? -1;
   };
   const verifiedUsers = () => count(sql`SELECT count(*)::int AS count FROM users WHERE email_verified_at IS NOT NULL`);
-  /** Ages every reset link by 15 minutes, as if that much time went by. */
   const fifteenMinutesPass = () =>
     harness
       .db()

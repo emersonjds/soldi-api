@@ -25,7 +25,6 @@ const setCookies = (response: LightMyRequestResponse): string[] => {
   return Array.isArray(header) ? header : [String(header)];
 };
 
-/** The `name=value` part of the first `Set-Cookie`, ready for a `Cookie` header. */
 const sessionCookieOf = (response: LightMyRequestResponse): string => setCookies(response)[0]?.split(";")[0] ?? "";
 
 const deviceCookieOf = (response: LightMyRequestResponse): string => {
@@ -79,7 +78,6 @@ describe("auth routes", () => {
 
   const send = (request: InjectOptions) => app.inject(request);
 
-  /** Signs up a new user and keeps its session cookie. */
   const anotherUser = async (email: string): Promise<Session> => {
     const response = await send(signUpRequest(email));
     expect(response.statusCode).toBe(201);

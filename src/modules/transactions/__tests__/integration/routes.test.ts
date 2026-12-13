@@ -780,7 +780,6 @@ describe("cofrinho entries", () => {
     expect((await user.delete(saved)).status).toBe(204);
   });
 
-  /** A bill series of three monthly 90s in a new Academia category, from this month's first day. */
   const gymSeries = async (user: Session, first: string): Promise<Row> => {
     const { body: gym } = await user.post("/api/categories", { name: "Academia", kind: "bill" });
     return repeatBill(user, first, String(gym.id), "90", 3);

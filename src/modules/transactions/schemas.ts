@@ -84,7 +84,6 @@ const transactionSchema = z.object({
   card_id: uuid.nullable(),
 });
 
-/** Always sent, `null` when unset. */
 export const transactionResponse = transactionSchema
   .partial({
     note: true,
