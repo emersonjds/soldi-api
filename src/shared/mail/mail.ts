@@ -75,6 +75,23 @@ export const emailVerification = (to: string, link: string): Message => {
   };
 };
 
+/** Sign-up's only mail; it carries the e-mail verification link. */
+export const welcome = (to: string, link: string): Message => {
+  const greeting = "Boas-vindas ao Soldi!";
+  const intro = "Sua conta foi criada com este e-mail. Para proteger seu acesso, confirme o endereço no botão abaixo.";
+  const label = "Confirmar meu e-mail";
+  const expiry = "Use o link em até 24 horas.";
+  const next = "Depois é só lançar o que entra e o que sai para ver como seu mês vai fechar.";
+  const outro = "Se não foi você que criou esta conta, ignore este e-mail.";
+  const htmlLink = escapeHtml(link);
+  return {
+    to,
+    subject: "Sua conta no Soldi foi criada",
+    text: `${greeting}\n\n${intro}\n\n${label}: ${link}\n\n${expiry}\n\n${next}\n\n${outro}\n`,
+    html: `<p>${greeting}</p><p>${intro}</p><p><a href="${htmlLink}">${label}</a></p><p>${expiry}</p><p>${next}</p><p>${outro}</p>`,
+  };
+};
+
 const deliver = async (
   mailer: Mailer,
   log: FastifyBaseLogger,
@@ -120,3 +137,6 @@ export const sendEmailVerification = (
   to: string,
   link: string,
 ): Promise<void> => deliver(mailer, log, emailVerification(to, link), "email verification link for a user", link);
+
+export const sendWelcome = (mailer: Mailer, log: FastifyBaseLogger, to: string, link: string): Promise<void> =>
+  deliver(mailer, log, welcome(to, link), "welcome link for a user", link);
