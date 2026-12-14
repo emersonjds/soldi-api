@@ -8,6 +8,7 @@ import {
   forwarded,
   jsonRequest,
   lineOf,
+  PASSWORD,
   type Session,
   tokenIn,
   useApp,
@@ -81,6 +82,50 @@ describe("email verification", () => {
     const again = await confirm(token);
     expectInvalidLink(again);
     expect(again.body.detail).toBe("Este link de verificação é inválido ou expirou.");
+  });
+
+  it("sign_up_mails_one_welcome_whose_link_verifies_the_email", async () => {
+    const response = await send(
+      jsonRequest("/api/auth/sign-up", undefined, { email: "ana@example.com", password: PASSWORD }),
+    );
+
+    expect(response.statusCode).toBe(201);
+    const messages = await sent();
+    expect(messages).toHaveLength(1);
+    const [message] = messages;
+    expect(message?.to).toBe("ana@example.com");
+    expect(message?.subject).toBe("Sua conta no Soldi foi criada");
+    const token = tokenIn(message?.text ?? "");
+    expect(token).toHaveLength(43);
+    const link = `http://localhost:8080/verificar-email#token=${token}`;
+    expect(message?.text).toContain(link);
+    expect(message?.html).toContain(`href="${link}"`);
+
+    expect((await confirm(token)).status).toBe(204);
+    const { rows } = await harness
+      .db()
+      .execute<{ verified: boolean }>(sql`SELECT email_verified_at IS NOT NULL AS verified FROM users`);
+    expect(rows).toEqual([{ verified: true }]);
+  });
+
+  it("a_failed_welcome_still_signs_up_and_is_reported_without_the_address", async () => {
+    server.use(http.post(RESEND_URL, () => new HttpResponse(null, { status: 500 })));
+    const lines: string[] = [];
+    const app = await harness.buildWith({ kind: "resend", apiKey: "re_key", from: "Soldi <a@b.c>" }, lines);
+    try {
+      const response = await send(
+        jsonRequest("/api/auth/sign-up", undefined, { email: "ana@example.com", password: PASSWORD }),
+        app,
+      );
+
+      expect(response.statusCode).toBe(201);
+      const line = await lineOf(lines, "welcome email failed");
+      expect(line).toContain('"level":50');
+      expect(JSON.parse(line).msg).toBe("welcome email failed error=internal error: mail");
+      expect(line).not.toContain("@");
+    } finally {
+      await app.close();
+    }
   });
 
   it("an_expired_link_is_refused", async () => {
