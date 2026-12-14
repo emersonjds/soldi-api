@@ -13,8 +13,10 @@ import {
   recordingMailer,
   sendEmailVerification,
   sendPasswordReset,
+  sendWelcome,
   sentMessages,
   track,
+  welcome,
 } from "../../mail.ts";
 
 const capturedLog = () => {
@@ -60,6 +62,42 @@ describe("mail", () => {
     expect(message.html.startsWith("<p>Olá!</p>")).toBe(true);
     const htmlLink = "https://getsoldi.app/verificar-email#token=abc&amp;x";
     expect(message.html).toContain(`<a href="${htmlLink}">${htmlLink}</a>`);
+  });
+
+  it("the_welcome_message_carries_the_escaped_confirmation_link_and_no_name", () => {
+    const link = "https://getsoldi.app/verificar-email#token=abc&x";
+
+    const message = welcome("ana@example.com", link);
+
+    expect(message.to).toBe("ana@example.com");
+    expect(message.subject).toBe("Sua conta no Soldi foi criada");
+    expect(message.text).toBe(
+      "Boas-vindas ao Soldi!\n\n" +
+        "Sua conta foi criada com este e-mail. Para proteger seu acesso, confirme o endereço no botão abaixo.\n\n" +
+        "Confirmar meu e-mail: https://getsoldi.app/verificar-email#token=abc&x\n\n" +
+        "Use o link em até 24 horas.\n\n" +
+        "Depois é só lançar o que entra e o que sai para ver como seu mês vai fechar.\n\n" +
+        "Se não foi você que criou esta conta, ignore este e-mail.\n",
+    );
+    const htmlLink = "https://getsoldi.app/verificar-email#token=abc&amp;x";
+    expect(message.html).toBe(
+      "<p>Boas-vindas ao Soldi!</p>" +
+        "<p>Sua conta foi criada com este e-mail. Para proteger seu acesso, confirme o endereço no botão abaixo.</p>" +
+        `<p><a href="${htmlLink}">Confirmar meu e-mail</a></p>` +
+        "<p>Use o link em até 24 horas.</p>" +
+        "<p>Depois é só lançar o que entra e o que sai para ver como seu mês vai fechar.</p>" +
+        "<p>Se não foi você que criou esta conta, ignore este e-mail.</p>",
+    );
+  });
+
+  it("without_a_key_the_welcome_link_goes_to_the_log_without_the_address", async () => {
+    const { log, text } = capturedLog();
+
+    await sendWelcome(LOG_MAILER, log, "ana@example.com", "http://x/verificar-email#token=t");
+
+    expect(text()).toContain("welcome link for a user");
+    expect(text()).toContain("http://x/verificar-email#token=t");
+    expect(text()).not.toContain("ana@example.com");
   });
 
   it("without_a_key_the_verification_link_goes_to_the_log_without_the_address", async () => {
