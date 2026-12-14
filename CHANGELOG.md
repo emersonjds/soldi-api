@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.0
+
+- Sign-up sends one welcome email, "Sua conta no Soldi foi criada", that carries the email confirmation link; a mail failure never fails sign-up and is reported to Sentry (SOL-250).
+
 ## 0.21.0
 
 - Cofrinhos: a goal past its deadline comes with `overdue: true` and no monthly suggestion; `next_contribution` keeps a series' own day (the 31st stays 31), says when a counted series ends (`until`), and includes a conta fixa that deposits into the cofrinho (SOL-197).

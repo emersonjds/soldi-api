@@ -3,7 +3,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { CurrentUser } from "../../shared/auth/auth.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { AppError, toAppError, trim } from "../../shared/http/problem.ts";
-import { type Mailer, sendEmailVerification, sendPasswordReset } from "../../shared/mail/mail.ts";
+import { type Mailer, sendEmailVerification, sendPasswordReset, sendWelcome } from "../../shared/mail/mail.ts";
 import {
   checkName,
   checkPassword,
@@ -50,20 +50,34 @@ const emailTaken = (error: unknown): AppError => {
     : appError;
 };
 
-export const signUp = async (db: Database, input: SignUp): Promise<SignedIn> => {
+export const signUp = async (db: Database, input: SignUp): Promise<SignedIn & { verificationToken: string }> => {
   const email = normalizeEmail(input.email);
   const name = displayName(input.name, email);
   checkPassword(input.password);
   const passwordHash = await hashPassword(input.password);
+  const verificationToken = newResetToken();
   return db.transaction(async (transaction) => {
     const user = await repository.insertUser(transaction, email, name, passwordHash).catch((error: unknown) => {
       throw emailTaken(error);
     });
     await repository.insertDefaultSettings(transaction, user.id);
     await repository.insertDefaultCategories(transaction, user.id);
-    return { user, session: await startSession(transaction, user.id) };
+    await repository.insertEmailVerification(transaction, user.id, hashToken(verificationToken));
+    return { user, session: await startSession(transaction, user.id), verificationToken };
   });
 };
+
+/** After the response. */
+export const mailWelcome = (
+  mailer: Mailer,
+  publicUrl: string,
+  log: FastifyBaseLogger,
+  email: string,
+  verificationToken: string,
+): Promise<void> =>
+  sendWelcome(mailer, log, email, `${publicUrl}/verificar-email#token=${verificationToken}`).catch((error: unknown) => {
+    throw AppError.internal("mail", error);
+  });
 
 /** Unknown e-mail and wrong password give the same error after the same argon2 work. */
 export const signIn = async (db: Database, input: SignIn): Promise<SignedIn> => {
