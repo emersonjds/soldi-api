@@ -43,6 +43,7 @@ import {
   confirmPasswordReset,
   deleteAccount,
   deviceIsTrusted,
+  mailWelcome,
   markTourSeen,
   me,
   requestEmailVerification,
@@ -75,7 +76,11 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
     },
     async (request, reply) => {
       limiter.check(signUpKeys(clientIp(request.headers, request.ip)));
-      const { user, session } = await signUp(db, request.body);
+      const { user, session, verificationToken } = await signUp(db, request.body);
+      const task = mailWelcome(mailer, publicUrl, request.log, user.email, verificationToken).catch(
+        reportFailure(request, "welcome email failed"),
+      );
+      track(mailer, task);
       return reply
         .code(201)
         .header("set-cookie", sessionCookie(session, isHttps(request.headers)))
