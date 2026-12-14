@@ -123,7 +123,13 @@ export const useApp = () => {
       const response = await send(jsonRequest("/api/auth/sign-up", undefined, { email, password: PASSWORD }), using);
       expect(response.statusCode).toBe(201);
       // The sign-up welcome mail is not the mail a test counts.
-      if (using === app) await sentMessages(mail).then(() => mail.sent.splice(0));
+      if (using === app) {
+        await sentMessages(mail);
+        const welcome = mail.sent.findIndex(
+          (message) => message.to === email && message.subject === "Sua conta no Soldi foi criada",
+        );
+        if (welcome >= 0) mail.sent.splice(welcome, 1);
+      }
       return sessionOf(using, firstCookie(response));
     },
     signIn: async (email: string, password: string): Promise<[number, Session]> => {
