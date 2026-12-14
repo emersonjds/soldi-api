@@ -122,6 +122,8 @@ export const useApp = () => {
     anotherUser: async (email: string, using: App = app): Promise<Session> => {
       const response = await send(jsonRequest("/api/auth/sign-up", undefined, { email, password: PASSWORD }), using);
       expect(response.statusCode).toBe(201);
+      // The sign-up welcome mail is not the mail a test counts.
+      if (using === app) await sentMessages(mail).then(() => mail.sent.splice(0));
       return sessionOf(using, firstCookie(response));
     },
     signIn: async (email: string, password: string): Promise<[number, Session]> => {
