@@ -2,7 +2,7 @@
   "name": "soldi-api",
   "version": "0.22.0",
   "private": true,
-  "license": "AGPL-3.0-only",
+  "license": "UNLICENSED",
   "type": "module",
   "packageManager": "pnpm@11.22.0",
   "engines": {
