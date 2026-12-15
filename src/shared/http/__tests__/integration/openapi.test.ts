@@ -74,6 +74,7 @@ describe("openapi", () => {
       "Onboarding",
       "PayBill",
       "Problem",
+      "PublicStats",
       "RepeatEvery",
       "RequestPasswordReset",
       "SavingsMonth",
