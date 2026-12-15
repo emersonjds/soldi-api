@@ -11,6 +11,7 @@ import { monthsRoutes } from "./modules/months/routes.ts";
 import { onboardingRoutes } from "./modules/onboarding/routes.ts";
 import { reportsRoutes } from "./modules/reports/routes.ts";
 import { settingsRoutes } from "./modules/settings/routes.ts";
+import { statsRoutes } from "./modules/stats/routes.ts";
 import { transactionsRoutes } from "./modules/transactions/routes.ts";
 import { decorateCurrentUser, rejectCrossSiteWrites } from "./shared/auth/auth.ts";
 import type { Database } from "./shared/db/client.ts";
@@ -59,6 +60,7 @@ export const buildApp = async ({
   const limiter = createLimiter();
   const zodApp = app.withTypeProvider<ZodTypeProvider>();
   zodApp.register(healthRoutes, { db, version });
+  zodApp.register(statsRoutes, { db });
   zodApp.register(authRoutes, { db, limiter, mailer, publicUrl });
   zodApp.register(settingsRoutes, { db, limiter });
   zodApp.register(categoriesRoutes, { db, limiter });
