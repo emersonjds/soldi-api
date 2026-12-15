@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0
+
+- GET /api/stats/public returns the total number of accounts for the landing counter, cached for 5 minutes (SOL-269).
+
 ## 0.22.0
 
 - Sign-up sends one welcome email, "Sua conta no Soldi foi criada", that carries the email confirmation link; a mail failure never fails sign-up and is reported to Sentry (SOL-250).
