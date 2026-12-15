@@ -21,9 +21,9 @@ export const createTestDatabase = async () => {
   const databaseUrl = new URL(serverUrl);
   databaseUrl.pathname = `/${name}`;
   const { db, pool } = createDatabase(databaseUrl.href);
+  /** Closes the pool only: the global teardown drops every test database, since each DROP DATABASE forces a checkpoint that stalls the other files' hooks. */
   const drop = async () => {
     if (!pool.ended) await pool.end();
-    await runAdmin(`DROP DATABASE "${name}" WITH (FORCE)`);
   };
   return { db, pool, drop };
 };
