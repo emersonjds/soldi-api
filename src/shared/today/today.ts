@@ -7,6 +7,8 @@ export const isCalendarDate = (value: string | undefined): boolean => {
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
 };
 
+export const PLANNABLE_DATE = "must be a YYYY-MM-DD date from 2000 to 2100";
+
 /** From 2000 to 2100, the years an entry can be dated in. */
 export const isPlannableDate = (value: string): boolean =>
   isCalendarDate(value) && value >= "2000-01-01" && value <= "2100-12-31";

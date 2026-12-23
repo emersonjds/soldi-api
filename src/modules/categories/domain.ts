@@ -1,5 +1,6 @@
 import { AppError, rejectNul, trim } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
+import { isPlannableDate, PLANNABLE_DATE } from "../../shared/today/today.ts";
 import type { Category, CategoryKind } from "./schemas.ts";
 
 /** D43 */
@@ -242,6 +243,11 @@ export const checkGoal = ({
   if (!isCofrinho && (target !== null || deadline !== null || hasNote)) {
     throw AppError.rule("not-a-cofrinho", "Only a subcategory of Economia has a target, a deadline or a note.");
   }
+};
+
+/** A deadline stored before the range existed can be sent back unchanged. */
+export const checkDeadlineChange = (stored: string | null, deadline: string): void => {
+  if (deadline !== stored && !isPlannableDate(deadline)) throw AppError.invalid("deadline", PLANNABLE_DATE);
 };
 
 export const checkPins = (ids: string[]): void => {

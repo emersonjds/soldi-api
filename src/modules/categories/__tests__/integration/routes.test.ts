@@ -292,6 +292,30 @@ describe("categories routes", () => {
     }
   });
 
+  it("a_stored_deadline_outside_the_range_can_be_sent_back_but_not_replaced_by_another", async () => {
+    const user = await anotherUser("ana@example.com");
+    const { body: reserva } = await create(user, {
+      name: "Reserva",
+      kind: "bill",
+      parent_id: await categoryId(user, "Economia"),
+      target: "10",
+    });
+    const uri = `${CATEGORIES}/${idOf(reserva)}`;
+    for (const stored of ["1999-12-31", "2101-01-01"]) {
+      await db().execute(sql`UPDATE categories SET deadline = ${stored}::date WHERE id = ${idOf(reserva)}::uuid`);
+
+      const kept = await user.patch(uri, { target: "20", deadline: stored });
+      expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+      expect([kept.body.target, kept.body.deadline]).toEqual(["20.00", stored]);
+      for (const deadline of ["1999-12-30", "2101-01-02", "2027-02-30"]) {
+        const { status, body } = await user.patch(uri, { deadline });
+        expect(status, deadline).toBe(422);
+        expect(firstField(body), deadline).toBe("deadline");
+      }
+    }
+    expect((await user.patch(uri, { deadline: "2027-06-30" })).body.deadline).toBe("2027-06-30");
+  });
+
   it("a_target_or_a_deadline_outside_economia_is_not_a_cofrinho", async () => {
     const user = await anotherUser("ana@example.com");
     const economia = await categoryId(user, "Economia");
