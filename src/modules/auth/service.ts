@@ -155,7 +155,7 @@ export const requestPasswordReset = async (
   });
   if (issued === undefined) return;
   const link = `${publicUrl}/redefinir-senha#token=${issued.token}`;
-  await sendPasswordReset(mailer, log, issued.user.email, issued.user.name, link).catch((error: unknown) => {
+  await sendPasswordReset(mailer, log, issued.user.email, link).catch((error: unknown) => {
     throw AppError.internal("mail", error);
   });
 };
