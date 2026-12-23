@@ -96,6 +96,17 @@ describe("consent routes", () => {
     expect((await user.get(CONSENTS)).body).toEqual(decided(recorded.at(-1) === true, "2026-12-23"));
   });
 
+  it("answers_a_revocation_even_when_the_clock_stepped_back", async () => {
+    const user = await anotherUser("ana@example.com");
+    await user.put(RESEARCH, { granted: true, policy_version: "2026-12-23" });
+    await db().execute(sql`UPDATE consent_events SET created_at = created_at + interval '1 hour'`);
+
+    const revoked = await user.put(RESEARCH, { granted: false, policy_version: "2026-12-23" });
+
+    expect(revoked.body).toEqual(decided(false, "2026-12-23"));
+    expect((await history()).map(({ granted }) => granted)).toEqual([true, false]);
+  });
+
   it("keeps_each_users_decision_apart", async () => {
     const ana = await anotherUser("ana@example.com");
     const bia = await anotherUser("bia@example.com");
@@ -136,6 +147,8 @@ describe("consent routes", () => {
     { granted: "true", policy_version: "2026-12-23" },
     { granted: null, policy_version: "2026-12-23" },
     { granted: true, policy_version: "v1" },
+    { granted: true, policy_version: "1999-12-31" },
+    { granted: true, policy_version: "2101-01-01" },
     { granted: true, policy_version: "2026-02-30" },
     { granted: true, policy_version: "2026-12-23T00:00:00Z" },
     { granted: true, policy_version: "2026-12-23", purpose: "marketing" },

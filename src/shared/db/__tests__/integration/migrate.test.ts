@@ -117,6 +117,28 @@ describe("migrateDatabase", () => {
     expect(await query(url, "SELECT count(*)::int AS count FROM _sqlx_migrations")).toEqual([{ count: 35 }]);
   });
 
+  it("adds only the later migrations to a database that already records the baseline", async () => {
+    const url = await createEmptyDatabase();
+    await replaySqlxMigrations(url, 35);
+    const [baseline] = await expectedMigrations();
+    await query(url, "CREATE SCHEMA drizzle");
+    await query(
+      url,
+      "CREATE TABLE drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)",
+    );
+    await query(url, "INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)", [
+      baseline?.hash,
+      baseline?.created_at,
+    ]);
+    const before = await publicColumns(url);
+
+    await migrateDatabase(url);
+
+    expect(await drizzleMigrations(url)).toEqual(await expectedMigrations());
+    await query(url, "DROP TABLE consent_events");
+    expect(await publicColumns(url)).toEqual(before);
+  });
+
   it("refuses a database whose _sqlx_migrations does not hold all 35 rows, changing nothing", async () => {
     const url = await createEmptyDatabase();
     await replaySqlxMigrations(url, 34);
