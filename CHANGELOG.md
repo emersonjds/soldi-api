@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0
+
+- `GET /api/me/consents` and `PUT /api/me/consents/research` read and record the optional consent "Contribuir com pesquisas": off until the user grants it, revocable at any time, each decision kept with its date and policy version and deleted with the account (SOL-251).
+- Operation: migration `0001_consent_events` adds one empty table (SOL-251).
+
 ## 0.24.0
 
 - Signed-in reads have a budget of 600 a minute per user; past it the answer is `429` with `Retry-After`, now in the contract of every signed-in read (SOL-276).
