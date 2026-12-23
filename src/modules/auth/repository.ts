@@ -183,6 +183,21 @@ export const insertSession = async (
   await db.insert(sessions).values({ userId, tokenHash, expiresAt: expiresAt.toISOString() });
 };
 
+/** False when the stored hash is no longer `checked`. The share lock makes a password change in flight finish first. */
+export const insertSessionIfHash = async (
+  db: Executor,
+  userId: string,
+  tokenHash: Buffer,
+  expiresAt: Date,
+  checked: string | null,
+): Promise<boolean> => {
+  const { rowCount } = await db.execute(sql`
+    INSERT INTO sessions (user_id, token_hash, expires_at)
+    SELECT id, ${tokenHash}, ${expiresAt.toISOString()}::timestamptz FROM users
+    WHERE id = ${userId} AND password_hash IS NOT DISTINCT FROM ${checked} FOR SHARE`);
+  return rowCount === 1;
+};
+
 export const deleteExpiredSessions = async (db: Executor, userId: string): Promise<void> => {
   await db.delete(sessions).where(and(eq(sessions.userId, userId), lt(sessions.expiresAt, sql`now()`)));
 };
