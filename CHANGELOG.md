@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0
+
+- The first research statistic, spending per category, exists in code only, with no route: it counts people whose latest decision is a grant, needs 50 people per band (1,000 for a reader with a customer base), and leaves out a category whose spenders share one band (SOL-280).
+- A failed migration logs its code, table and stack, never the database message; it ends at once, and gives up on a database that does not answer the connection within 5 seconds (SOL-281).
+- Operation: local development and CI run PostgreSQL 18, as production does. The local volume is new; the old one is left untouched (SOL-282).
+
 ## 0.25.1
 
 - An internal error logs its code, table and stack, never the message, which can quote a value the database refused; a refused mail logs its HTTP status as a code (SOL-279).
