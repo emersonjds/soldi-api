@@ -1,13 +1,15 @@
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "pg";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { migrateDatabase } from "../../migrate.ts";
 
 const serverUrl = process.env.DATABASE_URL ?? "postgres://soldi:soldi@127.0.0.1:5442/soldi";
 const drizzleFolder = join(import.meta.dirname, "../../../../../drizzle");
+const migrateCommand = join(import.meta.dirname, "../../../../migrate.ts");
 
 const query = async <Row extends object>(url: string, statement: string, values: unknown[] = []) => {
   const client = new Client({ connectionString: url });
@@ -89,6 +91,80 @@ const expectedMigrations = async () => {
     })),
   );
 };
+
+const runMigrateCommand = (env: Record<string, string>) =>
+  new Promise<{ exitCode: number | null; output: string }>((resolve) => {
+    const child = execFile(process.execPath, [migrateCommand], { env }, (_error, stdout, stderr) => {
+      resolve({ exitCode: child.exitCode, output: stdout + stderr });
+    });
+  });
+
+describe("the migrate command", () => {
+  it("prints the code of a failed migration, never the value its error quotes", async () => {
+    const url = await createEmptyDatabase();
+    await query(
+      url,
+      `CREATE FUNCTION refuse_table() RETURNS event_trigger LANGUAGE plpgsql
+         AS $$ BEGIN PERFORM ('ana' || '@soldi.test')::int; END $$`,
+    );
+    await query(url, "CREATE EVENT TRIGGER refuse_table ON ddl_command_end EXECUTE FUNCTION refuse_table()");
+    await expect(migrateDatabase(url)).rejects.toMatchObject({
+      cause: { message: 'invalid input syntax for type integer: "ana@soldi.test"' },
+    });
+
+    const { exitCode, output } = await runMigrateCommand({ DATABASE_URL: url });
+
+    expect(exitCode).toBe(1);
+    expect(output).not.toContain("ana@soldi.test");
+    expect(JSON.parse(output)).toEqual({ level: "error", msg: "migration failed", cause: { code: "22P02" } });
+  });
+
+  it("names the missing and invalid variables without their values", async () => {
+    const { exitCode, output } = await runMigrateCommand({ PORT: "hunter2" });
+
+    expect(exitCode).toBe(1);
+    expect(output).not.toContain("hunter2");
+    expect(JSON.parse(output)).toEqual({
+      level: "error",
+      msg: "migration failed",
+      cause: { variables: ["DATABASE_URL", "PORT"] },
+    });
+  });
+
+  it("keeps the password of a malformed database URL out of its output", async () => {
+    const { exitCode, output } = await runMigrateCommand({ DATABASE_URL: "postgres://soldi:hunter2@host:port/soldi" });
+
+    expect(exitCode).toBe(1);
+    expect(output).not.toContain("hunter2");
+    expect(JSON.parse(output)).toMatchObject({ msg: "migration failed", cause: { code: "ERR_INVALID_URL" } });
+  });
+
+  it("answers a connection lost halfway with the same single line", async () => {
+    const url = await createEmptyDatabase();
+    const holder = new Client({ connectionString: url });
+    await holder.connect();
+    try {
+      await holder.query("SELECT pg_advisory_lock(224)");
+      const run = runMigrateCommand({ DATABASE_URL: url });
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await holder.query(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+          );
+          expect(rowCount).toBe(1);
+        },
+        { timeout: 4_000 },
+      );
+
+      const { exitCode, output } = await run;
+
+      expect(exitCode).toBe(1);
+      expect(JSON.parse(output)).toMatchObject({ level: "error", msg: "migration failed" });
+    } finally {
+      await holder.end();
+    }
+  });
+});
 
 describe("migrateDatabase", () => {
   it("builds an empty database to the same schema as one the sqlx migrations built", async () => {

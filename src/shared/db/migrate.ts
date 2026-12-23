@@ -42,6 +42,8 @@ const adoptSqlxDatabase = async (client: Client) => {
 
 export const migrateDatabase = async (databaseUrl: string) => {
   const client = new Client({ connectionString: databaseUrl });
+  // Without a listener, node prints the error of a lost connection; the query in flight rejects with it too.
+  client.on("error", () => undefined);
   await client.connect();
   try {
     await client.query("SET lock_timeout = '5s'");
