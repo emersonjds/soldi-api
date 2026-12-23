@@ -159,8 +159,8 @@ describe("email verification", () => {
   it("concurrent_requests_leave_one_live_link", async () => {
     const ana = await anotherUser("ana@example.com");
 
-    await Promise.all([request(ana), request(ana), request(ana)]);
-    expect(await sent()).toHaveLength(3);
+    await Promise.all([request(ana), request(ana)]);
+    expect(await sent()).toHaveLength(2);
 
     const { rows } = await harness
       .db()
@@ -187,8 +187,31 @@ describe("email verification", () => {
     for (let attempt = 0; attempt < 3; attempt += 1) expect((await request(ana)).status).toBe(202);
 
     expectRateLimited(await send(verificationRequest(ana)), 3600);
-    expect(await sent()).toHaveLength(3);
     expect((await request(bia)).status).toBe(202);
+  });
+
+  it("an_address_gets_three_mails_an_hour_however_often_it_signs_up_again", async () => {
+    for (let account = 0; account < 4; account += 1) {
+      const response = await send(
+        jsonRequest("/api/auth/sign-up", undefined, { email: "ana@example.com", password: PASSWORD }),
+      );
+      expect(response.statusCode, String(account)).toBe(201);
+      const cookie = String(response.headers["set-cookie"]).split(";")[0] ?? "";
+      const left = await send({ ...jsonRequest("/api/me", cookie, { password: PASSWORD }), method: "DELETE" });
+      expect(left.statusCode, String(account)).toBe(204);
+    }
+
+    expect(await sent()).toHaveLength(3);
+  });
+
+  it("a_request_past_the_address_budget_is_a_202_without_a_mail_and_keeps_the_last_link", async () => {
+    const ana = await anotherUser("ana@example.com");
+    for (let attempt = 0; attempt < 3; attempt += 1) expect((await request(ana)).status).toBe(202);
+
+    const messages = await sent();
+
+    expect(messages).toHaveLength(2);
+    expect((await confirm(tokenIn(messages[1]?.text ?? ""))).status).toBe(204);
   });
 
   it("the_eleventh_request_from_one_ip_is_limited_before_the_user_budget", async () => {

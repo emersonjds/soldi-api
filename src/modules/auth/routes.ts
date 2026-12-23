@@ -77,7 +77,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
     async (request, reply) => {
       limiter.check(signUpKeys(clientIp(request.headers, request.ip)));
       const { user, session, verificationToken } = await signUp(db, request.body);
-      const task = mailWelcome(mailer, publicUrl, request.log, user.email, verificationToken).catch(
+      const task = mailWelcome(limiter, mailer, publicUrl, request.log, user.email, verificationToken).catch(
         reportFailure(request, "welcome email failed"),
       );
       track(mailer, task);
@@ -266,7 +266,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
       const user = userOf(request);
       limiter.check(emailVerifyKeys(clientIp(request.headers, request.ip), user.id));
       await checkUnverified(db, user);
-      const task = requestEmailVerification(db, mailer, publicUrl, request.log, user).catch(
+      const task = requestEmailVerification(db, limiter, mailer, publicUrl, request.log, user).catch(
         reportFailure(request, "email verification request failed"),
       );
       track(mailer, task);
