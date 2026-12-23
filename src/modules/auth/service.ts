@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { CurrentUser } from "../../shared/auth/auth.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { AppError, toAppError, trim } from "../../shared/http/problem.ts";
+import { type Limiter, spendsVerificationMail } from "../../shared/limits/limits.ts";
 import { type Mailer, sendEmailVerification, sendPasswordReset, sendWelcome } from "../../shared/mail/mail.ts";
 import {
   checkName,
@@ -68,16 +69,20 @@ export const signUp = async (db: Database, input: SignUp): Promise<SignedIn & { 
 };
 
 /** After the response. */
-export const mailWelcome = (
+export const mailWelcome = async (
+  limiter: Limiter,
   mailer: Mailer,
   publicUrl: string,
   log: FastifyBaseLogger,
   email: string,
   verificationToken: string,
-): Promise<void> =>
-  sendWelcome(mailer, log, email, `${publicUrl}/verificar-email#token=${verificationToken}`).catch((error: unknown) => {
+): Promise<void> => {
+  if (!spendsVerificationMail(limiter, email)) return;
+  const link = `${publicUrl}/verificar-email#token=${verificationToken}`;
+  await sendWelcome(mailer, log, email, link).catch((error: unknown) => {
     throw AppError.internal("mail", error);
   });
+};
 
 /** Unknown e-mail and wrong password give the same error after the same argon2 work. */
 export const signIn = async (db: Database, input: SignIn): Promise<SignedIn> => {
@@ -184,23 +189,25 @@ export const checkUnverified = async (db: Database, user: CurrentUser): Promise<
   if (await repository.emailVerified(db, user.id)) throw emailAlreadyVerified();
 };
 
-/** After the response. */
+/** After the response; a skipped mail leaves the last link live. */
 export const requestEmailVerification = async (
   db: Database,
+  limiter: Limiter,
   mailer: Mailer,
   publicUrl: string,
   log: FastifyBaseLogger,
   user: CurrentUser,
 ): Promise<void> => {
+  const { email } = await repository.findUser(db, user.id);
+  if (!spendsVerificationMail(limiter, email)) return;
   const token = newResetToken();
-  const found = await db.transaction(async (transaction) => {
+  await db.transaction(async (transaction) => {
     await repository.lockEmailVerifications(transaction, user.id);
     await repository.deleteEmailVerifications(transaction, user.id);
     await repository.insertEmailVerification(transaction, user.id, hashToken(token));
-    return repository.findUser(transaction, user.id);
   });
   const link = `${publicUrl}/verificar-email#token=${token}`;
-  await sendEmailVerification(mailer, log, found.email, link).catch((error: unknown) => {
+  await sendEmailVerification(mailer, log, email, link).catch((error: unknown) => {
     throw AppError.internal("mail", error);
   });
 };
