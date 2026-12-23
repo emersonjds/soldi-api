@@ -27,7 +27,7 @@ export const categoriesRoutes: FastifyPluginAsyncZod<CategoriesOptions> = async 
       onRequest,
       schema: {
         querystring: listQuery,
-        response: { 200: z.array(categoryResponse), 400: problemResponse, 401: problemResponse },
+        response: { 200: z.array(categoryResponse), 400: problemResponse, 401: problemResponse, 429: problemResponse },
       },
     },
     (request) => listCategories(db, userOf(request).id, request.query.include_system ?? false),
@@ -54,7 +54,7 @@ export const categoriesRoutes: FastifyPluginAsyncZod<CategoriesOptions> = async 
 
   app.get(
     "/api/categories/pins",
-    { onRequest, schema: { response: { 200: pinsResponse, 401: problemResponse } } },
+    { onRequest, schema: { response: { 200: pinsResponse, 401: problemResponse, 429: problemResponse } } },
     (request) => pins(db, userOf(request).id),
   );
 

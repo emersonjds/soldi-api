@@ -41,7 +41,7 @@ export const billsRoutes: FastifyPluginAsyncZod<BillsOptions> = async (app, { db
       onRequest,
       schema: {
         querystring: listQuery,
-        response: { 200: z.array(billResponse), 400: problemResponse, 401: problemResponse },
+        response: { 200: z.array(billResponse), 400: problemResponse, 401: problemResponse, 429: problemResponse },
       },
     },
     (request) => listBills(db, userOf(request).id, request.query.include_inactive ?? false),

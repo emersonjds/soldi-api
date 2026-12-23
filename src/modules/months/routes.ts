@@ -28,7 +28,13 @@ export const monthsRoutes: FastifyPluginAsyncZod<MonthsOptions> = async (app, { 
       onRequest,
       schema: {
         querystring: monthRangeQuery,
-        response: { 200: monthRangeResponse, 400: problemResponse, 401: problemResponse, 422: problemResponse },
+        response: {
+          200: monthRangeResponse,
+          400: problemResponse,
+          401: problemResponse,
+          422: problemResponse,
+          429: problemResponse,
+        },
       },
     },
     (request) => getMonthRange(db, userOf(request).id, request.query.from, request.query.to),
@@ -40,7 +46,7 @@ export const monthsRoutes: FastifyPluginAsyncZod<MonthsOptions> = async (app, { 
       onRequest,
       schema: {
         params: monthParams,
-        response: { 200: monthViewResponse, 401: problemResponse, 422: problemResponse },
+        response: { 200: monthViewResponse, 401: problemResponse, 422: problemResponse, 429: problemResponse },
       },
     },
     (request) => getMonth(db, userOf(request).id, request.params.month),
@@ -58,6 +64,7 @@ export const monthsRoutes: FastifyPluginAsyncZod<MonthsOptions> = async (app, { 
           401: problemResponse,
           404: problemResponse,
           422: problemResponse,
+          429: problemResponse,
         },
       },
     },
@@ -66,7 +73,7 @@ export const monthsRoutes: FastifyPluginAsyncZod<MonthsOptions> = async (app, { 
 
   app.get(
     "/api/forecast",
-    { onRequest, schema: { response: { 200: forecastResponse, 401: problemResponse } } },
+    { onRequest, schema: { response: { 200: forecastResponse, 401: problemResponse, 429: problemResponse } } },
     (request) => getForecast(db, userOf(request).id),
   );
 

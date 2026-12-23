@@ -36,6 +36,11 @@ export const EMAIL_VERIFY_CONFIRM_IP: Budget = { name: "email-verify-confirm-ip"
 export const WRITES_USER: Budget = { name: "writes-user", limit: 120, windowMs: ONE_MINUTE };
 export const WRITES_USER_HOUR: Budget = { name: "writes-user-hour", limit: 2_000, windowMs: ONE_HOUR };
 
+export const READS_USER: Budget = { name: "reads-user", limit: 600, windowMs: ONE_MINUTE };
+
+/** Every signed-in read spends these, whatever the route. */
+export const readKeys = (userId: string): LimitKey[] => [[READS_USER, userId]];
+
 /** Every signed-in write spends these, whatever the route. */
 export const writeKeys = (userId: string): LimitKey[] => [
   [WRITES_USER, userId],
