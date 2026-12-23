@@ -2,7 +2,7 @@ import type { Database, Executor } from "../../shared/db/client.ts";
 import { eraseMovements } from "../../shared/db/cofrinhos.ts";
 import { AppError, checkNote } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
-import { getSettings } from "../settings/service.ts";
+import { lockSettings } from "../settings/service.ts";
 import {
   categoryHasBills,
   categoryHasCardEntries,
@@ -202,7 +202,7 @@ export const archiveCategory = (db: Database, userId: string, id: string): Promi
     if (isCofrinhoParent(parent)) {
       // D58: row, settings, then entry lock.
       await active(transaction, userId, id, true);
-      const { opening_date: opening } = await getSettings(transaction, userId);
+      const { opening_date: opening } = await lockSettings(transaction, userId);
       await eraseMovements(transaction, userId, id, opening, todaySaoPaulo());
     }
     if (!(await repository.archiveCategory(transaction, userId, id))) throw AppError.notFound();

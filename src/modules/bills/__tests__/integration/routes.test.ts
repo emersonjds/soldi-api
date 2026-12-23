@@ -183,7 +183,7 @@ const setMonthRow = async (bill: Row, first: string, amount: string | null, skip
 const holdEntries = (id: string): Promise<PoolClient> =>
   holding("SELECT pg_advisory_xact_lock(hashtextextended('entries:' || $1::text, 0))", [id]);
 
-/** As `getSettings` takes it. */
+/** As `lockSettings` takes it. */
 const holdSettings = (id: string): Promise<PoolClient> =>
   holding("SELECT 1 FROM settings WHERE user_id = $1 FOR UPDATE", [id]);
 

@@ -10,7 +10,7 @@ import { Money } from "../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import type { Category } from "../categories/schemas.ts";
 import { findActive, isCofrinhoParent, sharedCategory } from "../categories/service.ts";
-import { getSettings } from "../settings/service.ts";
+import { lockSettings } from "../settings/service.ts";
 import {
   alreadyRepeated,
   check,
@@ -132,7 +132,7 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
       await repository.lockSeries(transaction, seriesId);
     }
     const today = todaySaoPaulo();
-    const { opening_date: opening } = await getSettings(transaction, userId);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
     const deleted = await repository.deletePeriod(transaction, userId, range);
     await checkNeverNegative(transaction, userId, opening, today, before);
@@ -142,7 +142,7 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
 
 /** Under the settings row lock the D58 checks share. */
 export const checkOpening = async (db: Executor, userId: string, date: string): Promise<string> => {
-  const { opening_date: opening } = await getSettings(db, userId);
+  const { opening_date: opening } = await lockSettings(db, userId);
   if (date < opening) throw AppError.rule("before-opening-date", "The date is before the opening date.");
   return opening;
 };
@@ -410,7 +410,7 @@ export const deleteTransaction = (db: Database, userId: string, id: string, scop
   db.transaction(async (transaction) => {
     const current = await lockedEntry(transaction, userId, id, scope);
     const today = todaySaoPaulo();
-    const { opening_date: opening } = await getSettings(transaction, userId);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
     const reach = reachOf(scope, current);
     const members =
