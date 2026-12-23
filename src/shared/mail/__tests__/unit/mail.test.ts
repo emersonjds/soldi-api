@@ -152,8 +152,10 @@ describe("mail", () => {
     server.use(http.post(RESEND_URL, () => new HttpResponse(null, { status: 422 })));
     const mailer: Mailer = { kind: "resend", apiKey: "re_key", from: "Soldi <a@b.c>" };
 
-    await expect(sendEmailVerification(mailer, capturedLog().log, "ana@example.com", "http://x")).rejects.toThrow(
-      "422",
+    await expect(sendEmailVerification(mailer, capturedLog().log, "ana@example.com", "http://x")).rejects.toMatchObject(
+      {
+        code: "HTTP_422",
+      },
     );
   });
 
