@@ -1,5 +1,6 @@
 import { AppError, rejectNul, trim } from "../../shared/http/problem.ts";
 import { checkMoney, Money } from "../../shared/money/money.ts";
+import { isPlannableDate, PLANNABLE_DATE } from "../../shared/today/today.ts";
 import type { Category, CategoryKind } from "./schemas.ts";
 
 /** D43 */
@@ -159,6 +160,27 @@ export const checkParent = (
   }
 };
 
+const MAX_CATEGORIES = 500;
+const MAX_COFRINHOS = 100;
+
+export type Held = { categories: number; cofrinhos: number };
+
+/** Archived ones count, and so does the one just written. */
+export const checkCategoryRoom = (held: Held): void => {
+  if (held.categories > MAX_CATEGORIES) {
+    throw AppError.rule(
+      "category-limit",
+      "Sua conta chegou ao limite de 500 categorias e subcategorias, contando as arquivadas.",
+    );
+  }
+};
+
+export const checkCofrinhoRoom = (held: Held): void => {
+  if (held.cofrinhos > MAX_COFRINHOS) {
+    throw AppError.rule("cofrinho-limit", "Sua conta chegou ao limite de 100 cofrinhos, contando os arquivados.");
+  }
+};
+
 export const checkNotSavings = (category: Category): void => {
   if (category.is_savings) throw savingsCategory();
 };
@@ -221,6 +243,11 @@ export const checkGoal = ({
   if (!isCofrinho && (target !== null || deadline !== null || hasNote)) {
     throw AppError.rule("not-a-cofrinho", "Only a subcategory of Economia has a target, a deadline or a note.");
   }
+};
+
+/** A deadline stored before the range existed can be sent back unchanged. */
+export const checkDeadlineChange = (stored: string | null, deadline: string): void => {
+  if (deadline !== stored && !isPlannableDate(deadline)) throw AppError.invalid("deadline", PLANNABLE_DATE);
 };
 
 export const checkPins = (ids: string[]): void => {

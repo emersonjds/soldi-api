@@ -31,10 +31,16 @@ export const PASSWORD_RESET_CONFIRM_IP: Budget = { name: "password-reset-confirm
 export const EMAIL_VERIFY_USER: Budget = { name: "email-verify-user", limit: 3, windowMs: ONE_HOUR };
 export const EMAIL_VERIFY_IP: Budget = { name: "email-verify-ip", limit: 10, windowMs: ONE_HOUR };
 export const EMAIL_VERIFY_IP_DAY: Budget = { name: "email-verify-ip-day", limit: 20, windowMs: ONE_DAY };
+export const EMAIL_VERIFY_EMAIL: Budget = { name: "email-verify-email", limit: 4, windowMs: ONE_HOUR };
 export const EMAIL_VERIFY_CONFIRM_IP: Budget = { name: "email-verify-confirm-ip", limit: 20, windowMs: ONE_HOUR };
 
 export const WRITES_USER: Budget = { name: "writes-user", limit: 120, windowMs: ONE_MINUTE };
 export const WRITES_USER_HOUR: Budget = { name: "writes-user-hour", limit: 2_000, windowMs: ONE_HOUR };
+
+export const READS_USER: Budget = { name: "reads-user", limit: 600, windowMs: ONE_MINUTE };
+
+/** Every signed-in read spends these, whatever the route. */
+export const readKeys = (userId: string): LimitKey[] => [[READS_USER, userId]];
 
 /** Every signed-in write spends these, whatever the route. */
 export const writeKeys = (userId: string): LimitKey[] => [
@@ -53,6 +59,10 @@ export const emailVerifyKeys = (ip: string | undefined, userId: string): LimitKe
   [EMAIL_VERIFY_IP_DAY, ip],
   [EMAIL_VERIFY_USER, userId],
 ];
+
+/** False when the address has had its mails for the hour: the sign-up skips the mail and answers the same. */
+export const spendsVerificationMail = (limiter: Limiter, email: string): boolean =>
+  limiter.hit(`${EMAIL_VERIFY_EMAIL.name}:${email.toLowerCase()}`, EMAIL_VERIFY_EMAIL, performance.now()) === undefined;
 
 type Window = { ends: number; count: number };
 

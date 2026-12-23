@@ -3,9 +3,9 @@ argument-hint: Optionally name files/dirs or a focus, or leave empty for a full 
 description: Detect what the system actually does by reading the code, and map the security-relevant findings (login, uploads, payments, data exposure, and so on) with the evidence later phases need. Scans the whole project, named files, or a focused scope.
 metadata:
     github-path: skills/lagune-detect
-    github-ref: refs/tags/v0.19.0
+    github-ref: refs/tags/v0.23.1
     github-repo: https://github.com/wellwelwel/lagune
-    github-tree-sha: 885db5958d85534a8d6e36607fd76f3c8a36af1c
+    github-tree-sha: 728ff38f583dba26b0ad61215bfb45c9bc9087f6
 name: lagune-detect
 user-invocable: true
 ---
@@ -72,7 +72,7 @@ Work from the list Step 4 printed, the authoritative work list. The **tags are t
 
 **Reach a verdict on every entry on that list, one at a time, before you write any finding.** An entry marked `[required]` is always applied: when it ships a deterministic checker, you run that checker over the whole project and its output is the verdict, never a skip. For every other entry, the only question is whether the code you read in Step 5 contains the context its tags name, read off the code, not estimated from how relevant the entry feels:
 
-- **The context is present.** Apply the specialization. Read it by calling `lagune_read` with `command` set to `catalog` and `arguments` set to `["<name>"]`, and follow it, scoped to the paths in question: do what it says, do not improvise beyond it, and do not edit the user's code. The verdict is whatever its checker prints over each pattern, destination, or value the code contains, or where it ships no checker, what its reasoning concludes against the actual code. A guard the code already applies is judged here, never waved through for being present.
+- **The context is present.** Apply the specialization. Read it by calling `lagune_read` with `command` set to `catalog` and `arguments` set to `["<name>", "--phase", "detect"]`, and follow it, scoped to the paths in question: do what it says, do not improvise beyond it, and do not edit the user's code. Its checker's proof is the verdict over what the checker reads, and your own reading never clears it. What the specialization says its checker cannot reach, and everything a specialization without a checker covers, takes the verdict your reasoning concludes against the actual code. A guard the code already applies is judged here, never waved through for being present.
 - **The context is absent.** The code contains nothing the tags name, so there is nothing to apply. Skip it. Finding that many entries do not apply is a normal outcome.
 
 Anything a specialization surfaces is recorded as a finding through the steps below, like any other. Hold each entry's verdict for the table Step 11 emits.
@@ -148,4 +148,4 @@ Keep the map in plain language throughout. A non-developer should understand wha
 
 ## Engine
 
-Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.19.0 read <command> <arguments>` and `npx --yes lagune@0.19.0 write <command> <arguments>` as a fallback.
+Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.23.1 read <command> <arguments>` and `npx --yes lagune@0.23.1 write <command> <arguments>` as a fallback.

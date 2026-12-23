@@ -16,7 +16,7 @@ Always identify a signed-in user by an opaque random session token of at least 2
 
 ### III. Passwords are never recoverable and sign-in never reveals an account
 
-Always hash passwords with argon2id at the parameters the Rust server used (m=19456, t=2, p=1) and never store, log or return them. Sign-in and password-reset requests MUST spend the same work and give the same answer for an unknown e-mail and a wrong password. Any action that changes or deletes an account MUST confirm the current password, unless it is a password reset proven by a reset link. Sign-up's `409 email-taken` is the one recorded waiver (decision D41): it MUST stay behind the sign-up budgets and do the same hashing work before it answers.
+Always hash passwords with argon2id at the parameters every stored hash already has (m=19456, t=2, p=1), or stronger ones that still verify those hashes, and never store, log or return them. Sign-in and password-reset requests MUST spend the same work and give the same answer for an unknown e-mail and a wrong password. Any action that changes or deletes an account MUST confirm the current password, unless it is a password reset proven by a reset link. Sign-up's `409 email-taken` is the one recorded waiver (decision D41): it MUST stay behind the sign-up budgets and do the same hashing work before it answers.
 
 - Why: weak or fast hashes turn a database leak into every user's password, and different answers or timings tell an attacker which e-mails have accounts.
 
@@ -28,7 +28,7 @@ Always generate reset and e-mail verification tokens from a secure random source
 
 ### V. Guessing and abuse always have a budget, and the budget is not a weapon
 
-Always rate limit every endpoint that checks a password, creates an account or sends an e-mail, by client address and by target account, and spend the per-account write budget on every signed-in write (decisions D39, D41, D42). The limiter MUST stay bounded in memory, MUST NOT let one attacker lock other people out of signing in or recovering their account, and MUST NOT fail closed for everyone when it is flooded. The client address MUST come only from a proxy header the deployment controls, never from a header any client can forge. An account MUST stay bounded in how many entries it can create.
+Always rate limit every endpoint that checks a password, creates an account or sends an e-mail, by client address and by target account, and spend the per-account write budget on every signed-in write (decisions D39, D41, D42). The limiter MUST stay bounded in memory, MUST NOT let one attacker lock other people out of signing in or recovering their account, and MUST NOT fail closed for everyone when it is flooded. The client address MUST come only from a proxy header the deployment controls, never from a header any client can forge. An account MUST stay bounded in how many rows of any kind it can create, and one signed-in request, reads included, MUST cost a bounded number of queries and a bounded amount of computation whatever the account has stored.
 
 - Why: without a budget, passwords are guessed and inboxes are flooded; with a careless budget, the protection itself becomes a way to deny service to a victim or to every user.
 
@@ -64,15 +64,15 @@ Never commit a secret (API keys, database URLs, DSNs with credentials, test acco
 
 ### XI. Every API answer tells the browser how to treat it
 
-Always send the security headers the Rust server sends on every API response (no MIME sniffing, frame denial, a strict referrer policy, `Permissions-Policy`, and the JSON Content Security Policy `default-src 'none'; frame-ancestors 'none'` of decision D40), and never answer an authenticated response in a way a shared cache may store.
+Always send the security headers on every API response (no MIME sniffing, frame denial, a strict referrer policy, `Permissions-Policy`, and the JSON Content Security Policy `default-src 'none'; frame-ancestors 'none'` of decision D40), and never answer an authenticated response in a way a shared cache may store.
 
 - Why: a JSON answer a browser sniffs as HTML, frames, or caches for the next person turns one response into a script injection or a data leak; headers are the safety net when another control slips.
 
-### XII. The cutover is invisible, so a security change never silently changes the contract
+### XII. A contract change is written down, and never holds back a security fix
 
-Always keep the status codes, bodies, headers, cookies and rate-limit budgets equal to the Rust server (`soldi-web/crates/soldi-server`) until the cutover (decision D62). A hardening that would change what a client observes MUST be recorded as a card and decided first, unless the finding is high or critical and exploitable, in which case it is fixed and the deviation is written in the card spec.
+Always record a security change that alters a status code, body, header, cookie or budget in the card spec, the OpenAPI contract and the changelog, and keep it working for the published web and mobile clients or ship their change with it. The behaviour of the retired Rust server MUST NOT be a reason to keep a weakness: since the cutover of 2026-12-02 soldi-api is the only writer in production.
 
-- Why: a quiet contract change during a rewrite breaks the web and mobile clients for registered people and hides which server a bug lives in, and an unreviewed deviation is how a parity run stops proving anything.
+- Why: soldi-web and soldi-app read this contract, so a silent change breaks people who are already registered, but waiting for parity with a server that no longer runs leaves a known hole open for nothing.
 
 ### XIII. Dependencies and the delivery pipeline are pinned and watched
 
@@ -110,6 +110,7 @@ A control is held even when a reason to skip it feels reasonable:
 - This charter guides every security decision in each Lagune phase, and every change to it is reviewed and approved by the maintainer (Emerson Silva). Product and architecture decisions that touch a principle are recorded in `soldi-web/docs/specs/decisions.md`, and a decision that conflicts with a principle amends this charter first.
 - It was derived from soldi-web's charter (v1.0.0, 2026-11-14), the soldi-api design spec and decisions D38 to D42 and D62 without a live session with the owner; the assumptions are listed in `docs/specs/cards/SOL-217.md` and the owner may amend any of them.
 - It holds only what a deterministic check cannot capture, so it never repeats a control that linters or automated tools already enforce (TypeScript strict, Biome, the contract test, the layout test, the coverage gate).
+- Version 2.0.0 (2026-12-23, SOL-276) redefined principle XII after the cutover and widened principle V to reads and to every kind of row; assumed without a live session with the owner.
 - Amendments follow semantic versioning: MAJOR when a principle is removed or redefined, MINOR when one is added or materially expanded, PATCH for wording.
 
-Version: 1.0.0 | Ratified: 2026-12-02
+Version: 2.0.0 | Ratified: 2026-12-02

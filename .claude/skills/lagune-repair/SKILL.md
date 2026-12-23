@@ -3,9 +3,9 @@ argument-hint: Optionally name a phase or scope, or leave empty to repair the wh
 description: Repair Lagune's internal tracking so each item stays whole when files are renamed or moved, and check every memory artifact against its template. A maintenance pass, not a security phase, rewriting the tracking map across all phases in one pass.
 metadata:
     github-path: skills/lagune-repair
-    github-ref: refs/tags/v0.19.0
+    github-ref: refs/tags/v0.23.1
     github-repo: https://github.com/wellwelwel/lagune
-    github-tree-sha: 34875f7ae991a0b20936d3d77205b31b2b1df700
+    github-tree-sha: 21a3b99e8c6f39bec0ef0042f59d5819827e19fc
 name: lagune-repair
 user-invocable: true
 ---
@@ -72,4 +72,4 @@ Keep the summary in plain language. The tracking map is invisible plumbing, so t
 
 ## Engine
 
-Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.19.0 read <command> <arguments>` and `npx --yes lagune@0.19.0 write <command> <arguments>` as a fallback.
+Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.23.1 read <command> <arguments>` and `npx --yes lagune@0.23.1 write <command> <arguments>` as a fallback.
