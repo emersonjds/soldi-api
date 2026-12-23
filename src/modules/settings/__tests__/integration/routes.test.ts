@@ -148,6 +148,25 @@ describe("settings routes", () => {
     expect((await user.get("/api/settings")).body).toEqual(body);
   });
 
+  it("the_opening_date_stays_from_2000_to_2100_and_a_stored_older_one_still_reads", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    for (const date of ["0001-01-01", "1999-12-31", "2101-01-01", "9999-12-31"]) {
+      const { status, body } = await user.patch("/api/settings", { opening_date: date });
+      expect(status, date).toBe(422);
+      expect(body.errors, date).toMatchObject([{ field: "opening_date" }]);
+    }
+    await openAt(user, "0", "2100-12-31");
+    await openAt(user, "0", "2000-01-01");
+
+    await db().execute(sql`UPDATE settings SET opening_date = '0001-01-01'`);
+    const stored = await user.get("/api/settings");
+    expect(stored.status).toBe(200);
+    expect(stored.body.opening_date).toBe("0001-01-01");
+    expect((await user.get("/api/forecast")).status).toBe(200);
+    expect((await user.patch("/api/settings", { tier_green: "2500" })).status).toBe(200);
+  });
+
   it("patch_refuses_unordered_tiers_and_numbers_for_money", async () => {
     const user = await anotherUser("ana@example.com");
 

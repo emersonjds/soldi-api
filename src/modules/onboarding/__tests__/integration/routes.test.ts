@@ -135,6 +135,16 @@ describe("onboarding", () => {
     expect((await send({ method: "POST", url: ONBOARDING, payload: {} })).statusCode).toBe(401);
   });
 
+  it("the_opening_date_stays_from_2000_to_2100", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    for (const date of ["1999-12-31", "2101-01-01"]) {
+      const { status, body } = await user.post(ONBOARDING, { opening_balance: "1", opening_date: date });
+      expect(status, date).toBe(422);
+      expect(body.errors, date).toMatchObject([{ field: "opening_date" }]);
+    }
+  });
+
   it("a_nested_unknown_or_missing_bill_field_is_named_by_its_own_key", async () => {
     const user = await anotherUser("ana@example.com");
     const light = await categoryId(user, "Luz");
