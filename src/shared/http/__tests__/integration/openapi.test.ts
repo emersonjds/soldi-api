@@ -35,6 +35,15 @@ describe("openapi", () => {
     expect(paths.filter((path) => path === "/api/openapi.json" || path.startsWith("/api/docs"))).toEqual([]);
   });
 
+  it("every_signed_in_read_documents_the_read_budgets_429", async () => {
+    const response = await (await buildTestApp()).inject({ method: "GET", url: "/api/openapi.json" });
+    const { paths } = response.json<{ paths: Record<string, { get?: { responses: object } }> }>();
+    const signedInReads = Object.entries(paths).filter(([, { get }]) => get !== undefined && "401" in get.responses);
+
+    expect(signedInReads.length).toBeGreaterThan(10);
+    expect(signedInReads.filter(([, { get }]) => !("429" in (get?.responses ?? {}))).map(([path]) => path)).toEqual([]);
+  });
+
   it("names_components_as_the_clients_use_them", async () => {
     const response = await (await buildTestApp()).inject({ method: "GET", url: "/api/openapi.json" });
     const document = response.json<{ components: { schemas: Record<string, object> } }>();
