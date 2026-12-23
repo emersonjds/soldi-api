@@ -121,9 +121,6 @@ export const takePasswordReset = async (db: Executor, tokenHash: Buffer): Promis
   return row?.userId;
 };
 
-export const emailVerified = async (db: Executor, userId: string): Promise<boolean> =>
-  expectRow(await db.select({ verified: userColumns.email_verified }).from(users).where(eq(users.id, userId))).verified;
-
 export const markEmailVerified = async (db: Executor, userId: string): Promise<void> => {
   await db
     .update(users)

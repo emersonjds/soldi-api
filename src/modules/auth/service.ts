@@ -188,21 +188,21 @@ export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordR
 };
 
 /** Runs before the request is answered, so an already verified e-mail gets the 422. */
-export const checkUnverified = async (db: Database, user: CurrentUser): Promise<void> => {
-  if (await repository.emailVerified(db, user.id)) throw emailAlreadyVerified();
+export const unverifiedEmail = async (db: Database, user: CurrentUser): Promise<string> => {
+  const { email, email_verified } = await repository.findUser(db, user.id);
+  if (email_verified) throw emailAlreadyVerified();
+  return email;
 };
 
-/** After the response; a skipped mail leaves the last link live. */
+/** After the response. */
 export const requestEmailVerification = async (
   db: Database,
-  limiter: Limiter,
   mailer: Mailer,
   publicUrl: string,
   log: FastifyBaseLogger,
   user: CurrentUser,
+  email: string,
 ): Promise<void> => {
-  const { email } = await repository.findUser(db, user.id);
-  if (!spendsVerificationMail(limiter, email)) return;
   const token = newResetToken();
   await db.transaction(async (transaction) => {
     await repository.lockEmailVerifications(transaction, user.id);

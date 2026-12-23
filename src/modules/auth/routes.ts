@@ -8,6 +8,7 @@ import { AppError, logCause, toAppError, trim } from "../../shared/http/problem.
 import {
   clientIp,
   EMAIL_VERIFY_CONFIRM_IP,
+  EMAIL_VERIFY_EMAIL,
   emailVerifyKeys,
   type Limiter,
   PASSWORD_CHANGE_USER,
@@ -38,7 +39,6 @@ import {
 } from "./schemas.ts";
 import {
   changePassword,
-  checkUnverified,
   confirmEmailVerification,
   confirmPasswordReset,
   deleteAccount,
@@ -53,6 +53,7 @@ import {
   signOutEverywhere,
   signUp,
   trustDevice,
+  unverifiedEmail,
   updateMe,
 } from "./service.ts";
 
@@ -265,8 +266,9 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
     async (request, reply) => {
       const user = userOf(request);
       limiter.check(emailVerifyKeys(clientIp(request.headers, request.ip), user.id));
-      await checkUnverified(db, user);
-      const task = requestEmailVerification(db, limiter, mailer, publicUrl, request.log, user).catch(
+      const email = await unverifiedEmail(db, user);
+      limiter.check([[EMAIL_VERIFY_EMAIL, email.toLowerCase()]]);
+      const task = requestEmailVerification(db, mailer, publicUrl, request.log, user, email).catch(
         reportFailure(request, "email verification request failed"),
       );
       track(mailer, task);
