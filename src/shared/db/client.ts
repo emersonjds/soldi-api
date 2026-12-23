@@ -10,8 +10,14 @@ export const createDatabase = (url: string) => {
     statement_timeout: 15_000,
     lock_timeout: 5_000,
   });
-  // Without a listener, node ends the process when the server drops an idle connection.
-  pool.on("error", () => console.error("database: an idle connection was lost"));
+  // Without a listener, node ends the process when the server drops a connection. pg reports one loss up to twice on
+  // the client, and the pool repeats it when the client is idle.
+  const ignoreRepeat = () => undefined;
+  pool.on("connect", (client) => {
+    client.once("error", () => console.error("database: a connection was lost"));
+    client.on("error", ignoreRepeat);
+  });
+  pool.on("error", ignoreRepeat);
   return { db: drizzle({ client: pool }), pool };
 };
 
