@@ -163,6 +163,19 @@ describe("categorySpending", () => {
     expect(await published()).toEqual(["Mercado"]);
   });
 
+  it("counts_a_person_once_across_two_categories_of_the_same_name", async () => {
+    await addSpenders(49, "60.00");
+    await testDatabase.db.execute(sql`
+      WITH archived AS (
+        INSERT INTO categories (user_id, name, kind, icon, color, archived_at)
+        SELECT user_id, name, kind, icon, color, now() FROM categories RETURNING id, user_id
+      )
+      INSERT INTO transactions (user_id, category_id, date, amount, kind)
+      SELECT user_id, id, '2026-11-20', 60, 'daily' FROM archived`);
+
+    expect(await published()).toEqual([]);
+  });
+
   it("leaves_one_revoked_person_out_of_the_minimum", async () => {
     await addSpenders(49, "20.00");
     await addSpenders(1, "20.00", { granted: false });

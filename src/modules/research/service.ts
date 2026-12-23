@@ -25,25 +25,29 @@ export type SpendingStatistics = {
 /** Exact and unsuppressed, so never exported. An entry counts in its own category, never in the parent too. */
 const countSpenders = async (db: Executor, from: string, to: string): Promise<BandCount[]> => {
   const { rows } = await db.execute<BandCount>(sql`
-    WITH participants AS (
+    WITH participants AS MATERIALIZED (
       SELECT s.user_id, s.opening_date FROM settings s
       WHERE s.currency = 'BRL' AND (
         SELECT e.granted FROM consent_events e WHERE e.user_id = s.user_id AND e.purpose = 'research'
         ORDER BY e.created_at DESC LIMIT 1)
-    ), spent AS (
-      SELECT c.name AS category, width_bucket(SUM(t.amount), ${sql.param(BAND_LIMITS)}::numeric[]) AS band
+    ), sums AS MATERIALIZED (
+      SELECT t.user_id, t.category_id, SUM(t.amount) AS amount
       FROM participants person
       JOIN transactions t ON t.user_id = person.user_id AND t.date >= person.opening_date
-      JOIN categories c ON c.user_id = t.user_id AND c.id = t.category_id
+      WHERE t.date BETWEEN ${from}::date AND ${to}::date AND t.kind <> 'income' AND t.cofrinho_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM recurring_bills b WHERE b.id = t.recurring_bill_id AND b.closing_day IS NOT NULL)
+      GROUP BY t.user_id, t.category_id
+    ), seeded AS MATERIALIZED (
+      SELECT c.id, c.name FROM categories c
       JOIN UNNEST(${sql.param(PUBLISHABLE.map((seed) => seed.name))}::text[],
                   ${sql.param(PUBLISHABLE.map((seed) => seed.kind))}::text[]) AS seed(name, kind)
         ON seed.name = c.name AND seed.kind = c.kind
-      LEFT JOIN categories p ON p.user_id = c.user_id AND p.id = c.parent_id
-      LEFT JOIN recurring_bills b ON b.user_id = t.user_id AND b.id = t.recurring_bill_id
-      WHERE t.date BETWEEN ${from}::date AND ${to}::date
-        AND t.kind <> 'income' AND t.cofrinho_id IS NULL AND b.closing_day IS NULL
-        AND NOT (c.is_savings OR COALESCE(p.is_savings, false))
-      GROUP BY t.user_id, c.name
+      LEFT JOIN categories p ON p.id = c.parent_id
+      WHERE NOT (c.is_savings OR COALESCE(p.is_savings, false))
+    ), spent AS (
+      SELECT seeded.name AS category, width_bucket(SUM(sums.amount), ${sql.param(BAND_LIMITS)}::numeric[]) AS band
+      FROM sums JOIN seeded ON seeded.id = sums.category_id
+      GROUP BY sums.user_id, seeded.name
     )
     SELECT category, band, count(*)::int AS people FROM spent GROUP BY category, band`);
   return rows;
