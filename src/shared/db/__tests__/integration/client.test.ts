@@ -41,17 +41,49 @@ describe("database pool", () => {
     }
   });
 
+  const terminate = async (backend: number) => {
+    const admin = new Client({ connectionString: testDatabase.pool.options.connectionString });
+    await admin.connect();
+    await admin.query("SELECT pg_terminate_backend($1, 5000)", [backend]);
+    await admin.end();
+  };
+
   it("a_lost_idle_connection_logs_one_fixed_line_and_the_pool_goes_on", async () => {
     const { db, pool } = testDatabase;
     const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
     try {
-      await db.execute(sql`SELECT 1`);
+      const { rows } = await db.execute<{ backend: number }>(sql`SELECT pg_backend_pid() AS backend`);
+      const removed = new Promise((resolve) => pool.once("remove", resolve));
 
-      pool.emit("error", new Error("terminating connection for ana@example.com"), new Client());
+      await terminate(rows[0]?.backend ?? 0);
+      await removed;
 
-      expect(logged.mock.calls).toEqual([["database: an idle connection was lost"]]);
+      expect(logged.mock.calls).toEqual([["database: a connection was lost"]]);
       expect((await db.execute(sql`SELECT 1 AS one`)).rows).toEqual([{ one: 1 }]);
     } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("a_connection_lost_inside_a_transaction_rejects_it_and_raises_no_uncaught_error", async () => {
+    const { db } = testDatabase;
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const uncaught = vi.fn();
+    process.on("uncaughtExceptionMonitor", uncaught);
+    try {
+      const lost = db.transaction(async (transaction) => {
+        const { rows } = await transaction.execute<{ backend: number }>(sql`SELECT pg_backend_pid() AS backend`);
+        await terminate(rows[0]?.backend ?? 0);
+        await vi.waitFor(() => expect(logged.mock.calls.length + uncaught.mock.calls.length).toBeGreaterThan(0));
+        await transaction.execute(sql`SELECT 1`);
+      });
+
+      await expect(lost).rejects.toThrow();
+      expect(uncaught).not.toHaveBeenCalled();
+      expect(logged.mock.calls).toEqual([["database: a connection was lost"]]);
+      expect((await db.execute(sql`SELECT 1 AS one`)).rows).toEqual([{ one: 1 }]);
+    } finally {
+      process.off("uncaughtExceptionMonitor", uncaught);
       logged.mockRestore();
     }
   });
