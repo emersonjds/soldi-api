@@ -25,6 +25,12 @@ describe("publishSpending", () => {
     expect(sharesOf([49, 49, 49, 49, 49])).toEqual([]);
   });
 
+  it("leaves_out_a_category_whose_spenders_all_but_share_one_band", () => {
+    expect(sharesOf([50, 0, 0, 0, 0])).toEqual([]);
+    expect(sharesOf([980, 10, 10, 0, 0])).toEqual([]);
+    expect(sharesOf([970, 15, 15, 0, 0])).toEqual([95, "suppressed", "suppressed", "suppressed", "suppressed"]);
+  });
+
   it("asks_for_1000_people_a_band_when_the_audience_has_a_customer_base", () => {
     expect(sharesOf([1000, 1000, 999, 999, 0], "customer-base")).toEqual([
       25,

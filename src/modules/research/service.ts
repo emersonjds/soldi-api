@@ -29,7 +29,7 @@ const countSpenders = async (db: Executor, from: string, to: string): Promise<Ba
       SELECT s.user_id, s.opening_date FROM settings s
       WHERE s.currency = 'BRL' AND (
         SELECT e.granted FROM consent_events e WHERE e.user_id = s.user_id AND e.purpose = 'research'
-        ORDER BY e.created_at DESC LIMIT 1)
+        ORDER BY e.created_at DESC, e.granted LIMIT 1)
     ), sums AS MATERIALIZED (
       SELECT t.user_id, t.category_id, SUM(t.amount) AS amount
       FROM participants person

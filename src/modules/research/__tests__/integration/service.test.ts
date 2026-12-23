@@ -17,6 +17,10 @@ type Spenders = {
 
 const MONTH = "2026-11";
 
+/** Spent by the people every test starts with: a category whose spenders share one band is never published. */
+const OTHER_BAND_AMOUNT = "1500.00";
+const OTHER_BAND_START = "1000";
+
 let testDatabase: Awaited<ReturnType<typeof createTestDatabase>>;
 
 beforeAll(async () => {
@@ -31,6 +35,10 @@ beforeEach(async () => {
   vi.stubEnv("SOLDI_TEST_CLOCK", "1");
   vi.stubEnv("SOLDI_TODAY", "2026-12-10");
   await testDatabase.db.execute(sql`TRUNCATE users CASCADE`);
+  for (const category of ["Mercado", "Presentes", "Pets"]) await addSpenders(100, OTHER_BAND_AMOUNT, { category });
+  for (const category of ["Aluguel", "Cartão", "Luz"]) {
+    await addSpenders(100, OTHER_BAND_AMOUNT, { category, categoryKind: "bill" });
+  }
 });
 
 afterEach(() => {
@@ -88,12 +96,14 @@ const spending = (audience: research.Audience = "public", month = MONTH) =>
   research.categorySpending(testDatabase.db, { month, audience });
 
 const published = async (audience?: research.Audience) =>
-  (await spending(audience)).categories.map(({ category }) => category);
+  (await spending(audience)).categories
+    .filter(({ bands }) => bands.some(({ from, share }) => from !== OTHER_BAND_START && share !== "suppressed"))
+    .map(({ category }) => category);
 
 describe("categorySpending", () => {
   it("answers_bands_and_rounded_shares_and_nothing_else", async () => {
-    await addSpenders(62, "99.99");
-    await addSpenders(138, "100.00");
+    await addSpenders(62, "99.99", { category: "Transporte" });
+    await addSpenders(138, "100.00", { category: "Transporte" });
 
     expect(await spending()).toEqual({
       month: MONTH,
@@ -101,7 +111,7 @@ describe("categorySpending", () => {
       currency: "BRL",
       categories: [
         {
-          category: "Mercado",
+          category: "Transporte",
           bands: [
             { from: "0", below: "100", share: 30 },
             { from: "100", below: "500", share: 70 },
@@ -127,6 +137,7 @@ describe("categorySpending", () => {
   });
 
   it("publishes_from_1000_people_for_an_audience_with_a_customer_base", async () => {
+    await addSpenders(1000, OTHER_BAND_AMOUNT);
     await addSpenders(999, "20.00");
     expect(await published("customer-base")).toEqual([]);
 
@@ -140,13 +151,7 @@ describe("categorySpending", () => {
 
     await addSpenders(1, "60.00", { dates: ["2026-11-01", "2026-11-30"] });
     const [mercado] = (await spending()).categories;
-    expect(mercado?.bands.map(({ share }) => share)).toEqual([
-      "suppressed",
-      100,
-      "suppressed",
-      "suppressed",
-      "suppressed",
-    ]);
+    expect(mercado?.bands.map(({ share }) => share)).toEqual(["suppressed", 35, "suppressed", 65, "suppressed"]);
   });
 
   it("follows_the_latest_consent_decision_at_run_time", async () => {
@@ -161,6 +166,17 @@ describe("categorySpending", () => {
 
     await decide(true);
     expect(await published()).toEqual(["Mercado"]);
+  });
+
+  it("reads_a_grant_and_a_revocation_of_the_same_instant_as_revoked", async () => {
+    await addSpenders(50, "20.00", { granted: null });
+    for (const granted of [true, false, true]) {
+      await testDatabase.db.execute(sql`
+        INSERT INTO consent_events (user_id, purpose, granted, policy_version, created_at)
+        SELECT id, 'research', ${granted}, '2026-10-01', '2100-01-01T12:00:00Z' FROM users`);
+    }
+
+    expect(await published()).toEqual([]);
   });
 
   it("counts_a_person_once_across_two_categories_of_the_same_name", async () => {

@@ -25,9 +25,11 @@ const sharesOf = (people: number[], minimum: number): SpendingBand["share"][] =>
   const publishable = people.filter((count) => count >= minimum);
   // A single suppressed band is what is left of 100%.
   const hidden = people.length - publishable.length === 1 ? people.indexOf(Math.min(...publishable)) : undefined;
-  return people.map((count, band) =>
+  const shares = people.map((count, band) =>
     count >= minimum && band !== hidden ? Math.round((count * 100) / total / STEP) * STEP : "suppressed",
   );
+  // 100 tells the band of every spender.
+  return shares.includes(100) ? shares.map(() => "suppressed") : shares;
 };
 
 /** D65: share of a category's spenders per band; a category with every band suppressed is left out. */
