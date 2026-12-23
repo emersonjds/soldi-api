@@ -2,3 +2,10 @@ node_modules
 dist
 coverage
 .env
+
+# Security findings stay local: the repository is public. Only the charter is committed.
+/.lagune/*
+!/.lagune/configs.json
+!/.lagune/memory/
+/.lagune/memory/*
+!/.lagune/memory/charter.md
