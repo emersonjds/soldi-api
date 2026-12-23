@@ -124,6 +124,8 @@ export const fromDatabaseError = (error: unknown): AppError => {
   if (error.constraint === "categories_top_color_idx") {
     return AppError.rule("color-taken", "Another active category of this kind has this color.");
   }
+  // lock_timeout
+  if (error.code === "55P03") return AppError.busy();
   if (error.code === "23505") return AppError.conflict("already-exists", "A record with these values already exists.");
   if (error.code === "23503") return AppError.conflict("in-use", "Other records still point to this one.");
   if (error.code === "23514") return AppError.invalid(error.constraint ?? "input", "value is not allowed");

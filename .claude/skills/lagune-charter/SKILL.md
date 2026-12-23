@@ -3,9 +3,9 @@ argument-hint: Optionally describe your project, or leave empty to let Lagune pr
 description: Establish or update the project's security charter, the safe-by-default principles every later phase must respect. Reads the project's files to learn what it is and uses, weighs any description you give against them, and asks when something is unclear.
 metadata:
     github-path: skills/lagune-charter
-    github-ref: refs/tags/v0.19.0
+    github-ref: refs/tags/v0.23.1
     github-repo: https://github.com/wellwelwel/lagune
-    github-tree-sha: d61610d2e13cf2ebe6e76ccf26f25dbe4368011c
+    github-tree-sha: b9b67ba6f00643fdaddb2b88fcaa403dba6e5bd9
 name: lagune-charter
 user-invocable: true
 ---
@@ -129,4 +129,4 @@ Keep the charter in plain language throughout. A non-developer should be able to
 
 ## Engine
 
-Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.19.0 read <command> <arguments>` and `npx --yes lagune@0.19.0 write <command> <arguments>` as a fallback.
+Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.23.1 read <command> <arguments>` and `npx --yes lagune@0.23.1 write <command> <arguments>` as a fallback.

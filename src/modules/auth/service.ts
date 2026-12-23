@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { CurrentUser } from "../../shared/auth/auth.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { AppError, toAppError, trim } from "../../shared/http/problem.ts";
+import { type Limiter, spendsVerificationMail } from "../../shared/limits/limits.ts";
 import { type Mailer, sendEmailVerification, sendPasswordReset, sendWelcome } from "../../shared/mail/mail.ts";
 import {
   checkName,
@@ -37,11 +38,7 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 type SignedIn = { user: User; session: string };
 
-const startSession = async (db: Executor, userId: string): Promise<string> => {
-  const token = newSecret();
-  await repository.insertSession(db, userId, hashToken(token), new Date(Date.now() + SESSION_DAYS * ONE_DAY_MS));
-  return token;
-};
+const sessionEnd = (): Date => new Date(Date.now() + SESSION_DAYS * ONE_DAY_MS);
 
 const emailTaken = (error: unknown): AppError => {
   const appError = toAppError(error);
@@ -63,21 +60,27 @@ export const signUp = async (db: Database, input: SignUp): Promise<SignedIn & { 
     await repository.insertDefaultSettings(transaction, user.id);
     await repository.insertDefaultCategories(transaction, user.id);
     await repository.insertEmailVerification(transaction, user.id, hashToken(verificationToken));
-    return { user, session: await startSession(transaction, user.id), verificationToken };
+    const session = newSecret();
+    await repository.insertSession(transaction, user.id, hashToken(session), sessionEnd());
+    return { user, session, verificationToken };
   });
 };
 
 /** After the response. */
-export const mailWelcome = (
+export const mailWelcome = async (
+  limiter: Limiter,
   mailer: Mailer,
   publicUrl: string,
   log: FastifyBaseLogger,
   email: string,
   verificationToken: string,
-): Promise<void> =>
-  sendWelcome(mailer, log, email, `${publicUrl}/verificar-email#token=${verificationToken}`).catch((error: unknown) => {
+): Promise<void> => {
+  if (!spendsVerificationMail(limiter, email)) return;
+  const link = `${publicUrl}/verificar-email#token=${verificationToken}`;
+  await sendWelcome(mailer, log, email, link).catch((error: unknown) => {
     throw AppError.internal("mail", error);
   });
+};
 
 /** Unknown e-mail and wrong password give the same error after the same argon2 work. */
 export const signIn = async (db: Database, input: SignIn): Promise<SignedIn> => {
@@ -85,13 +88,18 @@ export const signIn = async (db: Database, input: SignIn): Promise<SignedIn> => 
   const passwordMatches = await verifyPassword(input.password, found?.passwordHash ?? dummyPasswordHash());
   if (found === undefined || !passwordMatches) throw AppError.invalidCredentials();
   await repository.deleteExpiredSessions(db, found.user.id);
-  return { user: found.user, session: await startSession(db, found.user.id) };
+  const session = newSecret();
+  const { user, passwordHash } = found;
+  if (!(await repository.insertSessionIfHash(db, user.id, hashToken(session), sessionEnd(), passwordHash))) {
+    throw AppError.invalidCredentials();
+  }
+  return { user, session };
 };
 
 export const deviceIsTrusted = (db: Database, email: string, token: string): Promise<boolean> =>
   repository.deviceIsTrusted(db, email, hashToken(token));
 
-export const trustDevice = async (db: Database, userId: string): Promise<string> => {
+export const trustDevice = async (db: Executor, userId: string): Promise<string> => {
   const token = newSecret();
   await repository.insertTrustedDevice(db, userId, hashToken(token));
   return token;
@@ -108,16 +116,18 @@ export const signOutEverywhere = (db: Database, user: CurrentUser): Promise<void
 export const updateMe = (db: Database, user: CurrentUser, input: UpdateMe): Promise<User> =>
   repository.updateName(db, user.id, checkName(input.name));
 
-export const changePassword = async (db: Database, user: CurrentUser, input: ChangePassword): Promise<void> => {
+/** The new token trusts the device that changed it; every other one is forgotten. */
+export const changePassword = async (db: Database, user: CurrentUser, input: ChangePassword): Promise<string> => {
   checkPassword(input.new_password);
   const storedHash = await repository.findPasswordHash(db, user.id);
   if (!(await verifyPassword(input.current_password, storedHash ?? dummyPasswordHash()))) throw wrongPassword();
   const passwordHash = await hashPassword(input.new_password);
-  await db.transaction(async (transaction) => {
+  return db.transaction(async (transaction) => {
     if (!(await repository.updatePasswordHash(transaction, user.id, storedHash, passwordHash))) throw wrongPassword();
     await repository.deleteOtherSessions(transaction, user);
     await repository.deletePasswordResets(transaction, user.id);
     await repository.deleteTrustedDevices(transaction, user.id);
+    return trustDevice(transaction, user.id);
   });
 };
 
@@ -153,17 +163,18 @@ export const requestPasswordReset = async (
   });
   if (issued === undefined) return;
   const link = `${publicUrl}/redefinir-senha#token=${issued.token}`;
-  await sendPasswordReset(mailer, log, issued.user.email, issued.user.name, link).catch((error: unknown) => {
+  await sendPasswordReset(mailer, log, issued.user.email, link).catch((error: unknown) => {
     throw AppError.internal("mail", error);
   });
 };
 
-export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordReset): Promise<void> => {
+/** The new token trusts the device that followed the link; every other one is forgotten. */
+export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordReset): Promise<string> => {
   checkPassword(input.new_password);
   const tokenHash = hashToken(input.token);
   if (!(await repository.passwordResetIsLive(db, tokenHash))) throw invalidResetLink();
   const passwordHash = await hashPassword(input.new_password);
-  await db.transaction(async (transaction) => {
+  return db.transaction(async (transaction) => {
     const userId = await repository.takePasswordReset(transaction, tokenHash);
     if (userId === undefined) throw invalidResetLink();
     await repository.setPasswordHash(transaction, userId, passwordHash);
@@ -172,12 +183,15 @@ export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordR
     await repository.deletePasswordResets(transaction, userId);
     await repository.deleteEmailVerifications(transaction, userId);
     await repository.deleteTrustedDevices(transaction, userId);
+    return trustDevice(transaction, userId);
   });
 };
 
 /** Runs before the request is answered, so an already verified e-mail gets the 422. */
-export const checkUnverified = async (db: Database, user: CurrentUser): Promise<void> => {
-  if (await repository.emailVerified(db, user.id)) throw emailAlreadyVerified();
+export const unverifiedEmail = async (db: Database, user: CurrentUser): Promise<string> => {
+  const { email, email_verified } = await repository.findUser(db, user.id);
+  if (email_verified) throw emailAlreadyVerified();
+  return email;
 };
 
 /** After the response. */
@@ -187,16 +201,16 @@ export const requestEmailVerification = async (
   publicUrl: string,
   log: FastifyBaseLogger,
   user: CurrentUser,
+  email: string,
 ): Promise<void> => {
   const token = newResetToken();
-  const found = await db.transaction(async (transaction) => {
+  await db.transaction(async (transaction) => {
     await repository.lockEmailVerifications(transaction, user.id);
     await repository.deleteEmailVerifications(transaction, user.id);
     await repository.insertEmailVerification(transaction, user.id, hashToken(token));
-    return repository.findUser(transaction, user.id);
   });
   const link = `${publicUrl}/verificar-email#token=${token}`;
-  await sendEmailVerification(mailer, log, found.email, link).catch((error: unknown) => {
+  await sendEmailVerification(mailer, log, email, link).catch((error: unknown) => {
     throw AppError.internal("mail", error);
   });
 };

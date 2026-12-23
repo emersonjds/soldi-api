@@ -193,6 +193,9 @@ const owed = (bill: MonthBill, amount: Decimal, due: string, opening: string, ov
   runsIn(bill, firstOf(due)) &&
   !skipped(overrides, bill, firstOf(due));
 
+/** No bill or entry is older; an opening date stored before the 2000 to 2100 check can be. */
+const FIRST_MONTH = "2000-01-01";
+
 /** D17: each owed, unpaid month of `bills` from the opening date's month to `to`'s, oldest first; it lands on `max(due, today)`. */
 const unpaid = (
   bills: MonthBill[],
@@ -205,7 +208,7 @@ const unpaid = (
 ): Unpaid[] => {
   const paid = new Set(payments.map((payment) => monthKey(payment.bill_id, firstOf(payment.date))));
   const found: Unpaid[] = [];
-  for (let month = firstOf(opening); month <= to; month = addMonths(month, 1)) {
+  for (let month = latest(firstOf(opening), FIRST_MONTH); month <= to; month = addMonths(month, 1)) {
     for (const bill of bills) {
       const due = dueDate(month, bill.due_day);
       const amount = amountIn(bill, all, overrides, month);

@@ -14,7 +14,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<SettingsOptions> = async (app
 
   app.get(
     "/api/settings",
-    { onRequest, schema: { response: { 200: settingsResponse, 401: problemResponse } } },
+    { onRequest, schema: { response: { 200: settingsResponse, 401: problemResponse, 429: problemResponse } } },
     (request) => getSettings(db, userOf(request).id),
   );
 
@@ -32,7 +32,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<SettingsOptions> = async (app
 
   app.get(
     "/api/settings/daily-estimate-suggestion",
-    { onRequest, schema: { response: { 200: suggestionResponse, 401: problemResponse } } },
+    { onRequest, schema: { response: { 200: suggestionResponse, 401: problemResponse, 429: problemResponse } } },
     (request) => suggestion(db, userOf(request).id),
   );
 };

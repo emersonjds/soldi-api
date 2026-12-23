@@ -21,6 +21,10 @@ const settingsColumns = {
 };
 
 export const findSettings = async (db: Executor, userId: string): Promise<Settings> =>
+  expectRow(await db.select(settingsColumns).from(settings).where(eq(settings.userId, userId)));
+
+/** Holds the row until the caller's transaction ends. */
+export const lockSettings = async (db: Executor, userId: string): Promise<Settings> =>
   expectRow(await db.select(settingsColumns).from(settings).where(eq(settings.userId, userId)).for("update"));
 
 /** R-S2: card spends out exactly like `flowsByDay` (D28). */

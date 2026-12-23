@@ -3,9 +3,9 @@ argument-hint: Optionally name fixes, files/dirs, or priorities, or leave empty 
 description: Apply the defense plan's fixes to the code, safely and one at a time, then record what was applied and what is left. Reads the plan and the charter, then hardens every fix, the fixes, files, or directories you name, or a priority you choose.
 metadata:
     github-path: skills/lagune-harden
-    github-ref: refs/tags/v0.19.0
+    github-ref: refs/tags/v0.23.1
     github-repo: https://github.com/wellwelwel/lagune
-    github-tree-sha: 397311d413eacbcb5a1c3b372df68b6e742479c4
+    github-tree-sha: 3b7dc0872752b3fd5f2ee8b8dc41ea5d7ae917ac
 name: lagune-harden
 user-invocable: true
 ---
@@ -135,4 +135,4 @@ Keep the record in plain language throughout. A non-developer should understand 
 
 ## Engine
 
-Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.19.0 read <command> <arguments>` and `npx --yes lagune@0.19.0 write <command> <arguments>` as a fallback.
+Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.23.1 read <command> <arguments>` and `npx --yes lagune@0.23.1 write <command> <arguments>` as a fallback.

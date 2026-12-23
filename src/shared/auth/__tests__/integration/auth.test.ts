@@ -77,6 +77,20 @@ describe("current user", () => {
     expect(read.statusCode).toBe(200);
   });
 
+  it("the_601st_read_in_a_minute_is_a_429_and_writes_go_on", async () => {
+    for (let read = 0; read < 600; read += 1) {
+      const response = await app.inject({ method: read % 2 ? "HEAD" : "GET", url: "/api/probe", headers: signedIn });
+      expect(response.statusCode, String(read)).toBe(200);
+    }
+
+    const refused = await app.inject({ method: "GET", url: "/api/probe", headers: signedIn });
+
+    expect(refused.statusCode).toBe(429);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThanOrEqual(1);
+    expect(refused.json()).toMatchObject({ type: "urn:soldi:error:rate-limited", status: 429 });
+    expect((await app.inject({ method: "POST", url: "/api/probe", headers: signedIn })).statusCode).toBe(200);
+  });
+
   it("cross_site_writes_are_forbidden_before_any_handler", async () => {
     const forbidden = [{ "sec-fetch-site": "cross-site" }, { origin: "https://evil.example" }];
     for (const headers of forbidden) {
