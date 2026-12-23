@@ -3,9 +3,9 @@ argument-hint: Optionally name files/dirs or a concern, or leave empty to plan e
 description: Turn what detect found into the defense plan, one fix per finding, each rated by CVSS v4.0 (category, CVSS, priority) and tied to a charter principle. Reads the detect map and the charter, then plans every finding, named paths, or a concern you describe.
 metadata:
     github-path: skills/lagune-plan
-    github-ref: refs/tags/v0.19.0
+    github-ref: refs/tags/v0.23.1
     github-repo: https://github.com/wellwelwel/lagune
-    github-tree-sha: 41d84766f70c5f463cf35f5fb243de358282b6da
+    github-tree-sha: 11b0017b60a2d5c1fb8bd53183e0d10c854c4cba
 name: lagune-plan
 user-invocable: true
 ---
@@ -139,4 +139,4 @@ Keep the plan in plain language throughout. A non-developer should understand wh
 
 ## Engine
 
-Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.19.0 read <command> <arguments>` and `npx --yes lagune@0.19.0 write <command> <arguments>` as a fallback.
+Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.23.1 read <command> <arguments>` and `npx --yes lagune@0.23.1 write <command> <arguments>` as a fallback.

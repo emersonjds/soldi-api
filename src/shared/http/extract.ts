@@ -25,8 +25,10 @@ export const WRITE_BUDGET_EXEMPT = [
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS", "TRACE"]);
 
+export const spendsReadBudget = (method: string): boolean => safeMethods.has(method);
+
 export const spendsWriteBudget = (method: string, path: string): boolean =>
-  !safeMethods.has(method) &&
+  !spendsReadBudget(method) &&
   !WRITE_BUDGET_EXEMPT.some(([exemptMethod, exemptPath]) => exemptMethod === method && exemptPath === path);
 
 /** `www.<domain>` answers 308 to the same path on `https://<domain>`, so one host holds the session cookie. */

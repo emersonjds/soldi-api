@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
-import { cardIsLive, checkFaturaOpen, faturaIsPaid } from "../../shared/db/cards.ts";
+import { cardIsLive, checkFaturaOpen, datesBeforePaidFatura } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkGuardarDate, checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
@@ -10,7 +10,7 @@ import { Money } from "../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import type { Category } from "../categories/schemas.ts";
 import { findActive, isCofrinhoParent, sharedCategory } from "../categories/service.ts";
-import { getSettings } from "../settings/service.ts";
+import { lockSettings } from "../settings/service.ts";
 import {
   alreadyRepeated,
   check,
@@ -79,7 +79,7 @@ const checkOneOffGuardar = async (
   if (category.is_savings || isCofrinhoParent(parent)) checkGuardarDate(date, today);
 };
 
-/** D36: growth stops before the first paid fatura, one query per dropped date. */
+/** D36: growth stops before the first paid fatura. */
 export const extendOpenSeries = async (db: Database, userId: string, until: string): Promise<void> => {
   const behind = await repository.openSeriesBehind(db, userId, until);
   if (behind.length === 0 || (await repository.countPeriod(db, userId, null)) >= MAX_ENTRIES) return;
@@ -94,8 +94,8 @@ export const extendOpenSeries = async (db: Database, userId: string, until: stri
       const last = await repository.findEntry(transaction, userId, id);
       if (last?.series?.open_ended !== true) return;
       const held = await repository.countPeriod(transaction, userId, null);
-      const dates = openDates(series.every, end, until).slice(0, Math.max(MAX_ENTRIES - held, 0));
-      while (await faturaIsPaid(transaction, userId, last.card_id, dates)) dates.pop();
+      const room = openDates(series.every, end, until).slice(0, Math.max(MAX_ENTRIES - held, 0));
+      const dates = await datesBeforePaidFatura(transaction, userId, last.card_id, room);
       if (dates.length === 0) return;
       const amounts = dates.map(() => last.amount);
       await repository.insertCopies(transaction, userId, copyOf(last), series.id, series.every, dates, amounts);
@@ -132,7 +132,7 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
       await repository.lockSeries(transaction, seriesId);
     }
     const today = todaySaoPaulo();
-    const { opening_date: opening } = await getSettings(transaction, userId);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
     const deleted = await repository.deletePeriod(transaction, userId, range);
     await checkNeverNegative(transaction, userId, opening, today, before);
@@ -142,7 +142,7 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
 
 /** Under the settings row lock the D58 checks share. */
 export const checkOpening = async (db: Executor, userId: string, date: string): Promise<string> => {
-  const { opening_date: opening } = await getSettings(db, userId);
+  const { opening_date: opening } = await lockSettings(db, userId);
   if (date < opening) throw AppError.rule("before-opening-date", "The date is before the opening date.");
   return opening;
 };
@@ -410,7 +410,7 @@ export const deleteTransaction = (db: Database, userId: string, id: string, scop
   db.transaction(async (transaction) => {
     const current = await lockedEntry(transaction, userId, id, scope);
     const today = todaySaoPaulo();
-    const { opening_date: opening } = await getSettings(transaction, userId);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
     const reach = reachOf(scope, current);
     const members =

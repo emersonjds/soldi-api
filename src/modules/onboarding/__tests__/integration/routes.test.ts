@@ -1,8 +1,9 @@
+import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { type Session, useApp } from "../../../../../test/harness.ts";
 
-const { send, anotherUser } = useApp();
+const { db, send, anotherUser } = useApp();
 
 const ONBOARDING = "/api/onboarding";
 
@@ -135,6 +136,16 @@ describe("onboarding", () => {
     expect((await send({ method: "POST", url: ONBOARDING, payload: {} })).statusCode).toBe(401);
   });
 
+  it("the_opening_date_stays_from_2000_to_2100", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    for (const date of ["1999-12-31", "2101-01-01"]) {
+      const { status, body } = await user.post(ONBOARDING, { opening_balance: "1", opening_date: date });
+      expect(status, date).toBe(422);
+      expect(body.errors, date).toMatchObject([{ field: "opening_date" }]);
+    }
+  });
+
   it("a_nested_unknown_or_missing_bill_field_is_named_by_its_own_key", async () => {
     const user = await anotherUser("ana@example.com");
     const light = await categoryId(user, "Luz");
@@ -147,5 +158,25 @@ describe("onboarding", () => {
     const missing = await onboard([{ amount: "1", due_day: 1, category_id: light }]);
     expect(missing.status).toBe(422);
     expect(missing.body.errors).toMatchObject([{ field: "name" }]);
+  });
+
+  it("onboarding_bills_count_toward_the_300_of_the_account", async () => {
+    const user = await anotherUser("ana@example.com");
+    const light = await categoryId(user, "Luz");
+    await db().execute(sql`
+      INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day, active_since, auto_paid_through)
+      SELECT user_id, id, 'Luz ' || number, 10, 5, '2026-11-01', '2026-11-01'
+      FROM categories CROSS JOIN generate_series(1, 299) AS number WHERE id = ${light}::uuid`);
+    const withBills = (count: number) => ({
+      opening_balance: "1",
+      opening_date: "2026-11-05",
+      bills: Array.from({ length: count }, (_, index) => bill(`Luz ${index}`, "10", 10, light)),
+    });
+
+    const refused = await user.post(ONBOARDING, withBills(2));
+
+    expect(refused.status, JSON.stringify(refused.body)).toBe(422);
+    expect(refused.body.type).toBe("urn:soldi:error:bill-limit");
+    expect((await user.post(ONBOARDING, withBills(1))).status).toBe(200);
   });
 });

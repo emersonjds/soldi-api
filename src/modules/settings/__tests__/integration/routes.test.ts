@@ -148,6 +148,58 @@ describe("settings routes", () => {
     expect((await user.get("/api/settings")).body).toEqual(body);
   });
 
+  it("reads_answer_while_a_write_holds_the_settings_and_a_patch_waits_for_it", async () => {
+    const user = await anotherUser("ana@example.com");
+    await openAt(user, "0", "2026-11-01");
+    const writer = await db().$client.connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query("SELECT 1 FROM settings FOR UPDATE");
+
+      for (const url of [
+        "/api/settings",
+        SUGGESTION,
+        "/api/months/2026-11",
+        "/api/months?from=2026-11&to=2026-12",
+        "/api/forecast",
+        "/api/cofrinhos",
+      ]) {
+        const answer = await Promise.race([user.get(url), new Promise((resolve) => setTimeout(resolve, 1000))]);
+        expect(answer, url).toMatchObject({ status: 200 });
+      }
+      const patch = user.patch("/api/settings", { tier_green: "2500" });
+      const first = await Promise.race([
+        patch.then(() => "patched"),
+        new Promise((resolve) => setTimeout(resolve, 200)),
+      ]);
+      expect(first).toBeUndefined();
+      await writer.query("COMMIT");
+      expect((await patch).status).toBe(200);
+    } finally {
+      await writer.query("ROLLBACK");
+      writer.release();
+    }
+  });
+
+  it("the_opening_date_stays_from_2000_to_2100_and_a_stored_older_one_still_reads", async () => {
+    const user = await anotherUser("ana@example.com");
+
+    for (const date of ["0001-01-01", "1999-12-31", "2101-01-01", "9999-12-31"]) {
+      const { status, body } = await user.patch("/api/settings", { opening_date: date });
+      expect(status, date).toBe(422);
+      expect(body.errors, date).toMatchObject([{ field: "opening_date" }]);
+    }
+    await openAt(user, "0", "2100-12-31");
+    await openAt(user, "0", "2000-01-01");
+
+    await db().execute(sql`UPDATE settings SET opening_date = '0001-01-01'`);
+    const stored = await user.get("/api/settings");
+    expect(stored.status).toBe(200);
+    expect(stored.body.opening_date).toBe("0001-01-01");
+    expect((await user.get("/api/forecast")).status).toBe(200);
+    expect((await user.patch("/api/settings", { tier_green: "2500" })).status).toBe(200);
+  });
+
   it("patch_refuses_unordered_tiers_and_numbers_for_money", async () => {
     const user = await anotherUser("ana@example.com");
 
