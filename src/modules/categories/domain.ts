@@ -159,6 +159,27 @@ export const checkParent = (
   }
 };
 
+const MAX_CATEGORIES = 500;
+const MAX_COFRINHOS = 100;
+
+export type Held = { categories: number; cofrinhos: number };
+
+/** Archived ones count, and so does the one just written. */
+export const checkCategoryRoom = (held: Held): void => {
+  if (held.categories > MAX_CATEGORIES) {
+    throw AppError.rule(
+      "category-limit",
+      "Sua conta chegou ao limite de 500 categorias e subcategorias, contando as arquivadas.",
+    );
+  }
+};
+
+export const checkCofrinhoRoom = (held: Held): void => {
+  if (held.cofrinhos > MAX_COFRINHOS) {
+    throw AppError.rule("cofrinho-limit", "Sua conta chegou ao limite de 100 cofrinhos, contando os arquivados.");
+  }
+};
+
 export const checkNotSavings = (category: Category): void => {
   if (category.is_savings) throw savingsCategory();
 };

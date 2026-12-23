@@ -29,7 +29,16 @@ import {
   seriesBlockers,
   seriesSharedMonth,
 } from "../transactions/service.ts";
-import { billEnded, check, checkMonth, checkOccurrence, checkPlan, planPatch, stopMonth } from "./domain.ts";
+import {
+  billEnded,
+  check,
+  checkBillRoom,
+  checkMonth,
+  checkOccurrence,
+  checkPlan,
+  planPatch,
+  stopMonth,
+} from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Bill, CreateBill, PayBill, SetBillMonth, UpdateBill } from "./schemas.ts";
 
@@ -109,12 +118,14 @@ export const createBill = (
       await checkCategory(transaction, userId, categoryId);
       if (input.closing_day != null) await checkCardCategory(transaction, userId, categoryId);
     }
+    // Serializes parallel creates, so the count holds until the insert commits.
+    const { opening_date: opening } = await lockSettings(transaction, userId);
+    checkBillRoom(await repository.countBills(transaction, userId), 1);
     const bill = await repository.insertBill(transaction, userId, { ...input, category_id: categoryId });
     if (series !== null) {
       await linkSeries(transaction, userId, series.seriesId, bill.id, series.through);
     } else if (transactionId !== undefined) {
       const today = todaySaoPaulo();
-      const { opening_date: opening } = await lockSettings(transaction, userId);
       const before = await lowestDays(transaction, userId, opening, today);
       if (!(await linkBill(transaction, userId, transactionId, bill.id, bill.category_id))) throw cannotBecomeBill();
       await checkNeverNegative(transaction, userId, opening, today, before);
@@ -123,7 +134,7 @@ export const createBill = (
   });
 };
 
-/** Errors name `bills[i].<field>`. */
+/** Errors name `bills[i].<field>`. The caller's transaction holds the settings row, which the count relies on. */
 export const insertAll = async (db: Executor, userId: string, bills: CreateBill[]): Promise<void> => {
   const checked = bills.map((bill, index) => check(bill, `bills[${index}].`));
   // D28: a card is created from Contas fixas only.
@@ -142,6 +153,7 @@ export const insertAll = async (db: Executor, userId: string, bills: CreateBill[
   const allowed = await repository.billCategoryIds(db, userId, ids);
   const refused = ids.findIndex((id) => !allowed.includes(id));
   if (refused !== -1) throw notOneOfYourBillCategories(`bills[${refused}].category_id`);
+  checkBillRoom(await repository.countBills(db, userId), checked.length);
   await repository.insertAll(db, userId, checked);
 };
 
