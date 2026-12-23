@@ -12,13 +12,20 @@ const dialect = new PgDialect();
 
 // drizzle-kit 0.31.11 pushSchema drops query params (its `db.query` wrapper ignores `params`),
 // so the composite primary key lookup (`$1::regnamespace`, `$2`) fails; push one table at a time and bind them here.
-const withBoundTableParams = (db: Database, tableName: string): Database =>
+// It also reads the columns of a constraint in no order, which PostgreSQL 18 answers differently from 17.
+const withPatchedQueries = (db: Database, tableName: string): Database =>
   new Proxy(db, {
     get: (target, property, receiver) =>
       property === "execute"
         ? (query: SQL) =>
             target.execute(
-              sql.raw(dialect.sqlToQuery(query).sql.replace("$1", "'public'").replace("$2", `'${tableName}'`)),
+              sql.raw(
+                dialect
+                  .sqlToQuery(query)
+                  .sql.replace("$1", "'public'")
+                  .replace("$2", `'${tableName}'`)
+                  .replace(/(constraint_column_usage AS ccu[^;]*);/, "$1 ORDER BY c.ordinal_position;"),
+              ),
             )
         : Reflect.get(target, property, receiver),
   });
@@ -43,7 +50,7 @@ describe("pulled schema", () => {
       const tableName = getTableName(table);
       const { statementsToExecute } = await pushSchema(
         { table },
-        withBoundTableParams(testDatabase.db, tableName),
+        withPatchedQueries(testDatabase.db, tableName),
         ["public"],
         [tableName],
       );
