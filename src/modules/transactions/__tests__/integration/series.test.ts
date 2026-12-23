@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { Client } from "pg";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Session } from "../../../../../test/harness.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
@@ -977,6 +978,30 @@ describe("series on cards", () => {
     expect(await members(subscription)).toBe(behindNow);
     expect(await members(hers)).toBe(12);
     expect((await member(bia, hers, 12)).card_id).toBeNull();
+  });
+
+  it("growth_stops_before_the_first_paid_fatura_in_as_many_queries_however_many_dates_it_drops", async () => {
+    const queriesToGrow = async (email: string, paidMonth: string): Promise<number> => {
+      const user = await opened(email);
+      const porto = await insertCard(await categoryId(user, "Cartão"), "Porto");
+      const weekly = await fixo(user, "daily", "Mercado", { card_id: porto, repeat_every: "week" });
+      await trim(weekly);
+      await insertPayment(porto, `${paidMonth}-10`, "30");
+      const query = vi.spyOn(Client.prototype, "query");
+      const { status } = await user.get("/api/forecast");
+      const queries = query.mock.calls.length;
+      query.mockRestore();
+      expect(status).toBe(200);
+      const last = String((await memberDates(weekly)).at(-1));
+      const closing = `${addDays(`${paidMonth}-01`, -1).slice(0, 7)}-03`;
+      expect(last < closing, last).toBe(true);
+      expect(addDays(last, 7) >= closing, last).toBe(true);
+      return queries;
+    };
+
+    const droppingFew = await queriesToGrow("ana@example.com", monthsAhead(11));
+
+    expect(await queriesToGrow("bia@example.com", monthsAhead(4))).toBe(droppingFew);
   });
 });
 

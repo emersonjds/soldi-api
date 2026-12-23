@@ -28,22 +28,22 @@ const capturedLog = () => {
 const LOG_MAILER: Mailer = { kind: "log" };
 
 describe("mail", () => {
-  it("the_reset_message_carries_the_link_and_escapes_the_name_in_html", () => {
-    const link = "https://getsoldi.app/redefinir-senha?token=abc";
+  it("the_reset_message_carries_the_escaped_link_and_no_name", () => {
+    const link = "https://getsoldi.app/redefinir-senha?token=abc&x";
 
-    const message = passwordReset("ana@example.com", '<Ana & "Bia">', link);
+    const message = passwordReset("ana@example.com", link);
 
     expect(message.to).toBe("ana@example.com");
     expect(message.subject).toBe("Redefinir sua senha do Soldi");
     expect(message.text).toBe(
-      'Olá, <Ana & "Bia">.\n\n' +
+      "Olá!\n\n" +
         "Recebemos um pedido para redefinir a senha da sua conta no Soldi. Use o link abaixo em até 1 hora:\n\n" +
-        "https://getsoldi.app/redefinir-senha?token=abc\n\n" +
+        "https://getsoldi.app/redefinir-senha?token=abc&x\n\n" +
         "Se não foi você, ignore este e-mail; sua senha continua a mesma.\n",
     );
-    expect(message.html).toContain("Olá, &lt;Ana &amp; &quot;Bia&quot;&gt;.");
-    expect(message.html).toContain(`<a href="${link}">${link}</a>`);
-    expect(message.html).not.toContain("<Ana");
+    const htmlLink = "https://getsoldi.app/redefinir-senha?token=abc&amp;x";
+    expect(message.html).toContain("<p>Olá!</p>");
+    expect(message.html).toContain(`<a href="${htmlLink}">${htmlLink}</a>`);
   });
 
   it("the_verification_message_carries_the_escaped_link_and_no_name", () => {
@@ -113,7 +113,7 @@ describe("mail", () => {
   it("without_a_key_the_link_goes_to_the_log_without_the_address", async () => {
     const { log, text } = capturedLog();
 
-    await sendPasswordReset(LOG_MAILER, log, "ana@example.com", "Ana", "http://x/redefinir-senha?token=t");
+    await sendPasswordReset(LOG_MAILER, log, "ana@example.com", "http://x/redefinir-senha?token=t");
 
     expect(text()).toContain("password reset link for a user");
     expect(text()).toContain("http://x/redefinir-senha?token=t");
@@ -128,10 +128,10 @@ describe("mail", () => {
         return HttpResponse.json({ id: "sent" });
       }),
     );
-    const message = passwordReset("ana@example.com", "Ana", "http://x/y");
+    const message = passwordReset("ana@example.com", "http://x/y");
     const mailer: Mailer = { kind: "resend", apiKey: "re_key", from: "Soldi <a@b.c>" };
 
-    await sendPasswordReset(mailer, capturedLog().log, "ana@example.com", "Ana", "http://x/y");
+    await sendPasswordReset(mailer, capturedLog().log, "ana@example.com", "http://x/y");
 
     expect(requests).toHaveLength(1);
     const [request] = requests;
@@ -221,7 +221,7 @@ describe("mail", () => {
       mailer,
       (async () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
-        await sendPasswordReset(mailer, log, "ana@example.com", "Ana", "http://x");
+        await sendPasswordReset(mailer, log, "ana@example.com", "http://x");
       })(),
     );
     track(LOG_MAILER, Promise.resolve());

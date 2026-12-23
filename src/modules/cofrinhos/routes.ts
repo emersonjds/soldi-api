@@ -20,7 +20,7 @@ export const cofrinhosRoutes: FastifyPluginAsyncZod<CofrinhosOptions> = async (a
       onRequest,
       schema: {
         querystring: listQuery,
-        response: { 200: cofrinhosResponse, 401: problemResponse, 422: problemResponse },
+        response: { 200: cofrinhosResponse, 401: problemResponse, 422: problemResponse, 429: problemResponse },
       },
     },
     (request) => listCofrinhos(db, userOf(request).id, request.query.month),
@@ -59,6 +59,7 @@ export const cofrinhosRoutes: FastifyPluginAsyncZod<CofrinhosOptions> = async (a
           401: problemResponse,
           404: problemResponse,
           422: problemResponse,
+          429: problemResponse,
         },
       },
     },

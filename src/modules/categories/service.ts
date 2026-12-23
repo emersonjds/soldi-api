@@ -2,12 +2,15 @@ import type { Database, Executor } from "../../shared/db/client.ts";
 import { eraseMovements } from "../../shared/db/cofrinhos.ts";
 import { AppError, checkNote } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
-import { getSettings } from "../settings/service.ts";
+import { lockSettings } from "../settings/service.ts";
 import {
   categoryHasBills,
   categoryHasCardEntries,
+  checkCategoryRoom,
+  checkCofrinhoRoom,
   checkCofrinhoStays,
   checkColor,
+  checkDeadlineChange,
   checkGoal,
   checkIcon,
   checkKindChange,
@@ -18,6 +21,7 @@ import {
   checkPins,
   DEFAULT_ICON,
   duplicateName,
+  type Held,
   isCofrinhoParent,
   lowestFreeColor,
   notPinnable,
@@ -72,6 +76,12 @@ const fitGroupColor = async (db: Executor, userId: string, parentId: string): Pr
   await repository.recolorChildren(db, userId, parentId, color);
 };
 
+/** Taken after the category rows, the order every other write follows (D58). */
+const lockedCount = async (db: Executor, userId: string): Promise<Held> => {
+  await lockSettings(db, userId);
+  return repository.countHeld(db, userId);
+};
+
 export const createCategory = (db: Database, userId: string, input: CreateCategory): Promise<Category> => {
   const name = checkName(input.name);
   const note = input.note == null ? null : checkNote(input.note);
@@ -101,9 +111,11 @@ export const createCategory = (db: Database, userId: string, input: CreateCatego
       deadline: input.deadline ?? null,
       note,
     });
-    if (parentId === null) return created;
-    await fitGroupColor(transaction, userId, parentId);
-    return active(transaction, userId, created.id);
+    if (parentId !== null) await fitGroupColor(transaction, userId, parentId);
+    const held = await lockedCount(transaction, userId);
+    checkCategoryRoom(held);
+    if (isCofrinhoParent(parent)) checkCofrinhoRoom(held);
+    return parentId === null ? created : active(transaction, userId, created.id);
   });
 };
 
@@ -136,6 +148,7 @@ export const updateCategory = (db: Database, userId: string, id: string, input: 
   if (input.color != null) checkColor(input.color);
   return db.transaction(async (transaction) => {
     let category = await active(transaction, userId, id, true);
+    if (input.deadline != null) checkDeadlineChange(category.deadline, input.deadline);
     if (input.kind != null && input.kind !== category.kind) {
       await changeKind(transaction, userId, category, input.kind);
       category = await active(transaction, userId, id);
@@ -189,6 +202,7 @@ export const updateCategory = (db: Database, userId: string, id: string, input: 
     }
     if (input.parent_id == null) return updated;
     await fitGroupColor(transaction, userId, input.parent_id);
+    if (cofrinho && category.parent_id !== input.parent_id) checkCofrinhoRoom(await lockedCount(transaction, userId));
     return active(transaction, userId, id);
   });
 };
@@ -202,7 +216,7 @@ export const archiveCategory = (db: Database, userId: string, id: string): Promi
     if (isCofrinhoParent(parent)) {
       // D58: row, settings, then entry lock.
       await active(transaction, userId, id, true);
-      const { opening_date: opening } = await getSettings(transaction, userId);
+      const { opening_date: opening } = await lockSettings(transaction, userId);
       await eraseMovements(transaction, userId, id, opening, todaySaoPaulo());
     }
     if (!(await repository.archiveCategory(transaction, userId, id))) throw AppError.notFound();

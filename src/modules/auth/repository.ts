@@ -121,9 +121,6 @@ export const takePasswordReset = async (db: Executor, tokenHash: Buffer): Promis
   return row?.userId;
 };
 
-export const emailVerified = async (db: Executor, userId: string): Promise<boolean> =>
-  expectRow(await db.select({ verified: userColumns.email_verified }).from(users).where(eq(users.id, userId))).verified;
-
 export const markEmailVerified = async (db: Executor, userId: string): Promise<void> => {
   await db
     .update(users)
@@ -181,6 +178,21 @@ export const insertSession = async (
   expiresAt: Date,
 ): Promise<void> => {
   await db.insert(sessions).values({ userId, tokenHash, expiresAt: expiresAt.toISOString() });
+};
+
+/** False when the stored hash is no longer `checked`. The share lock makes a password change in flight finish first. */
+export const insertSessionIfHash = async (
+  db: Executor,
+  userId: string,
+  tokenHash: Buffer,
+  expiresAt: Date,
+  checked: string | null,
+): Promise<boolean> => {
+  const { rowCount } = await db.execute(sql`
+    INSERT INTO sessions (user_id, token_hash, expires_at)
+    SELECT id, ${tokenHash}, ${expiresAt.toISOString()}::timestamptz FROM users
+    WHERE id = ${userId} AND password_hash IS NOT DISTINCT FROM ${checked} FOR SHARE`);
+  return rowCount === 1;
 };
 
 export const deleteExpiredSessions = async (db: Executor, userId: string): Promise<void> => {

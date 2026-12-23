@@ -49,15 +49,16 @@ export const mailerFromEnv = (apiKey: string | undefined, from: string | undefin
 const escapeHtml = (text: string): string =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-export const passwordReset = (to: string, name: string, link: string): Message => {
+/** No name: the account owner chose it and the address may be someone else's. */
+export const passwordReset = (to: string, link: string): Message => {
   const intro = "Recebemos um pedido para redefinir a senha da sua conta no Soldi. Use o link abaixo em até 1 hora:";
   const outro = "Se não foi você, ignore este e-mail; sua senha continua a mesma.";
-  const [htmlName, htmlLink] = [escapeHtml(name), escapeHtml(link)];
+  const htmlLink = escapeHtml(link);
   return {
     to,
     subject: "Redefinir sua senha do Soldi",
-    text: `Olá, ${name}.\n\n${intro}\n\n${link}\n\n${outro}\n`,
-    html: `<p>Olá, ${htmlName}.</p><p>${intro}</p><p><a href="${htmlLink}">${htmlLink}</a></p><p>${outro}</p>`,
+    text: `Olá!\n\n${intro}\n\n${link}\n\n${outro}\n`,
+    html: `<p>Olá!</p><p>${intro}</p><p><a href="${htmlLink}">${htmlLink}</a></p><p>${outro}</p>`,
   };
 };
 
@@ -123,13 +124,8 @@ const deliver = async (
   if (!response.ok) throw new Error(`HTTP status ${response.status} from ${RESEND_URL}`);
 };
 
-export const sendPasswordReset = (
-  mailer: Mailer,
-  log: FastifyBaseLogger,
-  to: string,
-  name: string,
-  link: string,
-): Promise<void> => deliver(mailer, log, passwordReset(to, name, link), "password reset link for a user", link);
+export const sendPasswordReset = (mailer: Mailer, log: FastifyBaseLogger, to: string, link: string): Promise<void> =>
+  deliver(mailer, log, passwordReset(to, link), "password reset link for a user", link);
 
 export const sendEmailVerification = (
   mailer: Mailer,

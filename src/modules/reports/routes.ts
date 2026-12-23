@@ -9,7 +9,7 @@ import { getCategoryReport, getSavingsYear, getYearReport } from "./service.ts";
 
 type ReportsOptions = { db: Database; limiter: Limiter };
 
-const problems = { 400: problemResponse, 401: problemResponse, 422: problemResponse };
+const problems = { 400: problemResponse, 401: problemResponse, 422: problemResponse, 429: problemResponse };
 
 export const reportsRoutes: FastifyPluginAsyncZod<ReportsOptions> = async (app, { db, limiter }) => {
   const onRequest = signedIn(db, limiter);
