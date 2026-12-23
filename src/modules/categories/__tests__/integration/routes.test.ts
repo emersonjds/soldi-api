@@ -1350,3 +1350,50 @@ describe("ids", () => {
     expect(urn.body.id).toBe(idOf(moveis));
   });
 });
+
+describe("account ceilings", () => {
+  const fillArchived = async (parentId: string | null, wanted: number) => {
+    await db().execute(sql`
+      INSERT INTO categories (user_id, name, kind, icon, color, parent_id, archived_at)
+      SELECT users.id, 'Antiga ' || number, 'bill', 'tag', 'cat-1', ${parentId}::uuid, now()
+      FROM users CROSS JOIN generate_series(1, ${wanted} - (
+        SELECT count(*)::int FROM categories
+        WHERE ${parentId}::uuid IS NULL OR parent_id = ${parentId}::uuid)) AS number`);
+  };
+
+  const expectOneRefused = (answers: { status: number; body: Row }[], rule: string, detail: string) => {
+    expect(answers.map(({ status }) => status).sort(), JSON.stringify(answers)).toEqual([201, 422]);
+    const refused = answers.find(({ status }) => status === 422)?.body ?? {};
+    expect(slug(refused)).toBe(rule);
+    expect(refused.detail).toBe(detail);
+  };
+
+  it("an_account_holds_500_categories_archived_included_even_under_parallel_creates", async () => {
+    const user = await anotherUser("ana@example.com");
+    const [home, health] = [await categoryId(user, "Casa"), await categoryId(user, "Saúde")];
+    await fillArchived(null, 499);
+
+    expectOneRefused(
+      await Promise.all([createChild(user, "Garagem", "bill", home), createChild(user, "Dentista", "bill", health)]),
+      "category-limit",
+      "Sua conta chegou ao limite de 500 categorias e subcategorias, contando as arquivadas.",
+    );
+  });
+
+  it("an_account_holds_100_cofrinhos_archived_included_whether_created_or_moved_in", async () => {
+    const user = await anotherUser("ana@example.com");
+    const savings = await categoryId(user, "Economia");
+    const { body: renovation } = await createChild(user, "Reforma", "bill", await categoryId(user, "Casa"));
+    await fillArchived(savings, 99);
+    const detail = "Sua conta chegou ao limite de 100 cofrinhos, contando os arquivados.";
+
+    expectOneRefused(
+      await Promise.all([createChild(user, "Reserva", "bill", savings), createChild(user, "Moto", "bill", savings)]),
+      "cofrinho-limit",
+      detail,
+    );
+    const moved = await user.patch(`${CATEGORIES}/${idOf(renovation)}`, { parent_id: savings });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(422);
+    expect(slug(moved.body)).toBe("cofrinho-limit");
+  });
+});

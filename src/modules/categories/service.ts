@@ -6,6 +6,8 @@ import { lockSettings } from "../settings/service.ts";
 import {
   categoryHasBills,
   categoryHasCardEntries,
+  checkCategoryRoom,
+  checkCofrinhoRoom,
   checkCofrinhoStays,
   checkColor,
   checkGoal,
@@ -18,6 +20,7 @@ import {
   checkPins,
   DEFAULT_ICON,
   duplicateName,
+  type Held,
   isCofrinhoParent,
   lowestFreeColor,
   notPinnable,
@@ -72,6 +75,12 @@ const fitGroupColor = async (db: Executor, userId: string, parentId: string): Pr
   await repository.recolorChildren(db, userId, parentId, color);
 };
 
+/** Taken after the category rows, the order every other write follows (D58). */
+const lockedCount = async (db: Executor, userId: string): Promise<Held> => {
+  await lockSettings(db, userId);
+  return repository.countHeld(db, userId);
+};
+
 export const createCategory = (db: Database, userId: string, input: CreateCategory): Promise<Category> => {
   const name = checkName(input.name);
   const note = input.note == null ? null : checkNote(input.note);
@@ -101,9 +110,11 @@ export const createCategory = (db: Database, userId: string, input: CreateCatego
       deadline: input.deadline ?? null,
       note,
     });
-    if (parentId === null) return created;
-    await fitGroupColor(transaction, userId, parentId);
-    return active(transaction, userId, created.id);
+    if (parentId !== null) await fitGroupColor(transaction, userId, parentId);
+    const held = await lockedCount(transaction, userId);
+    checkCategoryRoom(held);
+    if (isCofrinhoParent(parent)) checkCofrinhoRoom(held);
+    return parentId === null ? created : active(transaction, userId, created.id);
   });
 };
 
@@ -189,6 +200,7 @@ export const updateCategory = (db: Database, userId: string, id: string, input: 
     }
     if (input.parent_id == null) return updated;
     await fitGroupColor(transaction, userId, input.parent_id);
+    if (cofrinho && category.parent_id !== input.parent_id) checkCofrinhoRoom(await lockedCount(transaction, userId));
     return active(transaction, userId, id);
   });
 };
