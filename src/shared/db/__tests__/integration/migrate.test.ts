@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { Client } from "pg";
 import { describe, expect, it, vi } from "vitest";
@@ -138,6 +139,30 @@ describe("the migrate command", () => {
     expect(output).not.toContain("hunter2");
     expect(JSON.parse(output)).toMatchObject({ msg: "migration failed", cause: { code: "ERR_INVALID_URL" } });
   });
+
+  it("ends at once when the database URL has no password", async () => {
+    const url = new URL(serverUrl);
+    url.password = "";
+
+    const { exitCode, output } = await runMigrateCommand({ DATABASE_URL: url.href });
+
+    expect(exitCode).toBe(1);
+    expect(JSON.parse(output)).toMatchObject({ level: "error", msg: "migration failed" });
+  });
+
+  it("gives up on a server that accepts the connection and never answers", async () => {
+    const silentServer = createServer((socket) => socket.on("error", () => undefined));
+    await new Promise<void>((resolve) => silentServer.listen(0, "127.0.0.1", resolve));
+    const address = silentServer.address();
+    const port = typeof address === "object" ? address?.port : undefined;
+    try {
+      const { exitCode } = await runMigrateCommand({ DATABASE_URL: `postgres://soldi:soldi@127.0.0.1:${port}/soldi` });
+
+      expect(exitCode).toBe(1);
+    } finally {
+      silentServer.close();
+    }
+  }, 10_000);
 
   it("answers a connection lost halfway with the same single line", async () => {
     const url = await createEmptyDatabase();

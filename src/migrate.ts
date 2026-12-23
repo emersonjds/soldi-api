@@ -14,5 +14,6 @@ try {
   await migrateDatabase(parseEnv(process.env).DATABASE_URL);
 } catch (error) {
   console.error(JSON.stringify({ level: "error", msg: "migration failed", cause: causeOf(error) }));
-  process.exitCode = 1;
+  // A connection the failure left open would keep the process, and the deploy, waiting.
+  process.exit(1);
 }
