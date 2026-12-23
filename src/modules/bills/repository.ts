@@ -34,6 +34,13 @@ export const listBills = async (
 export const findBill = (db: Executor, userId: string, id: string): Promise<Bill | undefined> =>
   findWhere(db, sql`user_id = ${userId} AND id = ${id} AND archived_at IS NULL`);
 
+export const countBills = async (db: Executor, userId: string): Promise<number> => {
+  const { rows } = await db.execute<{ held: number }>(
+    sql`SELECT count(*)::int AS held FROM recurring_bills WHERE user_id = ${userId}`,
+  );
+  return expectRow(rows).held;
+};
+
 /** D28: also an archived card whose faturas still owe. */
 export const findPayable = (db: Executor, userId: string, id: string): Promise<Bill | undefined> =>
   findWhere(db, sql`user_id = ${userId} AND id = ${id} AND (archived_at IS NULL OR closing_day IS NOT NULL)`);
