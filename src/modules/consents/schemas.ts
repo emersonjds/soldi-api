@@ -1,14 +1,11 @@
 import { z } from "zod";
 
-import { isCalendarDate } from "../../shared/today/today.ts";
+import { isPlannableDate, PLANNABLE_DATE } from "../../shared/today/today.ts";
 
 export const updateConsentBody = z
   .strictObject({
     granted: z.boolean(),
-    policy_version: z
-      .string()
-      .meta({ format: "date" })
-      .refine(isCalendarDate, { message: "must be a YYYY-MM-DD date" }),
+    policy_version: z.string().meta({ format: "date" }).refine(isPlannableDate, { message: PLANNABLE_DATE }),
   })
   .meta({ id: "UpdateConsent" });
 
