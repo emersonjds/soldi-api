@@ -273,6 +273,25 @@ describe("categories routes", () => {
     }
   });
 
+  it("a_deadline_stays_from_2000_to_2100", async () => {
+    const user = await anotherUser("ana@example.com");
+    const economia = (await user.list("/api/categories")).find((category) => category.name === "Economia");
+    const reserva = { name: "Reserva", kind: "bill", parent_id: economia?.id, target: "10" };
+    const created = await user.post("/api/categories", { ...reserva, deadline: "2100-12-31" });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+
+    for (const deadline of ["1999-12-31", "2101-01-01"]) {
+      const refused = [
+        await user.post("/api/categories", { ...reserva, name: "Viagem", deadline }),
+        await user.patch(`/api/categories/${created.body.id}`, { deadline }),
+      ];
+      for (const { status, body } of refused) {
+        expect(status, deadline).toBe(422);
+        expect(body.errors, deadline).toMatchObject([{ field: "deadline" }]);
+      }
+    }
+  });
+
   it("a_target_or_a_deadline_outside_economia_is_not_a_cofrinho", async () => {
     const user = await anotherUser("ana@example.com");
     const economia = await categoryId(user, "Economia");
