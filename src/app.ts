@@ -6,6 +6,7 @@ import { authRoutes } from "./modules/auth/routes.ts";
 import { billsRoutes } from "./modules/bills/routes.ts";
 import { categoriesRoutes } from "./modules/categories/routes.ts";
 import { cofrinhosRoutes } from "./modules/cofrinhos/routes.ts";
+import { consentsRoutes } from "./modules/consents/routes.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
 import { monthsRoutes } from "./modules/months/routes.ts";
 import { onboardingRoutes } from "./modules/onboarding/routes.ts";
@@ -62,6 +63,7 @@ export const buildApp = async ({
   zodApp.register(healthRoutes, { db, version });
   zodApp.register(statsRoutes, { db });
   zodApp.register(authRoutes, { db, limiter, mailer, publicUrl });
+  zodApp.register(consentsRoutes, { db, limiter });
   zodApp.register(settingsRoutes, { db, limiter });
   zodApp.register(categoriesRoutes, { db, limiter });
   zodApp.register(transactionsRoutes, { db, limiter });
