@@ -46,6 +46,9 @@ const fillAccount = async (database: Database, userId: string, email: string) =>
   await database.execute(sql`
     INSERT INTO email_verifications (user_id, token_hash)
     VALUES (${userId}, sha256(convert_to('verify ' || ${email}, 'UTF8')))`);
+  await database.execute(sql`
+    INSERT INTO consent_events (user_id, purpose, granted, policy_version)
+    VALUES (${userId}, 'research', true, '2026-12-23')`);
 };
 
 const rowsOf = async (database: Database, userId: string): Promise<[string, number][]> => {
