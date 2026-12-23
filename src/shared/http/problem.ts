@@ -3,6 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifySchemaVal
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import { DatabaseError } from "pg";
 
+import { describeCause } from "../cause/cause.ts";
 import { reportError } from "../observability/observability.ts";
 
 export type FieldError = { field: string; message: string };
@@ -171,21 +172,6 @@ export const toAppError = (error: unknown): AppError => {
   }
   if (isClientError(error)) return AppError.badRequest(rejectionDetails[error.code ?? ""] ?? error.message);
   return AppError.internal("other", error);
-};
-
-/** SOL-279: an error message can quote the value PostgreSQL refused, and `stack` starts with the message. */
-const describeCause = (cause: unknown) => {
-  if (cause instanceof DatabaseError) {
-    const { code, constraint, table, column } = cause;
-    return { code, constraint, table, column };
-  }
-  if (!(cause instanceof Error)) return { error: typeof cause };
-  const frames = cause.stack?.replace(cause.message, "").split("\n");
-  return {
-    error: cause.constructor.name,
-    code: "code" in cause ? cause.code : undefined,
-    stack: frames?.filter((line) => line.startsWith("    at ")).join("\n"),
-  };
 };
 
 /** D42: an internal cause goes to WARN, never Sentry; returns the fixed text an ERROR line may carry. */
