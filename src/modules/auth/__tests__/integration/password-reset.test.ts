@@ -76,7 +76,7 @@ describe("password reset", () => {
     const token = tokenIn(message?.text ?? "");
     expect(token).toHaveLength(43);
     const link = `http://localhost:8080/redefinir-senha#token=${token}`;
-    expect(message?.text.startsWith("Olá, ana.")).toBe(true);
+    expect(message?.text.startsWith("Olá!\n")).toBe(true);
     expect(message?.text).toContain(link);
     expect(message?.html).toContain(`href="${link}"`);
 
