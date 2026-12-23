@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.24.0
+
+- Signed-in reads have a budget of 600 a minute per user; past it the answer is `429` with `Retry-After`, now in the contract of every signed-in read (SOL-276).
+- An account holds up to 300 contas fixas and cards, 500 categories and 100 cofrinhos, archived ones included; one more is a `422` with `bill-limit`, `category-limit` or `cofrinho-limit` (SOL-276).
+- The opening date and a cofrinho deadline go from 2000 to 2100, like entries; a cofrinho edit accepts its stored deadline sent back unchanged (SOL-276).
+- An address gets up to 4 verification mails an hour, the sign-up one plus three resends; past it `POST /api/me/email-verification` answers `429` (SOL-276).
+- Changing or resetting the password returns the trusted-device cookie for the device that did it, and the reset mail greets without a name (SOL-276).
+- Operation: a statement stops after 15 seconds, and a lock wait after 5 seconds answers `503 busy`; migrations have no statement limit. A lost database connection logs `database: a connection was lost` and the server keeps running (SOL-276).
+
 ## 0.23.0
 
 - GET /api/stats/public returns the total number of accounts for the landing counter, cached for 5 minutes (SOL-269).
