@@ -347,6 +347,28 @@ export const trustedDevices = pgTable(
   ],
 );
 
+export const consentEvents = pgTable(
+  "consent_events",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    userId: uuid("user_id").notNull(),
+    purpose: text({ enum: ["research"] }).notNull(),
+    granted: boolean().notNull(),
+    policyVersion: text("policy_version").notNull(),
+    /** `now()` is the transaction's start, earlier than the decision it waited for. */
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).default(sql`clock_timestamp()`).notNull(),
+  },
+  (table) => [
+    index("consent_events_current_idx").on(table.userId, table.purpose, table.createdAt),
+    foreignKey({
+      columns: [table.userId],
+      foreignColumns: [users.id],
+      name: "consent_events_user_id_fkey",
+    }).onDelete("cascade"),
+    check("consent_events_purpose_check", sql`purpose = 'research'::text`),
+  ],
+);
+
 export const settings = pgTable(
   "settings",
   {
