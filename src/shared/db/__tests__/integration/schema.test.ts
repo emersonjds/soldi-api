@@ -67,4 +67,16 @@ describe("pulled schema", () => {
     expect(extensions.rows).toHaveLength(1);
     expect(found.map((user) => user.email)).toEqual(["A@x.com"]);
   });
+
+  it("records a consent for the research purpose only", async () => {
+    const { db } = testDatabase;
+    const [user] = await db.insert(schema.users).values({ email: "consent@x.com", name: "Ana" }).returning();
+    const record = (purpose: string) =>
+      db.execute(sql`
+        INSERT INTO consent_events (user_id, purpose, granted, policy_version)
+        VALUES (${user?.id}, ${purpose}, true, '2026-12-23')`);
+
+    expect((await record("research")).rowCount).toBe(1);
+    await expect(record("marketing")).rejects.toMatchObject({ cause: { constraint: "consent_events_purpose_check" } });
+  });
 });
