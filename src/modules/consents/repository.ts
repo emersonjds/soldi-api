@@ -26,11 +26,20 @@ export const lockDecisions = async (db: Executor, userId: string): Promise<void>
   await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('consents:' || ${userId}::text, 0))`);
 };
 
+/** Dated after the user's last decision even when the database clock steps back. */
 export const insertDecision = async (
   db: Executor,
   userId: string,
   purpose: Purpose,
   { granted, policy_version: policyVersion }: UpdateConsent,
 ): Promise<void> => {
-  await db.insert(consentEvents).values({ userId, purpose, granted, policyVersion });
+  await db.insert(consentEvents).values({
+    userId,
+    purpose,
+    granted,
+    policyVersion,
+    createdAt: sql`greatest(clock_timestamp(), (
+      SELECT max(created_at) + interval '1 microsecond' FROM consent_events
+      WHERE user_id = ${userId} AND purpose = ${purpose}))`,
+  });
 };
