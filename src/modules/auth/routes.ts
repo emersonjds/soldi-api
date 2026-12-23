@@ -140,8 +140,10 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
     },
   );
 
-  app.get("/api/auth/me", { onRequest, schema: { response: { 200: userResponse, 401: problemResponse } } }, (request) =>
-    me(db, userOf(request)),
+  app.get(
+    "/api/auth/me",
+    { onRequest, schema: { response: { 200: userResponse, 401: problemResponse, 429: problemResponse } } },
+    (request) => me(db, userOf(request)),
   );
 
   app.post(

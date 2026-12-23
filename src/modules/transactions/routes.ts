@@ -41,6 +41,7 @@ export const transactionsRoutes: FastifyPluginAsyncZod<TransactionsOptions> = as
           400: problemResponse,
           401: problemResponse,
           422: problemResponse,
+          429: problemResponse,
         },
       },
     },
@@ -90,7 +91,7 @@ export const transactionsRoutes: FastifyPluginAsyncZod<TransactionsOptions> = as
       onRequest,
       schema: {
         querystring: periodQuery,
-        response: { 200: countResponse, 400: problemResponse, 401: problemResponse },
+        response: { 200: countResponse, 400: problemResponse, 401: problemResponse, 429: problemResponse },
       },
     },
     async (request) => ({ count: await countTransactions(db, userOf(request).id, request.query.period) }),
