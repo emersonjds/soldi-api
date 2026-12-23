@@ -659,9 +659,12 @@ describe("auth routes", () => {
       expect(setCookies(trusted)).toHaveLength(1);
 
       const newPassword = { current_password: PASSWORD, new_password: "battery staple" };
-      expect((await ana.post("/api/me/password", newPassword)).status).toBe(204);
+      const changed = await send(jsonRequest("POST", "/api/me/password", ana.cookie, newPassword));
+      expect(changed.statusCode).toBe(204);
       expectRateLimited(await owner(anaDevice, "battery staple"), 900);
-      expect(await devicesOf("ana@example.com")).toBe(0);
+      expect(setCookies(changed)).toHaveLength(1);
+      expect((await owner(deviceCookieOf(changed), "battery staple")).statusCode).toBe(200);
+      expect(await devicesOf("ana@example.com")).toBe(1);
       expect(await devicesOf("bia@example.com")).toBe(1);
     },
     SLOW_TEST_MS,

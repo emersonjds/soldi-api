@@ -273,6 +273,49 @@ describe("categories routes", () => {
     }
   });
 
+  it("a_deadline_stays_from_2000_to_2100", async () => {
+    const user = await anotherUser("ana@example.com");
+    const economia = (await user.list("/api/categories")).find((category) => category.name === "Economia");
+    const reserva = { name: "Reserva", kind: "bill", parent_id: economia?.id, target: "10" };
+    const created = await user.post("/api/categories", { ...reserva, deadline: "2100-12-31" });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+
+    for (const deadline of ["1999-12-31", "2101-01-01"]) {
+      const refused = [
+        await user.post("/api/categories", { ...reserva, name: "Viagem", deadline }),
+        await user.patch(`/api/categories/${created.body.id}`, { deadline }),
+      ];
+      for (const { status, body } of refused) {
+        expect(status, deadline).toBe(422);
+        expect(body.errors, deadline).toMatchObject([{ field: "deadline" }]);
+      }
+    }
+  });
+
+  it("a_stored_deadline_outside_the_range_can_be_sent_back_but_not_replaced_by_another", async () => {
+    const user = await anotherUser("ana@example.com");
+    const { body: reserva } = await create(user, {
+      name: "Reserva",
+      kind: "bill",
+      parent_id: await categoryId(user, "Economia"),
+      target: "10",
+    });
+    const uri = `${CATEGORIES}/${idOf(reserva)}`;
+    for (const stored of ["1999-12-31", "2101-01-01"]) {
+      await db().execute(sql`UPDATE categories SET deadline = ${stored}::date WHERE id = ${idOf(reserva)}::uuid`);
+
+      const kept = await user.patch(uri, { target: "20", deadline: stored });
+      expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+      expect([kept.body.target, kept.body.deadline]).toEqual(["20.00", stored]);
+      for (const deadline of ["1999-12-30", "2101-01-02", "2027-02-30"]) {
+        const { status, body } = await user.patch(uri, { deadline });
+        expect(status, deadline).toBe(422);
+        expect(firstField(body), deadline).toBe("deadline");
+      }
+    }
+    expect((await user.patch(uri, { deadline: "2027-06-30" })).body.deadline).toBe("2027-06-30");
+  });
+
   it("a_target_or_a_deadline_outside_economia_is_not_a_cofrinho", async () => {
     const user = await anotherUser("ana@example.com");
     const economia = await categoryId(user, "Economia");
@@ -1329,5 +1372,52 @@ describe("ids", () => {
     expect(simple.status, JSON.stringify(simple.body)).toBe(200);
     expect(urn.status, JSON.stringify(urn.body)).toBe(200);
     expect(urn.body.id).toBe(idOf(moveis));
+  });
+});
+
+describe("account ceilings", () => {
+  const fillArchived = async (parentId: string | null, wanted: number) => {
+    await db().execute(sql`
+      INSERT INTO categories (user_id, name, kind, icon, color, parent_id, archived_at)
+      SELECT users.id, 'Antiga ' || number, 'bill', 'tag', 'cat-1', ${parentId}::uuid, now()
+      FROM users CROSS JOIN generate_series(1, ${wanted} - (
+        SELECT count(*)::int FROM categories
+        WHERE ${parentId}::uuid IS NULL OR parent_id = ${parentId}::uuid)) AS number`);
+  };
+
+  const expectOneRefused = (answers: { status: number; body: Row }[], rule: string, detail: string) => {
+    expect(answers.map(({ status }) => status).sort(), JSON.stringify(answers)).toEqual([201, 422]);
+    const refused = answers.find(({ status }) => status === 422)?.body ?? {};
+    expect(slug(refused)).toBe(rule);
+    expect(refused.detail).toBe(detail);
+  };
+
+  it("an_account_holds_500_categories_archived_included_even_under_parallel_creates", async () => {
+    const user = await anotherUser("ana@example.com");
+    const [home, health] = [await categoryId(user, "Casa"), await categoryId(user, "Saúde")];
+    await fillArchived(null, 499);
+
+    expectOneRefused(
+      await Promise.all([createChild(user, "Garagem", "bill", home), createChild(user, "Dentista", "bill", health)]),
+      "category-limit",
+      "Sua conta chegou ao limite de 500 categorias e subcategorias, contando as arquivadas.",
+    );
+  });
+
+  it("an_account_holds_100_cofrinhos_archived_included_whether_created_or_moved_in", async () => {
+    const user = await anotherUser("ana@example.com");
+    const savings = await categoryId(user, "Economia");
+    const { body: renovation } = await createChild(user, "Reforma", "bill", await categoryId(user, "Casa"));
+    await fillArchived(savings, 99);
+    const detail = "Sua conta chegou ao limite de 100 cofrinhos, contando os arquivados.";
+
+    expectOneRefused(
+      await Promise.all([createChild(user, "Reserva", "bill", savings), createChild(user, "Moto", "bill", savings)]),
+      "cofrinho-limit",
+      detail,
+    );
+    const moved = await user.patch(`${CATEGORIES}/${idOf(renovation)}`, { parent_id: savings });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(422);
+    expect(slug(moved.body)).toBe("cofrinho-limit");
   });
 });

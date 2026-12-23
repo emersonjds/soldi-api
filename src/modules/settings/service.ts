@@ -7,6 +7,9 @@ import type { Settings, Suggestion, UpdateSettings } from "./schemas.ts";
 
 export const getSettings = (db: Executor, userId: string): Promise<Settings> => repository.findSettings(db, userId);
 
+/** The row lock every write that reads the opening date takes (D58). */
+export const lockSettings = (db: Executor, userId: string): Promise<Settings> => repository.lockSettings(db, userId);
+
 /** R-S: the pre-fill for the Diário previsto, or none (R-S3, X2). */
 export const suggestion = async (db: Executor, userId: string): Promise<Suggestion | null> => {
   const { opening_date: opening } = await repository.findSettings(db, userId);
@@ -17,13 +20,13 @@ export const suggestion = async (db: Executor, userId: string): Promise<Suggesti
 
 /** Onboarding's patch inside the caller's transaction; no D58 check. */
 export const applySettings = async (db: Executor, userId: string, patch: UpdateSettings): Promise<void> => {
-  await repository.updateSettings(db, userId, apply(await repository.findSettings(db, userId), patch));
+  await repository.updateSettings(db, userId, apply(await repository.lockSettings(db, userId), patch));
 };
 
 /** D58: a later opening date can drop a deposit a resgate spent. */
 export const updateSettings = (db: Database, userId: string, patch: UpdateSettings): Promise<Settings> =>
   db.transaction(async (transaction) => {
-    const current = await repository.findSettings(transaction, userId);
+    const current = await repository.lockSettings(transaction, userId);
     const next = apply(current, patch);
     const today = todaySaoPaulo();
     const before = await lowestDays(transaction, userId, current.opening_date, today);

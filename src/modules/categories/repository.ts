@@ -3,7 +3,7 @@ import { and, eq, isNotNull, isNull, ne, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../../shared/db/client.ts";
 import { categories } from "../../shared/db/schema.ts";
 import { expectRow } from "../../shared/http/problem.ts";
-import { CARD_GROUP } from "./domain.ts";
+import { CARD_GROUP, type Held } from "./domain.ts";
 import type { Category, CategoryKind } from "./schemas.ts";
 
 const categoryColumns = {
@@ -123,6 +123,14 @@ export const recolorChildren = async (db: Executor, userId: string, parentId: st
     .update(categories)
     .set({ color, updatedAt: sql`now()` })
     .where(and(eq(categories.userId, userId), eq(categories.parentId, parentId), ne(categories.color, color)));
+};
+
+export const countHeld = async (db: Executor, userId: string): Promise<Held> => {
+  const { rows } = await db.execute<Held>(sql`
+    SELECT count(*)::int AS categories, count(*) FILTER (WHERE p.is_savings AND p.kind = 'bill')::int AS cofrinhos
+    FROM categories c LEFT JOIN categories p ON p.user_id = c.user_id AND p.id = c.parent_id
+    WHERE c.user_id = ${userId}`);
+  return expectRow(rows);
 };
 
 export type NewCategory = {
