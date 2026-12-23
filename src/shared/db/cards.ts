@@ -24,29 +24,42 @@ const findAnyCard = async (
   return rows[0];
 };
 
-/** `months` are first days. */
-export const paidIn = async (db: Executor, userId: string, id: string, months: string[]): Promise<boolean> => {
-  const { rows } = await db.execute<{ paid: boolean }>(sql`
-    SELECT EXISTS (SELECT 1 FROM transactions
-      WHERE user_id = ${userId} AND recurring_bill_id = ${id}
-        AND date_trunc('month', date)::date = ANY(${sql.param(months)}::date[])) AS paid`);
-  return expectRow(rows).paid;
+const paidMonths = async (db: Executor, userId: string, id: string, months: string[]): Promise<Set<string>> => {
+  const { rows } = await db.execute<{ month: string }>(sql`
+    SELECT DISTINCT date_trunc('month', date)::date::text AS month FROM transactions
+    WHERE user_id = ${userId} AND recurring_bill_id = ${id}
+      AND date_trunc('month', date)::date = ANY(${sql.param(months)}::date[])`);
+  return new Set(rows.map((row) => row.month));
 };
 
+/** `months` are first days. */
+export const paidIn = async (db: Executor, userId: string, id: string, months: string[]): Promise<boolean> =>
+  (await paidMonths(db, userId, id, months)).size > 0;
+
 export const faturaPaid = (): AppError => AppError.rule("fatura-paid", "This fatura is already paid.");
+
+/** The leading `dates`, up to the first whose fatura is paid. */
+export const datesBeforePaidFatura = async (
+  db: Executor,
+  userId: string,
+  cardId: string | null | undefined,
+  dates: string[],
+): Promise<string[]> => {
+  if (cardId == null) return dates;
+  const card = await findAnyCard(db, userId, cardId);
+  if (card === undefined) return dates;
+  const months = dates.map((date) => firstOf(faturaDue(date, card.closing_day, card.due_day)));
+  const paid = await paidMonths(db, userId, cardId, months);
+  const firstPaid = months.findIndex((month) => paid.has(month));
+  return firstPaid === -1 ? dates : dates.slice(0, firstPaid);
+};
 
 export const faturaIsPaid = async (
   db: Executor,
   userId: string,
   cardId: string | null | undefined,
   dates: string[],
-): Promise<boolean> => {
-  if (cardId == null) return false;
-  const card = await findAnyCard(db, userId, cardId);
-  if (card === undefined) return false;
-  const months = dates.map((date) => firstOf(faturaDue(date, card.closing_day, card.due_day)));
-  return paidIn(db, userId, cardId, months);
-};
+): Promise<boolean> => (await datesBeforePaidFatura(db, userId, cardId, dates)).length < dates.length;
 
 export const checkFaturaOpen = async (
   db: Executor,
