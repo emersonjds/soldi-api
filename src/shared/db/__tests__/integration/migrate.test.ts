@@ -71,42 +71,48 @@ const publicTableCount = async (url: string) =>
   )[0]?.count;
 
 const drizzleMigrations = (url: string) =>
-  query<{ hash: string; created_at: string }>(url, "SELECT hash, created_at FROM drizzle.__drizzle_migrations");
+  query<{ hash: string; created_at: string }>(
+    url,
+    "SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id",
+  );
 
-const expectedBaseline = async () => {
-  const journal: { entries: { when: number }[] } = JSON.parse(
+const expectedMigrations = async () => {
+  const journal: { entries: { when: number; tag: string }[] } = JSON.parse(
     await readFile(join(drizzleFolder, "meta/_journal.json"), "utf8"),
   );
-  const sql = await readFile(join(drizzleFolder, "0000_baseline.sql"));
-  return { hash: createHash("sha256").update(sql).digest("hex"), created_at: String(journal.entries[0]?.when) };
+  return Promise.all(
+    journal.entries.map(async ({ when, tag }) => ({
+      hash: createHash("sha256")
+        .update(await readFile(join(drizzleFolder, `${tag}.sql`)))
+        .digest("hex"),
+      created_at: String(when),
+    })),
+  );
 };
 
 describe("migrateDatabase", () => {
-  it("builds an empty database to the same schema the sqlx migrations build", async () => {
+  it("builds an empty database to the same schema as one the sqlx migrations built", async () => {
     const freshUrl = await createEmptyDatabase();
     const sqlxUrl = await createEmptyDatabase();
     expect(await replaySqlxMigrations(sqlxUrl, 35)).toBe(35);
 
     await migrateDatabase(freshUrl);
+    await migrateDatabase(sqlxUrl);
 
     expect(await publicColumns(freshUrl)).toEqual(await publicColumns(sqlxUrl));
     expect(await publicTableCount(freshUrl)).toBe(await publicTableCount(sqlxUrl));
-    expect(await drizzleMigrations(freshUrl)).toEqual([await expectedBaseline()]);
+    expect(await drizzleMigrations(freshUrl)).toEqual(await expectedMigrations());
   });
 
   it("marks the baseline as applied on a database the sqlx migrations built, without running it", async () => {
     const url = await createEmptyDatabase();
     await replaySqlxMigrations(url, 35);
     await query(url, "INSERT INTO users (email, name) VALUES ('kept@soldi.test', 'Kept')");
-    const columnsBefore = await publicColumns(url);
-    const tablesBefore = await publicTableCount(url);
 
     await migrateDatabase(url);
     await migrateDatabase(url);
 
-    expect(await drizzleMigrations(url)).toEqual([await expectedBaseline()]);
-    expect(await publicColumns(url)).toEqual(columnsBefore);
-    expect(await publicTableCount(url)).toBe(tablesBefore);
+    expect(await drizzleMigrations(url)).toEqual(await expectedMigrations());
     expect(await query(url, "SELECT email FROM users")).toEqual([{ email: "kept@soldi.test" }]);
     expect(await query(url, "SELECT count(*)::int AS count FROM _sqlx_migrations")).toEqual([{ count: 35 }]);
   });
@@ -139,6 +145,6 @@ describe("migrateDatabase", () => {
 
     await migrateDatabase(url);
 
-    expect(await drizzleMigrations(url)).toEqual([await expectedBaseline()]);
+    expect(await drizzleMigrations(url)).toEqual(await expectedMigrations());
   });
 });
