@@ -183,7 +183,7 @@ const setMonthRow = async (bill: Row, first: string, amount: string | null, skip
 const holdEntries = (id: string): Promise<PoolClient> =>
   holding("SELECT pg_advisory_xact_lock(hashtextextended('entries:' || $1::text, 0))", [id]);
 
-/** As `getSettings` takes it. */
+/** As `lockSettings` takes it. */
 const holdSettings = (id: string): Promise<PoolClient> =>
   holding("SELECT 1 FROM settings WHERE user_id = $1 FOR UPDATE", [id]);
 
@@ -1811,5 +1811,23 @@ describe("bill months (D56)", () => {
     await autoPayOn(ana, today());
 
     expect(await paymentsOf(light)).toEqual([]);
+  });
+});
+
+describe("account ceilings", () => {
+  it("an_account_holds_300_bills_and_cards_archived_included_even_under_parallel_creates", async () => {
+    const user = await anotherUser("ana@example.com");
+    const category = await categoryId(user, "Aluguel");
+    await db().execute(sql`
+      INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day, active_since, auto_paid_through, archived_at)
+      SELECT user_id, id, 'Antiga ' || number, 10, 5, ${today()}::date, ${today()}::date, now()
+      FROM categories CROSS JOIN generate_series(1, 299) AS number WHERE id = ${category}::uuid`);
+
+    const answers = await Promise.all([user.post(BILLS, rent(category)), user.post(BILLS, porto(category))]);
+
+    expect(answers.map(({ status }) => status).sort(), JSON.stringify(answers)).toEqual([201, 422]);
+    const refused = answers.find(({ status }) => status === 422)?.body ?? {};
+    expect(slug(refused)).toBe("bill-limit");
+    expect(refused.detail).toBe("Sua conta chegou ao limite de 300 contas fixas e cartões, contando os arquivados.");
   });
 });

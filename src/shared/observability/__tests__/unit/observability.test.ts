@@ -53,6 +53,25 @@ describe("sentryOptions", () => {
     expect(sent?.tags?.side).toBe("server");
   });
 
+  it("an exception leaves with its type and stack but without its text", async () => {
+    const beforeSend = sentryOptions({ dsn: DSN, environment: undefined, release })?.beforeSend;
+    const stacktrace = { frames: [{ filename: "service.ts", lineno: 3 }] };
+    const cause = { type: "DatabaseError", value: "Key (email)=(ana@example.com) already exists" };
+
+    const sent = await beforeSend?.(
+      {
+        type: undefined,
+        exception: { values: [cause, { type: "DrizzleQueryError", value: "params: 10.00", stacktrace }] },
+      },
+      {},
+    );
+
+    expect(sent?.exception?.values).toEqual([
+      { type: "DatabaseError", value: "scrubbed" },
+      { type: "DrizzleQueryError", value: "scrubbed", stacktrace },
+    ]);
+  });
+
   it("drops the Fastify integration, which would report a 500 with its cause", () => {
     const integrations = sentryOptions({ dsn: DSN, environment: undefined, release })?.integrations;
     const kept = typeof integrations === "function" ? integrations([{ name: "Fastify" }, { name: "Http" }]) : [];

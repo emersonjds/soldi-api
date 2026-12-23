@@ -7,7 +7,7 @@ import { AppError } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { cardGroup } from "../categories/service.ts";
 import { autoPaid, billMonthRows, billMonths, monthBills } from "../months/service.ts";
-import { getSettings } from "../settings/service.ts";
+import { lockSettings } from "../settings/service.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import {
   cannotBecomeBill,
@@ -29,7 +29,16 @@ import {
   seriesBlockers,
   seriesSharedMonth,
 } from "../transactions/service.ts";
-import { billEnded, check, checkMonth, checkOccurrence, checkPlan, planPatch, stopMonth } from "./domain.ts";
+import {
+  billEnded,
+  check,
+  checkBillRoom,
+  checkMonth,
+  checkOccurrence,
+  checkPlan,
+  planPatch,
+  stopMonth,
+} from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Bill, CreateBill, PayBill, SetBillMonth, UpdateBill } from "./schemas.ts";
 
@@ -109,12 +118,14 @@ export const createBill = (
       await checkCategory(transaction, userId, categoryId);
       if (input.closing_day != null) await checkCardCategory(transaction, userId, categoryId);
     }
+    // Serializes parallel creates, so the count holds until the insert commits.
+    const { opening_date: opening } = await lockSettings(transaction, userId);
+    checkBillRoom(await repository.countBills(transaction, userId), 1);
     const bill = await repository.insertBill(transaction, userId, { ...input, category_id: categoryId });
     if (series !== null) {
       await linkSeries(transaction, userId, series.seriesId, bill.id, series.through);
     } else if (transactionId !== undefined) {
       const today = todaySaoPaulo();
-      const { opening_date: opening } = await getSettings(transaction, userId);
       const before = await lowestDays(transaction, userId, opening, today);
       if (!(await linkBill(transaction, userId, transactionId, bill.id, bill.category_id))) throw cannotBecomeBill();
       await checkNeverNegative(transaction, userId, opening, today, before);
@@ -123,7 +134,7 @@ export const createBill = (
   });
 };
 
-/** Errors name `bills[i].<field>`. */
+/** Errors name `bills[i].<field>`. The caller's transaction holds the settings row, which the count relies on. */
 export const insertAll = async (db: Executor, userId: string, bills: CreateBill[]): Promise<void> => {
   const checked = bills.map((bill, index) => check(bill, `bills[${index}].`));
   // D28: a card is created from Contas fixas only.
@@ -142,6 +153,7 @@ export const insertAll = async (db: Executor, userId: string, bills: CreateBill[
   const allowed = await repository.billCategoryIds(db, userId, ids);
   const refused = ids.findIndex((id) => !allowed.includes(id));
   if (refused !== -1) throw notOneOfYourBillCategories(`bills[${refused}].category_id`);
+  checkBillRoom(await repository.countBills(db, userId), checked.length);
   await repository.insertAll(db, userId, checked);
 };
 
@@ -149,7 +161,7 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
   db.transaction(async (transaction) => {
     const current = found(await repository.findBill(transaction, userId, id));
     // D58: settings before entries, as `payBill`; the paid months below then include any payment in flight.
-    await getSettings(transaction, userId);
+    await lockSettings(transaction, userId);
     await lockEntries(transaction, userId);
     // D28: a conta fixa never turns into a card, so its past payments keep their meaning.
     if (current.closing_day === null && patch.closing_day != null) {
@@ -241,7 +253,7 @@ export const payBill = (
     await checkBillKind(transaction, userId, categoryId);
     const paidMonth = month ?? firstOf(input.date);
     // D58: settings before entries.
-    await getSettings(transaction, userId);
+    await lockSettings(transaction, userId);
     // D56: a PUT on this month commits before the amount is read, or waits for this payment.
     await lockEntries(transaction, userId);
     // D35: re-read under the locks; a Parar that committed first moved `last_month`.
@@ -274,7 +286,7 @@ export const autoPay = async (db: Executor, userId: string, today: string): Prom
   if (!(await repository.anyBehind(db, userId, today))) return;
   await db.transaction(async (transaction) => {
     // D58: settings before entries.
-    const { opening_date: opening } = await getSettings(transaction, userId);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     await lockEntries(transaction, userId);
     // Re-read under the lock: a concurrent request may have caught up already.
     const read = await repository.behind(transaction, userId, today);
@@ -309,7 +321,7 @@ export const unpayBill = async (db: Database, userId: string, id: string, monthT
   await db.transaction(async (transaction) => {
     // D58: the payment may have been a deposit a later resgate spent.
     const today = todaySaoPaulo();
-    const { opening_date: opening } = await getSettings(transaction, userId);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
     if (!(await deletePayment(transaction, userId, id, first, monthEnd(first)))) throw AppError.notFound();
     await checkNeverNegative(transaction, userId, opening, today, before);

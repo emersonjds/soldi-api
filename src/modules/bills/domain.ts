@@ -68,6 +68,18 @@ export const stopMonth = (today: string, lastPaid: string | null): string => {
   return paid.localeCompare(thisMonth) > 0 ? paid : thisMonth;
 };
 
+const MAX_BILLS = 300;
+
+/** Archived ones count; `adding` more must still fit. */
+export const checkBillRoom = (held: number, adding: number): void => {
+  if (held + adding > MAX_BILLS) {
+    throw AppError.rule(
+      "bill-limit",
+      "Sua conta chegou ao limite de 300 contas fixas e cartões, contando os arquivados.",
+    );
+  }
+};
+
 export const billEnded = (): AppError => AppError.rule("bill-ended", "This bill ended before that month.");
 
 /** D56: neither is `DELETE`. */

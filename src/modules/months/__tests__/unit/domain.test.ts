@@ -269,6 +269,14 @@ describe("months domain: cards", () => {
     expect(month.projected_balance).toBe("900.00");
   });
 
+  it("a_stored_opening_date_before_2000_looks_for_unpaid_months_from_2000_only", () => {
+    const rent = since(1, "Aluguel", 5, "0001-01-01");
+
+    const month = withBills("2000-02", settings("0", "0001-01-01"), [], [rent], [], "2000-02-10");
+
+    expect(month.bills_of_month.map((row) => row.due_date)).toEqual(["2000-01-05", "2000-02-05"]);
+  });
+
   it("d30a_an_underpaid_fatura_carries_its_rest_into_the_next_one_and_an_overpaid_carries_nothing", () => {
     const spends = () => [spend("2026-10-05", 1, "50"), spend("2026-11-05", 1, "40")];
     const paying = (amount: string): [DaySum[], Payment[]] => [

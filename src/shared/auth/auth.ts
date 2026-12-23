@@ -4,9 +4,9 @@ import { hashToken, isCrossSiteWrite, sessionToken } from "../../modules/auth/do
 import { findByToken } from "../../modules/auth/repository.ts";
 import { autoPay } from "../../modules/bills/service.ts";
 import type { Executor } from "../db/client.ts";
-import { spendsWriteBudget } from "../http/extract.ts";
+import { spendsReadBudget, spendsWriteBudget } from "../http/extract.ts";
 import { AppError, logCause, toAppError } from "../http/problem.ts";
-import { type Limiter, writeKeys } from "../limits/limits.ts";
+import { type Limiter, readKeys, writeKeys } from "../limits/limits.ts";
 import { reportError } from "../observability/observability.ts";
 import { todaySaoPaulo } from "../today/today.ts";
 
@@ -19,6 +19,7 @@ export const currentUser = async (request: FastifyRequest, db: Executor, limiter
   const user = await findByToken(db, hashToken(token));
   if (user === undefined) throw AppError.unauthorized();
   const [path = ""] = request.url.split("?", 1);
+  if (spendsReadBudget(request.method)) limiter.check(readKeys(user.id));
   if (spendsWriteBudget(request.method, path)) limiter.check(writeKeys(user.id));
   try {
     await autoPay(db, user.id, todaySaoPaulo());

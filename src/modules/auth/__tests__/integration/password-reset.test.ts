@@ -76,7 +76,7 @@ describe("password reset", () => {
     const token = tokenIn(message?.text ?? "");
     expect(token).toHaveLength(43);
     const link = `http://localhost:8080/redefinir-senha#token=${token}`;
-    expect(message?.text.startsWith("Olá, ana.")).toBe(true);
+    expect(message?.text.startsWith("Olá!\n")).toBe(true);
     expect(message?.text).toContain(link);
     expect(message?.html).toContain(`href="${link}"`);
 
@@ -84,19 +84,21 @@ describe("password reset", () => {
     expectInvalidLink(await confirm(token, NEW_PASSWORD));
   });
 
-  it("confirming_sets_the_password_and_ends_every_session_and_trusted_device", async () => {
+  it("confirming_sets_the_password_ends_every_session_and_trusts_only_the_device_that_did_it", async () => {
     const ana = await anotherUser("ana@example.com");
     const [, anaPhone] = await signIn("ana@example.com", PASSWORD);
     await requestReset("ana@example.com");
     const token = await firstToken();
 
-    const { status, body } = await confirm(token, NEW_PASSWORD);
+    const confirmed = await send(confirmRequest(token, NEW_PASSWORD));
 
-    expect(status).toBe(204);
-    expect(body).toBeNull();
+    expect(confirmed.statusCode).toBe(204);
+    expect(confirmed.body).toBe("");
+    const device = /^soldi_device=([^;]+); .*HttpOnly/.exec(String(confirmed.headers["set-cookie"]))?.[1] ?? "";
     expect((await ana.get("/api/auth/me")).status).toBe(401);
     expect((await anaPhone.get("/api/auth/me")).status).toBe(401);
-    expect(await count(sql`SELECT count(*)::int AS count FROM trusted_devices`)).toBe(0);
+    const { rows } = await harness.db().execute<{ token_hash: Buffer }>(sql`SELECT token_hash FROM trusted_devices`);
+    expect(rows.map((row) => row.token_hash)).toEqual([hashToken(device)]);
     expect((await signIn("ana@example.com", PASSWORD))[0]).toBe(401);
     expect((await signIn("ana@example.com", NEW_PASSWORD))[0]).toBe(200);
   });
