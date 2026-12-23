@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { isDecimal } from "../../shared/money/money.ts";
-import { isPlannableDate } from "../../shared/today/today.ts";
+import { isCalendarDate, isPlannableDate, PLANNABLE_DATE } from "../../shared/today/today.ts";
 import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 
 export const categoryKind = z.enum(["income", "bill", "daily"]).meta({ id: "CategoryKind" });
@@ -10,7 +10,7 @@ const decimal = z.string().refine(isDecimal, { message: "must be a decimal strin
 
 const calendarDate = z.string().meta({ format: "date" });
 
-const dateInput = calendarDate.refine(isPlannableDate, { message: "must be a YYYY-MM-DD date from 2000 to 2100" });
+const plannableDate = calendarDate.refine(isPlannableDate, { message: PLANNABLE_DATE });
 
 export const listQuery = z.object({
   include_system: z
@@ -29,7 +29,7 @@ export const createCategoryBody = z
     color: z.string().nullish(),
     parent_id: uuidInput.nullish(),
     target: decimal.nullish(),
-    deadline: dateInput.nullish(),
+    deadline: plannableDate.nullish(),
     note: z.string().nullish(),
   })
   .meta({ id: "CreateCategory" });
@@ -43,7 +43,7 @@ export const updateCategoryBody = z
     color: z.string().nullish(),
     parent_id: uuidInput.nullish(),
     target: decimal.nullish(),
-    deadline: dateInput.nullish(),
+    deadline: calendarDate.refine(isCalendarDate, { message: PLANNABLE_DATE }).nullish(),
     note: z.string().nullish(),
   })
   .meta({ id: "UpdateCategory" });

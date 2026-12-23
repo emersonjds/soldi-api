@@ -10,6 +10,7 @@ import {
   checkCofrinhoRoom,
   checkCofrinhoStays,
   checkColor,
+  checkDeadlineChange,
   checkGoal,
   checkIcon,
   checkKindChange,
@@ -147,6 +148,7 @@ export const updateCategory = (db: Database, userId: string, id: string, input: 
   if (input.color != null) checkColor(input.color);
   return db.transaction(async (transaction) => {
     let category = await active(transaction, userId, id, true);
+    if (input.deadline != null) checkDeadlineChange(category.deadline, input.deadline);
     if (input.kind != null && input.kind !== category.kind) {
       await changeKind(transaction, userId, category, input.kind);
       category = await active(transaction, userId, id);
