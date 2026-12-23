@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1
+
+- An internal error logs its code, table and stack, never the message, which can quote a value the database refused; a refused mail logs its HTTP status as a code (SOL-279).
+
 ## 0.25.0
 
 - `GET /api/me/consents` and `PUT /api/me/consents/research` read and record the optional consent "Contribuir com pesquisas": off until the user grants it, revocable at any time, each decision kept with its date and policy version and deleted with the account (SOL-251).
