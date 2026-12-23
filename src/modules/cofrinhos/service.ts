@@ -7,7 +7,7 @@ import { todaySaoPaulo } from "../../shared/today/today.ts";
 import type { Category } from "../categories/schemas.ts";
 import { findActive, isCofrinhoParent, savings } from "../categories/service.ts";
 import { billMonthRows, billMonths, nextDue, saved } from "../months/service.ts";
-import { getSettings } from "../settings/service.ts";
+import { getSettings, lockSettings } from "../settings/service.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import { checkEntry, checkOpening, checkRoom, insertEntry, movements } from "../transactions/service.ts";
 import { cofrinhos, notACofrinho } from "./domain.ts";
@@ -45,7 +45,7 @@ const findCofrinho = async (db: Executor, userId: string, id: string): Promise<C
 export const withdraw = (db: Database, userId: string, id: string, input: Withdraw): Promise<Transaction> =>
   db.transaction(async (transaction) => {
     const today = todaySaoPaulo();
-    const { opening_date: opening } = await getSettings(transaction, userId);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
     const cofrinho = await findCofrinho(transaction, userId, id);
     const resgate = await savings(transaction, userId, "income");

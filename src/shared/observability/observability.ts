@@ -30,6 +30,9 @@ export const sentryOptions = ({ dsn, environment, release }: SentrySettings): No
     integrations: (defaults) => defaults.filter((integration) => integration.name !== "Fastify"),
     beforeSend: ({ request, user, ...event }) => ({
       ...event,
+      ...(event.exception?.values && {
+        exception: { values: event.exception.values.map((exception) => ({ ...exception, value: "scrubbed" })) },
+      }),
       breadcrumbs: [],
       tags: { ...event.tags, side: "server" },
     }),
