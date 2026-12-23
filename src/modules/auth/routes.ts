@@ -201,8 +201,11 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
     async (request, reply) => {
       const user = userOf(request);
       limiter.check([[PASSWORD_CHANGE_USER, user.id]]);
-      await changePassword(db, user, request.body);
-      return reply.code(204).send(null);
+      const device = await changePassword(db, user, request.body);
+      return reply
+        .code(204)
+        .header("set-cookie", deviceCookie(device, isHttps(request.headers)))
+        .send(null);
     },
   );
 
@@ -242,8 +245,11 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
     },
     async (request, reply) => {
       limiter.check([[PASSWORD_RESET_CONFIRM_IP, clientIp(request.headers, request.ip)]]);
-      await confirmPasswordReset(db, request.body);
-      return reply.code(204).send(null);
+      const device = await confirmPasswordReset(db, request.body);
+      return reply
+        .code(204)
+        .header("set-cookie", deviceCookie(device, isHttps(request.headers)))
+        .send(null);
     },
   );
 

@@ -91,7 +91,7 @@ export const signIn = async (db: Database, input: SignIn): Promise<SignedIn> => 
 export const deviceIsTrusted = (db: Database, email: string, token: string): Promise<boolean> =>
   repository.deviceIsTrusted(db, email, hashToken(token));
 
-export const trustDevice = async (db: Database, userId: string): Promise<string> => {
+export const trustDevice = async (db: Executor, userId: string): Promise<string> => {
   const token = newSecret();
   await repository.insertTrustedDevice(db, userId, hashToken(token));
   return token;
@@ -108,16 +108,18 @@ export const signOutEverywhere = (db: Database, user: CurrentUser): Promise<void
 export const updateMe = (db: Database, user: CurrentUser, input: UpdateMe): Promise<User> =>
   repository.updateName(db, user.id, checkName(input.name));
 
-export const changePassword = async (db: Database, user: CurrentUser, input: ChangePassword): Promise<void> => {
+/** The new token trusts the device that changed it; every other one is forgotten. */
+export const changePassword = async (db: Database, user: CurrentUser, input: ChangePassword): Promise<string> => {
   checkPassword(input.new_password);
   const storedHash = await repository.findPasswordHash(db, user.id);
   if (!(await verifyPassword(input.current_password, storedHash ?? dummyPasswordHash()))) throw wrongPassword();
   const passwordHash = await hashPassword(input.new_password);
-  await db.transaction(async (transaction) => {
+  return db.transaction(async (transaction) => {
     if (!(await repository.updatePasswordHash(transaction, user.id, storedHash, passwordHash))) throw wrongPassword();
     await repository.deleteOtherSessions(transaction, user);
     await repository.deletePasswordResets(transaction, user.id);
     await repository.deleteTrustedDevices(transaction, user.id);
+    return trustDevice(transaction, user.id);
   });
 };
 
@@ -158,12 +160,13 @@ export const requestPasswordReset = async (
   });
 };
 
-export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordReset): Promise<void> => {
+/** The new token trusts the device that followed the link; every other one is forgotten. */
+export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordReset): Promise<string> => {
   checkPassword(input.new_password);
   const tokenHash = hashToken(input.token);
   if (!(await repository.passwordResetIsLive(db, tokenHash))) throw invalidResetLink();
   const passwordHash = await hashPassword(input.new_password);
-  await db.transaction(async (transaction) => {
+  return db.transaction(async (transaction) => {
     const userId = await repository.takePasswordReset(transaction, tokenHash);
     if (userId === undefined) throw invalidResetLink();
     await repository.setPasswordHash(transaction, userId, passwordHash);
@@ -172,6 +175,7 @@ export const confirmPasswordReset = async (db: Database, input: ConfirmPasswordR
     await repository.deletePasswordResets(transaction, userId);
     await repository.deleteEmailVerifications(transaction, userId);
     await repository.deleteTrustedDevices(transaction, userId);
+    return trustDevice(transaction, userId);
   });
 };
 
