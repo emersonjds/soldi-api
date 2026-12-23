@@ -4,9 +4,9 @@ description: Prove detected findings with runnable, defense-only evidence. For e
 disable-model-invocation: true
 metadata:
     github-path: skills/lagune-prove
-    github-ref: refs/tags/v0.19.0
+    github-ref: refs/tags/v0.23.1
     github-repo: https://github.com/wellwelwel/lagune
-    github-tree-sha: 196016623177fbe96f4d8bddf4c0fbc72e47469a
+    github-tree-sha: 90f19c0fdd42852ec3df07c4595ea9a1ef497372
 name: lagune-prove
 user-invocable: true
 ---
@@ -211,4 +211,4 @@ Output a short summary to the user, in plain language:
 
 ## Engine
 
-Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.19.0 read <command> <arguments>` and `npx --yes lagune@0.19.0 write <command> <arguments>` as a fallback.
+Run every `lagune <subcommand>` call from the project root through the `lagune_read` and `lagune_write` MCP tools and, only if those tools are not available, run it in the shell as `npx --yes lagune@0.23.1 read <command> <arguments>` and `npx --yes lagune@0.23.1 write <command> <arguments>` as a fallback.
