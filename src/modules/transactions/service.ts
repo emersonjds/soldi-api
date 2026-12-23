@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
-import { cardIsLive, checkFaturaOpen, faturaIsPaid } from "../../shared/db/cards.ts";
+import { cardIsLive, checkFaturaOpen, datesBeforePaidFatura } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkGuardarDate, checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
@@ -79,7 +79,7 @@ const checkOneOffGuardar = async (
   if (category.is_savings || isCofrinhoParent(parent)) checkGuardarDate(date, today);
 };
 
-/** D36: growth stops before the first paid fatura, one query per dropped date. */
+/** D36: growth stops before the first paid fatura. */
 export const extendOpenSeries = async (db: Database, userId: string, until: string): Promise<void> => {
   const behind = await repository.openSeriesBehind(db, userId, until);
   if (behind.length === 0 || (await repository.countPeriod(db, userId, null)) >= MAX_ENTRIES) return;
@@ -94,8 +94,8 @@ export const extendOpenSeries = async (db: Database, userId: string, until: stri
       const last = await repository.findEntry(transaction, userId, id);
       if (last?.series?.open_ended !== true) return;
       const held = await repository.countPeriod(transaction, userId, null);
-      const dates = openDates(series.every, end, until).slice(0, Math.max(MAX_ENTRIES - held, 0));
-      while (await faturaIsPaid(transaction, userId, last.card_id, dates)) dates.pop();
+      const room = openDates(series.every, end, until).slice(0, Math.max(MAX_ENTRIES - held, 0));
+      const dates = await datesBeforePaidFatura(transaction, userId, last.card_id, room);
       if (dates.length === 0) return;
       const amounts = dates.map(() => last.amount);
       await repository.insertCopies(transaction, userId, copyOf(last), series.id, series.every, dates, amounts);
