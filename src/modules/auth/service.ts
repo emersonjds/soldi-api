@@ -38,11 +38,7 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 type SignedIn = { user: User; session: string };
 
-const startSession = async (db: Executor, userId: string): Promise<string> => {
-  const token = newSecret();
-  await repository.insertSession(db, userId, hashToken(token), new Date(Date.now() + SESSION_DAYS * ONE_DAY_MS));
-  return token;
-};
+const sessionEnd = (): Date => new Date(Date.now() + SESSION_DAYS * ONE_DAY_MS);
 
 const emailTaken = (error: unknown): AppError => {
   const appError = toAppError(error);
@@ -64,7 +60,9 @@ export const signUp = async (db: Database, input: SignUp): Promise<SignedIn & { 
     await repository.insertDefaultSettings(transaction, user.id);
     await repository.insertDefaultCategories(transaction, user.id);
     await repository.insertEmailVerification(transaction, user.id, hashToken(verificationToken));
-    return { user, session: await startSession(transaction, user.id), verificationToken };
+    const session = newSecret();
+    await repository.insertSession(transaction, user.id, hashToken(session), sessionEnd());
+    return { user, session, verificationToken };
   });
 };
 
@@ -90,7 +88,12 @@ export const signIn = async (db: Database, input: SignIn): Promise<SignedIn> => 
   const passwordMatches = await verifyPassword(input.password, found?.passwordHash ?? dummyPasswordHash());
   if (found === undefined || !passwordMatches) throw AppError.invalidCredentials();
   await repository.deleteExpiredSessions(db, found.user.id);
-  return { user: found.user, session: await startSession(db, found.user.id) };
+  const session = newSecret();
+  const { user, passwordHash } = found;
+  if (!(await repository.insertSessionIfHash(db, user.id, hashToken(session), sessionEnd(), passwordHash))) {
+    throw AppError.invalidCredentials();
+  }
+  return { user, session };
 };
 
 export const deviceIsTrusted = (db: Database, email: string, token: string): Promise<boolean> =>
