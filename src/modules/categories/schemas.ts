@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { isDecimal } from "../../shared/money/money.ts";
-import { isCalendarDate } from "../../shared/today/today.ts";
+import { isPlannableDate } from "../../shared/today/today.ts";
 import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
 
 export const categoryKind = z.enum(["income", "bill", "daily"]).meta({ id: "CategoryKind" });
@@ -10,7 +10,7 @@ const decimal = z.string().refine(isDecimal, { message: "must be a decimal strin
 
 const calendarDate = z.string().meta({ format: "date" });
 
-const dateInput = calendarDate.refine(isCalendarDate, { message: "must be a YYYY-MM-DD date" });
+const dateInput = calendarDate.refine(isPlannableDate, { message: "must be a YYYY-MM-DD date from 2000 to 2100" });
 
 export const listQuery = z.object({
   include_system: z
