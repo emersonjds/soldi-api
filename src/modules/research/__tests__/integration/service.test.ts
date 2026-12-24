@@ -34,7 +34,7 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.stubEnv("SOLDI_TEST_CLOCK", "1");
   vi.stubEnv("SOLDI_TODAY", "2026-12-10");
-  await testDatabase.db.execute(sql`TRUNCATE users CASCADE`);
+  await testDatabase.db.execute(sql`TRUNCATE users, research_results CASCADE`);
   for (const category of ["Mercado", "Presentes", "Pets"]) await addSpenders(100, OTHER_BAND_AMOUNT, { category });
   for (const category of ["Aluguel", "Cartão", "Luz"]) {
     await addSpenders(100, OTHER_BAND_AMOUNT, { category, categoryKind: "bill" });
@@ -92,8 +92,14 @@ const decide = (granted: boolean) =>
     INSERT INTO consent_events (user_id, purpose, granted, policy_version)
     SELECT id, 'research', ${granted}, '2026-10-01' FROM users`);
 
-const spending = (audience: research.Audience = "public", month = MONTH) =>
+const stored = (audience: research.Audience = "public", month = MONTH) =>
   research.categorySpending(testDatabase.db, { month, audience });
+
+/** The figures of a month nobody asked for yet. */
+const spending = async (audience?: research.Audience, month?: string) => {
+  await testDatabase.db.execute(sql`TRUNCATE research_results`);
+  return stored(audience, month);
+};
 
 const published = async (audience?: research.Audience) =>
   (await spending(audience)).categories
@@ -248,5 +254,70 @@ describe("categorySpending", () => {
 
     vi.setSystemTime(new Date("2026-12-01T03:00:00Z"));
     expect(await spending()).toMatchObject({ month: MONTH, categories: [] });
+  });
+
+  it("answers_the_first_result_after_a_revocation_and_a_new_entry", async () => {
+    await addSpenders(50, "20.00");
+    const first = await stored();
+    expect(first.categories.map(({ category }) => category)).toEqual(["Mercado"]);
+
+    await decide(false);
+    await addSpenders(200, "20.00", { category: "Pets" });
+    expect(await stored()).toEqual(first);
+  });
+
+  it("keeps_an_empty_result_too", async () => {
+    expect((await stored()).categories).toEqual([]);
+
+    await addSpenders(50, "20.00");
+    expect((await stored()).categories).toEqual([]);
+  });
+
+  it("releases_a_month_to_one_audience_only", async () => {
+    await stored("public");
+
+    await expect(stored("customer-base")).rejects.toMatchObject({ problem: { status: 409 } });
+    expect(await stored("public")).toMatchObject({ audience: "public" });
+    expect(await stored("customer-base", "2026-10")).toMatchObject({ audience: "customer-base", month: "2026-10" });
+  });
+
+  it("gives_simultaneous_first_runs_one_audience", async () => {
+    const runs = await Promise.allSettled([
+      stored("public"),
+      stored("customer-base"),
+      stored("public"),
+      stored("customer-base"),
+    ]);
+
+    const audiences = runs.flatMap((run) => (run.status === "fulfilled" ? [run.value.audience] : []));
+    expect(audiences).toHaveLength(2);
+    expect(new Set(audiences).size).toBe(1);
+  });
+
+  it("answers_the_stored_result_when_a_simultaneous_run_ends_first", async () => {
+    const categories = [{ category: "Pets", bands: [{ from: "0", below: "100", share: 60 }] }];
+    const { answer } = await testDatabase.db.transaction(async (otherRun) => {
+      await otherRun.execute(sql`
+        INSERT INTO research_results (month, audience, categories)
+        VALUES ('2026-11-01', 'public', ${JSON.stringify(categories)}::jsonb)`);
+      const waiting = stored();
+      await vi.waitFor(async () => {
+        const { rows } = await testDatabase.db.execute(sql`
+          SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+        expect(rows).toHaveLength(1);
+      });
+      return { answer: waiting };
+    });
+
+    expect((await answer).categories).toEqual(categories);
+  });
+
+  it("does_not_store_a_month_that_is_not_finished", async () => {
+    await expect(stored("public", "2026-12")).rejects.toMatchObject({ problem: { status: 422 } });
+
+    vi.stubEnv("SOLDI_TODAY", "2027-01-01");
+    await addSpenders(50, "20.00", { dates: ["2026-12-15"] });
+    await addSpenders(100, OTHER_BAND_AMOUNT, { dates: ["2026-12-15"] });
+    expect((await stored("public", "2026-12")).categories).toHaveLength(1);
   });
 });

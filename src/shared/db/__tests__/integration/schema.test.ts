@@ -86,4 +86,21 @@ describe("pulled schema", () => {
     expect((await record("research")).rowCount).toBe(1);
     await expect(record("marketing")).rejects.toMatchObject({ cause: { constraint: "consent_events_purpose_check" } });
   });
+
+  it("holds_one_research_result_per_month_for_a_known_audience", async () => {
+    const store = (month: string, audience: string) =>
+      testDatabase.db.execute(sql`
+        INSERT INTO research_results (month, audience, categories) VALUES (${month}, ${audience}, '[]')`);
+
+    expect((await store("2026-11-01", "public")).rowCount).toBe(1);
+    await expect(store("2026-11-01", "customer-base")).rejects.toMatchObject({
+      cause: { constraint: "research_results_pkey" },
+    });
+    await expect(store("2026-10-02", "public")).rejects.toMatchObject({
+      cause: { constraint: "research_results_month_check" },
+    });
+    await expect(store("2026-10-01", "partner")).rejects.toMatchObject({
+      cause: { constraint: "research_results_audience_check" },
+    });
+  });
 });

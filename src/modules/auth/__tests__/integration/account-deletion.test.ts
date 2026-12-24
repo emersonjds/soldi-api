@@ -51,6 +51,9 @@ const fillAccount = async (database: Database, userId: string, email: string) =>
     VALUES (${userId}, 'research', true, '2026-12-23')`);
 };
 
+/** Checked: only published aggregates, no person, amount or count (SOL-283). */
+const WITHOUT_USER_DATA = "research_results";
+
 const rowsOf = async (database: Database, userId: string): Promise<[string, number][]> => {
   const { rows: withUserId } = await database.execute<{ table_name: string }>(sql`
     SELECT table_name::text FROM information_schema.columns
@@ -58,7 +61,7 @@ const rowsOf = async (database: Database, userId: string): Promise<[string, numb
   const { rows: all } = await database.execute<{ table_name: string }>(sql`
     SELECT table_name::text FROM information_schema.tables
     WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-      AND table_name <> 'users' ORDER BY table_name`);
+      AND table_name NOT IN ('users', ${WITHOUT_USER_DATA}) ORDER BY table_name`);
   const tables = withUserId.map((row) => row.table_name);
   expect(
     all.map((row) => row.table_name),

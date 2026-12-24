@@ -186,7 +186,7 @@ describe("migrateDatabase", () => {
     await migrateDatabase(url);
 
     expect(await drizzleMigrations(url)).toEqual(await expectedMigrations());
-    await query(url, "DROP TABLE consent_events");
+    await query(url, "DROP TABLE consent_events, research_results");
     expect(await publicColumns(url)).toEqual(before);
   });
 });
