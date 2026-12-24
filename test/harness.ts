@@ -82,7 +82,7 @@ export const useApp = () => {
   beforeAll(async () => {
     testDatabase = await createTestDatabase();
     // D55: a bill registered in a test never pays itself on its registration day, whatever the day of the month;
-    // tests of auto-pay set the watermark themselves (the Rust `signed_in` trigger).
+    // tests of auto-pay set the watermark themselves.
     await testDatabase.db.execute(sql`
       CREATE OR REPLACE FUNCTION registration_day_paid() RETURNS trigger LANGUAGE plpgsql
         AS $$ BEGIN NEW.auto_paid_through := NEW.active_since; RETURN NEW; END $$;

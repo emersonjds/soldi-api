@@ -22,9 +22,9 @@ import {
   verifyPassword,
 } from "../../domain.ts";
 
-// Computed by OpenSSL's ARGON2ID KDF with the Rust `Argon2::default()` parameters, encoded as the
-// `password-hash` crate writes PHC strings; the password is "correct horse".
-const RUST_PHC_FIXTURE =
+// Computed by OpenSSL's ARGON2ID KDF with the parameters of the older stored hashes, encoded as a
+// PHC string; the password is "correct horse".
+const STORED_PHC_FIXTURE =
   "$argon2id$v=19$m=19456,t=2,p=1$c29sZGktcnVzdC1maXh0dQ$bu3c+nlckPihuEJg4Ip1ZbHSOn2Hk+WgeCVsrslyMRM";
 
 const headers = (pairs: Record<string, string>): IncomingHttpHeaders => pairs;
@@ -105,9 +105,9 @@ describe("auth domain", () => {
     expect(await verifyPassword("correct horse", dummyPasswordHash())).toBe(false);
   });
 
-  it("a_password_hashed_with_the_rust_defaults_verifies", async () => {
-    expect(await verifyPassword("correct horse", RUST_PHC_FIXTURE)).toBe(true);
-    expect(await verifyPassword("wrong horse", RUST_PHC_FIXTURE)).toBe(false);
+  it("a_password_hash_already_stored_verifies", async () => {
+    expect(await verifyPassword("correct horse", STORED_PHC_FIXTURE)).toBe(true);
+    expect(await verifyPassword("wrong horse", STORED_PHC_FIXTURE)).toBe(false);
   });
 
   it("https_comes_from_the_forwarded_proto", () => {
@@ -185,7 +185,7 @@ describe("auth domain", () => {
     expect(isCrossSiteWrite("POST", {}, undefined)).toBe(false);
   });
 
-  it("trim_drops_rust_white_space_at_both_ends_only", () => {
+  it("trim_drops_unicode_white_space_at_both_ends_only", () => {
     expect(trim("\u0085\u3000 a b\t\n")).toBe("a b");
     expect(trim("\ufeffa\u200b")).toBe("\ufeffa\u200b");
     expect(trim("   ")).toBe("");

@@ -10,8 +10,8 @@ import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import { hashToken } from "../../domain.ts";
 
 const PASSWORD = "correct horse";
-// The Rust server's argon2id PHC string for "correct horse" (see the card spec).
-const RUST_PHC_FIXTURE =
+// A stored argon2id PHC string for "correct horse" (see the card spec).
+const STORED_PHC_FIXTURE =
   "$argon2id$v=19$m=19456,t=2,p=1$c29sZGktcnVzdC1maXh0dQ$bu3c+nlckPihuEJg4Ip1ZbHSOn2Hk+WgeCVsrslyMRM";
 const SLOW_TEST_MS = 60_000;
 
@@ -258,9 +258,9 @@ describe("auth routes", () => {
     expect((await user.get("/api/auth/me")).status).toBe(200);
   });
 
-  it("a_user_row_holding_the_rust_password_hash_signs_in", async () => {
+  it("a_user_row_holding_an_older_password_hash_signs_in", async () => {
     await db.execute(
-      sql`INSERT INTO users (email, name, password_hash) VALUES ('ana@example.com', 'Ana', ${RUST_PHC_FIXTURE})`,
+      sql`INSERT INTO users (email, name, password_hash) VALUES ('ana@example.com', 'Ana', ${STORED_PHC_FIXTURE})`,
     );
 
     const response = await send(signInRequest("ana@example.com", PASSWORD));
@@ -269,7 +269,7 @@ describe("auth routes", () => {
     expect(response.json()).toMatchObject({ email: "ana@example.com", name: "Ana" });
   });
 
-  it("a_session_cookie_from_this_server_is_found_by_the_rust_sha256_lookup", async () => {
+  it("a_session_cookie_from_this_server_is_found_by_its_sha256", async () => {
     const response = await send(signUpRequest("ana@example.com"));
     const token = sessionCookieOf(response).split("=")[1] ?? "";
 
@@ -678,7 +678,7 @@ describe("auth routes", () => {
     const withDevice = await send(withCookie(signInRequest("nobody@example.com", PASSWORD), device));
     const without = await send(signInRequest("nobody@example.com", PASSWORD));
 
-    // The Rust test router answers without `Date`; Node stamps one per second.
+    // Node stamps one `Date` per second.
     const { date: _withDeviceDate, ...withDeviceHeaders } = withDevice.headers;
     const { date: _withoutDate, ...withoutHeaders } = without.headers;
     expect(withDevice.statusCode).toBe(401);
