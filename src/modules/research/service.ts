@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 
 import { monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
-import type { Executor } from "../../shared/db/client.ts";
+import type { Database, Executor } from "../../shared/db/client.ts";
 import { AppError } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import {
@@ -53,14 +53,39 @@ const countSpenders = async (db: Executor, from: string, to: string): Promise<Ba
   return rows;
 };
 
-/** D65: the only reader of research data; a finished `YYYY-MM` of people whose latest decision is a grant. */
+const storedResult = async (db: Executor, from: string) => {
+  const { rows } = await db.execute<{ audience: Audience; categories: SpendingGroup[] }>(
+    sql`SELECT audience, categories FROM research_results WHERE month = ${from}::date`,
+  );
+  return rows[0];
+};
+
+/** The first run of a month wins; a simultaneous one waits for its insert and reads its result. */
+const storeResult = async (db: Executor, from: string, audience: Audience, categories: SpendingGroup[]) => {
+  await db.execute(sql`
+    INSERT INTO research_results (month, audience, categories)
+    VALUES (${from}::date, ${audience}, ${JSON.stringify(categories)}::jsonb)
+    ON CONFLICT (month) DO NOTHING`);
+  return storedResult(db, from);
+};
+
+/**
+ * D65: the only reader of research data; a finished `YYYY-MM` of people whose latest decision is a grant.
+ * The first run is stored and answered from then on, to its audience only. Takes no open transaction: a rollback
+ * would forget a result the caller already holds.
+ */
 export const categorySpending = async (
-  db: Executor,
+  db: Database,
   { month, audience }: { month: string; audience: Audience },
 ): Promise<SpendingStatistics> => {
   const from = parseMonth(month);
   const to = monthEnd(from);
   if (to >= todaySaoPaulo()) throw AppError.invalid("month", "must be a finished month");
-  const counts = await countSpenders(db, from, to);
-  return { month, audience, currency: "BRL", categories: publishSpending(counts, audience) };
+  const result =
+    (await storedResult(db, from)) ??
+    (await storeResult(db, from, audience, publishSpending(await countSpenders(db, from, to), audience)));
+  if (result?.audience !== audience) {
+    throw AppError.conflict("research-month-released", "This month was already released to another audience.");
+  }
+  return { month, audience, currency: "BRL", categories: result.categories };
 };
