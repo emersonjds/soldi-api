@@ -294,6 +294,24 @@ describe("categorySpending", () => {
     expect(new Set(audiences).size).toBe(1);
   });
 
+  it("answers_the_stored_result_when_a_simultaneous_run_ends_first", async () => {
+    const categories = [{ category: "Pets", bands: [{ from: "0", below: "100", share: 60 }] }];
+    const { answer } = await testDatabase.db.transaction(async (otherRun) => {
+      await otherRun.execute(sql`
+        INSERT INTO research_results (month, audience, categories)
+        VALUES ('2026-11-01', 'public', ${JSON.stringify(categories)}::jsonb)`);
+      const waiting = stored();
+      await vi.waitFor(async () => {
+        const { rows } = await testDatabase.db.execute(sql`
+          SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+        expect(rows).toHaveLength(1);
+      });
+      return { answer: waiting };
+    });
+
+    expect((await answer).categories).toEqual(categories);
+  });
+
   it("does_not_store_a_month_that_is_not_finished", async () => {
     await expect(stored("public", "2026-12")).rejects.toMatchObject({ problem: { status: 422 } });
 
