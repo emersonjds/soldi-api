@@ -1680,7 +1680,6 @@ describe("bills auto-pay (D55)", () => {
 describe("bill months (D56)", () => {
   it("d56_a_months_own_amount_and_skip_show_in_that_month_only", async () => {
     const [ana, bill] = await anaWithRent();
-    // Rust reads 1000.00 only on days 6..31, when this month's due day (5) is before `active_since`.
     await setActiveSince(nextMonth());
     const uri = monthUri(bill, nextMonth());
 
