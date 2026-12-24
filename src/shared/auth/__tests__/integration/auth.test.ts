@@ -6,9 +6,9 @@ import { buildApp } from "../../../../app.ts";
 import { createLimiter, type Limiter } from "../../../limits/limits.ts";
 import { currentUser } from "../../auth.ts";
 
-// What the Rust server writes: an argon2id PHC string with `Argon2::default()` ("correct horse"), and a session
+// Rows already stored in production: an argon2id PHC string ("correct horse"), and a session
 // row whose token_hash is the SHA-256 of the cookie token, here computed by PostgreSQL rather than Node.
-const RUST_PHC_FIXTURE =
+const STORED_PHC_FIXTURE =
   "$argon2id$v=19$m=19456,t=2,p=1$c29sZGktcnVzdC1maXh0dQ$bu3c+nlckPihuEJg4Ip1ZbHSOn2Hk+WgeCVsrslyMRM";
 const TOKEN = "9c1e4b7a2d5f8c0e3b6a9d2f5c8e1b4a7d0c3f6e9b2a5d8c1f4e7b0a3d6c9f2e";
 
@@ -26,7 +26,7 @@ describe("current user", () => {
     app.get("/api/probe", probe);
     app.post("/api/probe", probe);
     const { rows } = await db.execute<{ id: string }>(
-      sql`INSERT INTO users (email, name, password_hash) VALUES ('ana@example.com', 'Ana', ${RUST_PHC_FIXTURE})
+      sql`INSERT INTO users (email, name, password_hash) VALUES ('ana@example.com', 'Ana', ${STORED_PHC_FIXTURE})
           RETURNING id`,
     );
     userId = rows[0]?.id ?? "";
@@ -56,7 +56,7 @@ describe("current user", () => {
     }
   });
 
-  it("a_session_row_written_like_the_rust_server_signs_the_caller_in", async () => {
+  it("a_session_row_already_stored_signs_the_caller_in", async () => {
     for (const cookie of [signedIn.cookie, `soldi_session=${TOKEN}`]) {
       const response = await app.inject({ method: "GET", url: "/api/probe", headers: { cookie } });
       expect(response.statusCode).toBe(200);

@@ -70,9 +70,9 @@ Always send the security headers on every API response (no MIME sniffing, frame 
 
 ### XII. A contract change is written down, and never holds back a security fix
 
-Always record a security change that alters a status code, body, header, cookie or budget in the card spec, the OpenAPI contract and the changelog, and keep it working for the published web and mobile clients or ship their change with it. The behaviour of the retired Rust server MUST NOT be a reason to keep a weakness: since the cutover of 2026-12-02 soldi-api is the only writer in production.
+Always record a security change that alters a status code, body, header, cookie or budget in the card spec, the OpenAPI contract and the changelog, and keep it working for the published web and mobile clients or ship their change with it. Past behaviour MUST NOT be a reason to keep a weakness: soldi-api is the only writer in production.
 
-- Why: soldi-web and soldi-app read this contract, so a silent change breaks people who are already registered, but waiting for parity with a server that no longer runs leaves a known hole open for nothing.
+- Why: soldi-web and soldi-app read this contract, so a silent change breaks people who are already registered, but keeping old behaviour for its own sake leaves a known hole open for nothing.
 
 ### XIII. Dependencies and the delivery pipeline are pinned and watched
 
