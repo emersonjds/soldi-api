@@ -7,6 +7,7 @@ import {
   date,
   foreignKey,
   index,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -366,6 +367,20 @@ export const consentEvents = pgTable(
       name: "consent_events_user_id_fkey",
     }).onDelete("cascade"),
     check("consent_events_purpose_check", sql`purpose = 'research'::text`),
+  ],
+);
+
+export const researchResults = pgTable(
+  "research_results",
+  {
+    month: date({ mode: "string" }).primaryKey().notNull(),
+    audience: text({ enum: ["public", "customer-base"] }).notNull(),
+    categories: jsonb().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  () => [
+    check("research_results_month_check", sql`EXTRACT(day FROM month) = 1`),
+    check("research_results_audience_check", sql`audience IN ('public', 'customer-base')`),
   ],
 );
 
