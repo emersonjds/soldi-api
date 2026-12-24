@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.0
+
+- The first research result of a finished month is stored and answered from then on, to one audience only, so two runs can never be compared; still in code only, with no route (SOL-283).
+- Operation: migration `0002_research_results` adds one empty table (SOL-283).
+
 ## 0.26.1
 
 - The code that adopted a database built by the former Rust server is gone, with its parity script and port instructions; production already records every migration (SOL-285).
