@@ -15,6 +15,13 @@
       "when": 1798007673538,
       "tag": "0001_consent_events",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798153680609,
+      "tag": "0002_research_results",
+      "breakpoints": true
     }
   ]
 }
