@@ -5,7 +5,7 @@ import { Money } from "../../../../shared/money/money.ts";
 import { apply, checkTiers, suggest, suggestionWindow } from "../../domain.ts";
 import type { Settings, Suggestion, UpdateSettings } from "../../schemas.ts";
 
-/** Decimal equality, as `rust_decimal` compares `50` and `50.00`. */
+/** Decimal equality: `50` equals `50.00`. */
 const cents = (value: string | null): string | null => (value === null ? null : new Money(value).toFixed(2));
 
 const field = (run: () => unknown): string => {

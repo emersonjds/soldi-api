@@ -338,7 +338,6 @@ describe("categories routes", () => {
     const moved = await user.patch(`${CATEGORIES}/${assinaturas}`, { parent_id: economia, target: "100" });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
     expect(moved.body.target).toBe("100.00");
-    // Rust's test reads target and deadline off this 422 body, so it passes vacuously; carded on soldi-web.
     const { status, body: problem } = await user.patch(`${CATEGORIES}/${assinaturas}`, { parent_id: null });
     expect(status).toBe(422);
     expect(slug(problem)).toBe("cofrinho-stays");

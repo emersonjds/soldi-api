@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.1
+
+- The code that adopted a database built by the former Rust server is gone, with its parity script and port instructions; production already records every migration (SOL-285).
+
 ## 0.26.0
 
 - The first research statistic, spending per category, exists in code only, with no route: it counts people whose latest decision is a grant, needs 50 people per band (1,000 for a reader with a customer base), and leaves out a category whose spenders share one band (SOL-280).
