@@ -58,7 +58,7 @@ const rowsOf = async (database: Database, userId: string): Promise<[string, numb
   const { rows: all } = await database.execute<{ table_name: string }>(sql`
     SELECT table_name::text FROM information_schema.tables
     WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-      AND table_name NOT IN ('_sqlx_migrations', 'users') ORDER BY table_name`);
+      AND table_name <> 'users' ORDER BY table_name`);
   const tables = withUserId.map((row) => row.table_name);
   expect(
     all.map((row) => row.table_name),
