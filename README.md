@@ -7,13 +7,13 @@ Soldi's REST API: Node.js, Fastify, Drizzle and PostgreSQL, in TypeScript. It se
 
 ## How the repos fit
 
-- [soldi-web](https://github.com/emersonjds/soldi-web): the web app (Next.js, in `web/`) plus the original Rust server (`crates/`).
+- [soldi-web](https://github.com/emersonjds/soldi-web): the web app (Next.js, in `web/`).
 - [soldi-api](https://github.com/emersonjds/soldi-api): the Node/Fastify API that production runs at https://getsoldi.app/api (health at `/api/health`).
 - [soldi-app](https://github.com/emersonjds/soldi-app): the Expo mobile app.
 
 ## Status
 
-Version 0.18.8, running in production at https://getsoldi.app/api (health at `/api/health`). It replaces the Rust server that still lives in soldi-web, with the same contract, database, sessions and password hashes. Design: [`docs/specs/2026-12-01-soldi-api-design.md`](docs/specs/2026-12-01-soldi-api-design.md). Release notes are in [`CHANGELOG.md`](CHANGELOG.md).
+Running in production at https://getsoldi.app/api (health at `/api/health`). Design: [`docs/specs/2026-12-01-soldi-api-design.md`](docs/specs/2026-12-01-soldi-api-design.md). Release notes are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Stack
 
@@ -31,7 +31,7 @@ docker compose up -d postgres     # PostgreSQL on 127.0.0.1:5442
 pnpm dev
 ```
 
-The database schema lives in `src/shared/db/schema.ts`. `pnpm db:generate` writes the next migration into `drizzle/`; `node dist/migrate.js` applies them when the container starts, before the server. Migration `0000_baseline` holds the 35 sqlx migrations of the Rust server, and a database they built is adopted without running it (SOL-224).
+The database schema lives in `src/shared/db/schema.ts`. `pnpm db:generate` writes the next migration into `drizzle/`; `node dist/migrate.js` applies them when the container starts, before the server.
 
 ## Layout
 
