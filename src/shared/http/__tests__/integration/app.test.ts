@@ -201,7 +201,7 @@ describe("app", () => {
     expect(response.headers["content-security-policy"]).toBe(jsonPolicy);
   });
 
-  it("allow_lists_each_paths_methods_in_the_rust_order", async () => {
+  it("allow_lists_each_paths_methods_in_a_fixed_order", async () => {
     const app = await buildTestApp();
     const id = "2d1f3c4e-0000-4000-8000-000000000000";
     for (const [method, url, allow] of [
