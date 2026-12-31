@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import type { PoolClient } from "pg";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { lineOf, type Session } from "../../../../../test/harness.ts";
 import { recordingMailer } from "../../../../shared/mail/mail.ts";
@@ -1440,7 +1442,7 @@ describe("bills auto-pay (D55)", () => {
     expect(await autoPaidThrough(bill)).toBe(today());
   });
 
-  it("d55_months_before_the_watermark_stay_venceu", async () => {
+  it("sol295_months_before_the_watermark_read_skipped", async () => {
     const ana = await anotherUser("ana@example.com");
     const bill = await rentBehind(ana);
     await setAutoPaidThrough(addDays(today(), -1));
@@ -1449,11 +1451,12 @@ describe("bills auto-pay (D55)", () => {
 
     expect((await paymentsOf(bill)).filter(([date]) => date < thisMonth())).toEqual([]);
     expect(await autoPaidThrough(bill)).toBe(today());
-    const carried = await rowDue(ana, thisMonth(), previousMonth());
-    expect([carried.paid, carried.overdue], JSON.stringify(carried)).toEqual([false, true]);
+    expect(await rowDue(ana, thisMonth(), previousMonth()), "never carried into this month").toEqual({});
+    const own = await rowDue(ana, previousMonth(), previousMonth());
+    expect([own.paid, own.overdue, own.skipped], JSON.stringify(own)).toEqual([false, false, true]);
   });
 
-  it("d55_variable_contas_and_cards_stay_open", async () => {
+  it("sol295_a_variable_conta_pays_itself_and_an_empty_fatura_does_not", async () => {
     const ana = await anotherUser("ana@example.com");
     await openAt(ana, "1000", twoMonthsBack());
     const light = await create(ana, {
@@ -1468,12 +1471,13 @@ describe("bills auto-pay (D55)", () => {
 
     await autoPayOn(ana, today());
 
-    expect(await paymentsOf(light)).toEqual([]);
+    expect(await paymentsOf(light)).toEqual(paidOn([twoMonthsBack(), previousMonth(), thisMonth()], "200.00"));
     expect(await paymentsOf(card)).toEqual([]);
     expect(await autoPaidThrough(light)).toBe(today());
+    expect(await autoPaidThrough(card)).toBe(today());
   });
 
-  it("d55_nao_paguei_keeps_the_month_open", async () => {
+  it("sol295_nao_paguei_skips_a_due_month", async () => {
     const ana = await anotherUser("ana@example.com");
     const bill = await rentBehind(ana);
     await autoPayOn(ana, today());
@@ -1483,8 +1487,9 @@ describe("bills auto-pay (D55)", () => {
     await autoPayOn(ana, today());
 
     expect(await paymentsOf(bill)).toEqual(paidOn([thisMonth()], "1500.00"));
-    const open = await rowDue(ana, thisMonth(), previousMonth());
-    expect([open.paid, open.overdue], JSON.stringify(open)).toEqual([false, true]);
+    expect(await rowDue(ana, thisMonth(), previousMonth()), "never carried into this month").toEqual({});
+    const own = await rowDue(ana, previousMonth(), previousMonth());
+    expect([own.paid, own.overdue, own.skipped], JSON.stringify(own)).toEqual([false, false, true]);
   });
 
   it("sol294_excluir_of_an_auto_payment_skips_its_month", async () => {
@@ -1678,7 +1683,7 @@ describe("bills auto-pay (D55)", () => {
     }
   });
 
-  it("d55_retomar_and_variable_off_restart_from_yesterday", async () => {
+  it("sol295_retomar_restarts_from_yesterday_and_variable_moves_nothing", async () => {
     const ana = await anotherUser("ana@example.com");
     const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
     const uri = billUri(bill);
@@ -1697,7 +1702,356 @@ describe("bills auto-pay (D55)", () => {
     expect(await autoPaidThrough(bill)).toBe(today());
     const fixed = await ana.patch(uri, { variable: false });
     expect(fixed.status, JSON.stringify(fixed.body)).toBe(200);
-    expect(await autoPaidThrough(bill)).toBe(yesterday);
+    expect(await autoPaidThrough(bill)).toBe(today());
+  });
+});
+
+describe("settlement on the due day (SOL-295)", () => {
+  const NOVEMBER = "2026-11-01";
+  const DECEMBER = "2026-12-01";
+
+  const onDay = (day: string) => {
+    vi.stubEnv("SOLDI_TEST_CLOCK", "1");
+    vi.stubEnv("SOLDI_TODAY", day);
+  };
+
+  const openedOn = async (opening: string): Promise<Session> => {
+    onDay(opening);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", opening);
+    return ana;
+  };
+
+  const luz = async (user: Session): Promise<Row> =>
+    create(user, {
+      name: "Luz",
+      amount: "180",
+      due_day: 10,
+      variable: true,
+      category_id: await categoryId(user, "Luz"),
+    });
+
+  const c6 = (user: Session, dueDay = 15): Promise<Row> =>
+    create(user, { name: "C6", due_day: dueDay, closing_day: 5 });
+
+  const buy = async (user: Session, card: Row, date: string, amount: string): Promise<Row> =>
+    entry(user, { date, amount, kind: "daily", category_id: await categoryId(user, "Mercado"), card_id: card.id });
+
+  const saldo = async (user: Session): Promise<unknown> => (await monthView(user, today())).balance_today;
+
+  const faturaTotal = async (user: Session, card: Row, first: string): Promise<unknown> => {
+    const { status, body } = await user.get(`/api/months/${monthText(first)}/faturas/${String(card.id)}`);
+    expect(status, JSON.stringify(body)).toBe(200);
+    return body.total;
+  };
+
+  const excluir = async (user: Session, bill: Row, first: string) => {
+    const paid = (await month(user, monthText(first))).find((row) => row.recurring_bill_id === bill.id);
+    expect((await user.delete(entryUri(paid ?? {}))).status).toBe(204);
+  };
+
+  it("sol295_a_variable_conta_settles_at_its_estimate", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const light = await luz(ana);
+    onDay("2026-11-09");
+    expect(await saldo(ana)).toBe("1000.00");
+    onDay("2026-11-10");
+
+    expect(await saldo(ana)).toBe("820.00");
+    expect(await paymentsOf(light)).toEqual([["2026-11-10", "180.00"]]);
+
+    const [paid] = await month(ana, "2026-11");
+    const edited = await ana.patch(entryUri(paid ?? {}), { amount: "212.40" });
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    expect(await saldo(ana)).toBe("787.60");
+    expect((await ana.list(BILLS)).map((bill) => bill.amount)).toEqual(["180.00"]);
+
+    await excluir(ana, light, NOVEMBER);
+    onDay("2026-11-11");
+    expect(await saldo(ana)).toBe("1000.00");
+    expect((await rowDue(ana, NOVEMBER, "2026-11-10")).skipped).toBe(true);
+  });
+
+  it("sol295_a_variable_conta_settles_at_the_months_own_amount", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const light = await luz(ana);
+    expect((await ana.put(monthUri(light, NOVEMBER), { amount: "200.00", skipped: false })).status).toBe(204);
+    onDay("2026-11-10");
+
+    expect(await saldo(ana)).toBe("800.00");
+  });
+
+  it("sol295_a_fatura_settles_on_its_due_day", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    const empty = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    onDay("2026-11-14");
+    expect(await saldo(ana)).toBe("1000.00");
+    onDay("2026-11-15");
+
+    expect(await saldo(ana)).toBe("500.00");
+    expect(await paymentsOf(card)).toEqual([["2026-11-15", "500.00"]]);
+    expect(await paymentsOf(empty)).toEqual([]);
+    const row = await rowDue(ana, NOVEMBER, "2026-11-15");
+    expect([row.paid, row.skipped]).toEqual([true, false]);
+  });
+
+  it("sol295_an_archived_cards_fatura_settles", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    expect((await ana.delete(billUri(card))).status).toBe(204);
+    onDay("2026-11-15");
+
+    expect(await saldo(ana)).toBe("500.00");
+  });
+
+  it("sol295_a_part_paid_faturas_rest_settles_with_the_next_one", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    await buy(ana, card, "2026-11-06", "40");
+    await paidMonth(ana, card, NOVEMBER, { date: "2026-11-08", amount: "300" });
+    onDay("2026-12-16");
+
+    expect(await saldo(ana)).toBe("460.00");
+    expect(await paymentsOf(card)).toEqual([
+      ["2026-11-08", "300.00"],
+      ["2026-12-15", "240.00"],
+    ]);
+  });
+
+  it("sol295_several_past_months_settle_once_each", async () => {
+    const ana = await openedOn("2026-10-01");
+    const light = await luz(ana);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-10-02", "100");
+    await buy(ana, card, "2026-11-02", "500");
+    onDay("2026-11-16");
+
+    for (const request of ["first", "second"]) {
+      expect(await saldo(ana), request).toBe("40.00");
+      expect(await paymentsOf(light), request).toEqual(paidOn(["2026-10-10", "2026-11-10"], "180.00"));
+      expect(await paymentsOf(card), request).toEqual([
+        ["2026-10-15", "100.00"],
+        ["2026-11-15", "500.00"],
+      ]);
+    }
+  });
+
+  it("sol295_two_parallel_requests_settle_one_set", async () => {
+    const ana = await openedOn("2026-10-01");
+    const id = await userId(ana);
+    const light = await luz(ana);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-10-02", "100");
+    await buy(ana, card, "2026-11-02", "500");
+    onDay("2026-11-16");
+    const lock = await holdEntries(id);
+
+    const [one, other] = await behind(lock, 2, Promise.all([ana.get(BILLS), ana.get(BILLS)]));
+
+    expect([one.status, other.status]).toEqual([200, 200]);
+    expect(await paymentsOf(light)).toEqual(paidOn(["2026-10-10", "2026-11-10"], "180.00"));
+    expect(await paymentsOf(card)).toEqual([
+      ["2026-10-15", "100.00"],
+      ["2026-11-15", "500.00"],
+    ]);
+  });
+
+  it("sol295_only_the_callers_faturas_settle", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const bia = await anotherUser("bia@example.com");
+    await openAt(bia, "1000", NOVEMBER);
+    const card = await c6(ana);
+    const theirs = await c6(bia);
+    await buy(ana, card, "2026-11-02", "500");
+    await buy(bia, theirs, "2026-11-02", "70");
+    onDay("2026-11-15");
+
+    expect(await saldo(ana)).toBe("500.00");
+    expect(await paymentsOf(theirs)).toEqual([]);
+    expect(await saldo(bia)).toBe("930.00");
+  });
+
+  it("sol295_excluir_of_a_settled_fatura_carries_it", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    await buy(ana, card, "2026-11-06", "300");
+    onDay("2026-11-20");
+    expect(await saldo(ana)).toBe("500.00");
+    expect(await faturaTotal(ana, card, DECEMBER)).toBe("300.00");
+
+    await excluir(ana, card, NOVEMBER);
+
+    expect(await saldo(ana)).toBe("1000.00");
+    expect(await faturaTotal(ana, card, DECEMBER)).toBe("800.00");
+    expect(await monthRows(card)).toEqual([[NOVEMBER, null, true]]);
+    expect((await rowDue(ana, NOVEMBER, "2026-11-15")).skipped).toBe(true);
+    expect(await paymentsOf(card)).toEqual([]);
+  });
+
+  it("sol295_excluir_of_an_early_fatura_payment_leaves_it_pending", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    onDay("2026-11-14");
+    await paidMonth(ana, card, NOVEMBER, { date: "2026-11-14", amount: "500" });
+
+    await excluir(ana, card, NOVEMBER);
+
+    expect(await monthRows(card)).toEqual([]);
+    const row = await rowDue(ana, NOVEMBER, "2026-11-15");
+    expect([row.paid, row.skipped, row.lands_on]).toEqual([false, false, "2026-11-15"]);
+    onDay("2026-11-15");
+    expect(await saldo(ana)).toBe("500.00");
+  });
+
+  it("sol295_a_period_delete_skips_a_due_fatura_only", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    onDay("2026-11-16");
+    await paidMonth(ana, card, DECEMBER, { date: "2026-11-16", amount: "20" });
+
+    expect((await ana.delete(`${TRANSACTIONS}?period=2026-11`)).status).toBe(200);
+
+    expect(await monthRows(card)).toEqual([[NOVEMBER, null, true]]);
+  });
+
+  it.each([
+    { name: "conta", make: luz, due: "2026-11-10", coming: "2026-12-10", amount: "180.00" },
+    { name: "card", make: c6, due: "2026-11-15", coming: "2026-12-15", amount: "500.00" },
+  ])("sol295_unpay_skips_a_due_month_and_reopens_a_coming_one_$name", async ({ make, due, coming, amount }) => {
+    const ana = await openedOn(NOVEMBER);
+    const bill = await make(ana);
+    if (bill.closing_day !== null) await buy(ana, bill, "2026-11-02", "500");
+    onDay(due);
+    await ana.get(BILLS);
+    expect(await paymentsOf(bill)).toEqual([[due, amount]]);
+
+    expect((await unpayMonth(ana, bill, NOVEMBER)).status).toBe(204);
+
+    expect(await saldo(ana)).toBe("1000.00");
+    expect(await paymentsOf(bill)).toEqual([]);
+    expect(await monthRows(bill)).toEqual([[NOVEMBER, null, true]]);
+
+    await paidMonth(ana, bill, DECEMBER, { date: due, amount });
+    expect((await unpayMonth(ana, bill, DECEMBER)).status).toBe(204);
+
+    expect(await monthRows(bill)).toEqual([[NOVEMBER, null, true]]);
+    const row = await rowDue(ana, DECEMBER, coming);
+    expect([row.paid, row.skipped, row.lands_on]).toEqual([false, false, coming]);
+    expect((await unpayMonth(ana, bill, DECEMBER)).status, "nothing left to undo").toBe(404);
+  });
+
+  it.each([
+    { name: "conta", make: luz, due: "2026-11-10", amount: "180.00" },
+    { name: "card", make: c6, due: "2026-11-15", amount: "500.00" },
+  ])("sol295_restore_on_the_due_day_settles_again_$name", async ({ make, due, amount }) => {
+    const ana = await openedOn(NOVEMBER);
+    const bill = await make(ana);
+    if (bill.closing_day !== null) await buy(ana, bill, "2026-11-02", "500");
+    onDay(due);
+    await ana.get(BILLS);
+    await excluir(ana, bill, NOVEMBER);
+
+    expect((await ana.delete(monthUri(bill, NOVEMBER))).status).toBe(204);
+    await ana.get(BILLS);
+
+    expect(await paymentsOf(bill)).toEqual([[due, amount]]);
+  });
+
+  it("sol295_a_month_set_back_on_its_due_day_settles_again", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const light = await luz(ana);
+    onDay("2026-11-10");
+    await ana.get(BILLS);
+    await excluir(ana, light, NOVEMBER);
+
+    expect((await ana.put(monthUri(light, NOVEMBER), { amount: "200.00", skipped: true })).status).toBe(204);
+    await ana.get(BILLS);
+    expect(await paymentsOf(light), "still skipped").toEqual([]);
+    expect((await ana.put(monthUri(light, NOVEMBER), { amount: "200.00", skipped: false })).status).toBe(204);
+    await ana.get(BILLS);
+
+    expect(await paymentsOf(light)).toEqual([["2026-11-10", "200.00"]]);
+  });
+
+  it("sol295_restore_of_a_past_month_changes_nothing", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const light = await luz(ana);
+    onDay("2026-11-11");
+    await ana.get(BILLS);
+    await excluir(ana, light, NOVEMBER);
+
+    expect((await ana.delete(monthUri(light, NOVEMBER))).status).toBe(204);
+
+    expect(await saldo(ana)).toBe("1000.00");
+    expect(await paymentsOf(light)).toEqual([]);
+    expect((await rowDue(ana, NOVEMBER, "2026-11-10")).skipped).toBe(true);
+  });
+
+  it("sol295_moving_the_due_day_from_25_to_5_on_day_10_settles", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const bill = await create(ana, { ...rent(await categoryId(ana, "Aluguel")), due_day: 25 });
+    onDay("2026-11-10");
+    await ana.get(BILLS);
+
+    expect((await ana.patch(billUri(bill), { due_day: 5 })).status).toBe(200);
+    await ana.get(BILLS);
+
+    expect(await paymentsOf(bill)).toEqual([["2026-11-05", "2259.56"]]);
+  });
+
+  it("sol295_moving_a_cards_due_day_behind_today_settles_its_fatura", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana, 25);
+    await buy(ana, card, "2026-11-02", "500");
+    onDay("2026-11-16");
+    await ana.get(BILLS);
+
+    expect((await ana.patch(billUri(card), { due_day: 15 })).status).toBe(200);
+    await ana.get(BILLS);
+
+    expect(await paymentsOf(card)).toEqual([["2026-11-15", "500.00"]]);
+  });
+
+  it("sol295_moving_the_due_day_between_past_days_writes_nothing", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const bill = await create(ana, rent(await categoryId(ana, "Aluguel")));
+    await setAutoPaidThrough("2026-11-10");
+    onDay("2026-11-10");
+
+    expect((await ana.patch(billUri(bill), { due_day: 8 })).status).toBe(200);
+    await ana.get(BILLS);
+
+    expect(await paymentsOf(bill)).toEqual([]);
+  });
+
+  it("sol295_the_migration_keeps_older_months_unwritten", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", twoMonthsBack());
+    const dueToday = { amount: "180", due_day: Number(today().slice(8)), category_id: await categoryId(ana, "Luz") };
+    const variable = await create(ana, { ...dueToday, name: "Luz", variable: true });
+    const fixed = await create(ana, { ...dueToday, name: "Internet" });
+    const card = await create(ana, uncategorizedCard());
+    await owingSince(twoMonthsBack());
+    const folder = join(import.meta.dirname, "../../../../../drizzle");
+
+    await db().execute(sql.raw(await readFile(join(folder, "0004_settle_on_due_day.sql"), "utf8")));
+
+    const yesterday = addDays(today(), -1);
+    expect(await autoPaidThrough(variable)).toBe(yesterday);
+    expect(await autoPaidThrough(card)).toBe(yesterday);
+    expect(await autoPaidThrough(fixed), "a fixed conta catches up as before").toBe(addDays(twoMonthsBack(), -1));
+    await autoPayOn(ana, today());
+    expect(await paymentsOf(variable), "the deploy day settles, older months do not").toEqual([[today(), "180.00"]]);
   });
 });
 
@@ -1870,7 +2224,7 @@ describe("bill months (D56)", () => {
     expect([own.paid, own.overdue, own.skipped]).toEqual([false, false, true]);
   });
 
-  it("d56_a_variable_conta_with_its_own_amount_stays_manual", async () => {
+  it("sol295_a_variable_conta_pays_the_months_own_amount", async () => {
     const ana = await anotherUser("ana@example.com");
     await openAt(ana, "1000", twoMonthsBack());
     const light = await create(ana, {
@@ -1885,7 +2239,10 @@ describe("bill months (D56)", () => {
 
     await autoPayOn(ana, today());
 
-    expect(await paymentsOf(light)).toEqual([]);
+    expect(await paymentsOf(light)).toEqual([
+      [previousMonth(), "200.00"],
+      [thisMonth(), "180.00"],
+    ]);
   });
 });
 

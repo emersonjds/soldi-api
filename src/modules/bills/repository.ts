@@ -63,7 +63,7 @@ export const insertBill = async (
   return expectRow(rows);
 };
 
-/** D13: `restart` moves `active_since` to the São Paulo today; D55: it and `variable` turn auto-pay off from today. */
+/** D13: `restart` moves `active_since` to the São Paulo today; D55: auto-pay starts again from today. */
 export const updateBill = async (
   db: Executor,
   userId: string,
@@ -73,15 +73,13 @@ export const updateBill = async (
   restart: boolean,
 ): Promise<Bill | undefined> => {
   const today = todaySaoPaulo();
-  const variable = bill.variable === true;
   const { rows } = await db.execute<Bill>(sql`
     UPDATE recurring_bills
     SET name = ${bill.name}, amount = ${bill.amount}::numeric, due_day = ${bill.due_day},
         category_id = ${bill.category_id}::uuid, closing_day = ${bill.closing_day}::smallint,
-        last_month = ${lastMonth}::date, installments = ${bill.installments ?? null}::smallint, variable = ${variable},
+        last_month = ${lastMonth}::date, installments = ${bill.installments ?? null}::smallint, variable = ${bill.variable === true},
         active_since = CASE WHEN ${restart} THEN ${today}::date ELSE active_since END,
-        auto_paid_through = CASE WHEN ${restart} OR (variable AND NOT ${variable})
-          THEN LEAST(auto_paid_through, ${today}::date - 1)
+        auto_paid_through = CASE WHEN ${restart} THEN LEAST(auto_paid_through, ${today}::date - 1)
           ELSE auto_paid_through END,
         updated_at = now()
     WHERE user_id = ${userId} AND id = ${id} AND archived_at IS NULL
@@ -197,6 +195,13 @@ export const clearSkip = async (db: Executor, userId: string, billId: string, mo
   await db.execute(sql`
     UPDATE bill_months SET skipped = false, updated_at = now()
     WHERE user_id = ${userId} AND bill_id = ${billId} AND month = ${month}::date AND skipped`);
+};
+
+/** SOL-295 R9: the month due on `due` settles on the next request. */
+export const rewind = async (db: Executor, userId: string, id: string, due: string): Promise<void> => {
+  await db.execute(sql`
+    UPDATE recurring_bills SET auto_paid_through = LEAST(auto_paid_through, ${due}::date - 1)
+    WHERE user_id = ${userId} AND id = ${id}`);
 };
 
 /** D55 */
