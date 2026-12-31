@@ -942,10 +942,14 @@ describe("series on cards", () => {
       expect(status, JSON.stringify(patch)).toBe(422);
       expect(firstField(problem)).toBe("card_id");
     }
-    expect((await only(ana, "2027-01")).note).toBeNull();
+    // From its due day on, the archived card's fatura is an entry of the month too.
+    const januaryPurchases = async () =>
+      (await month(ana, "2027-01"))
+        .filter((entry) => entry.kind === "daily")
+        .map((entry) => [entry.note, entry.card_id]);
+    expect(await januaryPurchases()).toEqual([[null, porto]]);
     ok(await ana.patch(following(series), { note: "Feira" }));
-    const january = await only(ana, "2027-01");
-    expect([january.note, january.card_id]).toEqual(["Feira", porto]);
+    expect(await januaryPurchases()).toEqual([["Feira", porto]]);
     expect(ok(await ana.patch(uri(series), { repeat_months: 2 })).card_id).toBe(porto);
   });
 
