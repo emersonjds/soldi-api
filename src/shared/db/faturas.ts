@@ -235,6 +235,19 @@ const follow = async (
   if (stale.length > 0) await dropSkips(db, userId, stale);
 };
 
+/** False for a conta. */
+export const isEmptyFatura = async (
+  db: Executor,
+  userId: string,
+  id: string,
+  month: string,
+  opening: string,
+  today: string,
+): Promise<boolean> => {
+  const ledger = await cardLedger(db, userId, [id], opening);
+  return ledger.cards.length > 0 && zeroOr(totalsOf(ledger, opening, today), monthKey(id, month)).isZero();
+};
+
 /** SOL-295 R3: `write` changes the faturas of the cards in `ids`, or of every card; each payment that equalled its total follows it. The caller holds the settings lock. */
 export const keepPaidInFull = async <Result>(
   db: Executor,

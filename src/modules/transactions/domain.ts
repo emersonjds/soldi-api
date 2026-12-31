@@ -96,14 +96,13 @@ export const checkRepeatable = (entry: Transaction): void => {
   }
 };
 
-/** SOL-290: the paid month after an edit, as its first day; null on an entry that pays no bill. */
-export const editedMonth = (current: Transaction, date: string, asked: string | null | undefined): string | null => {
+/** SOL-290, SOL-295: the paid month after an edit, as its first day; null on an entry that pays no bill. */
+export const editedMonth = (current: Transaction, asked: string | null | undefined): string | null => {
   if (current.bill_month === null) {
     if (asked != null) throw AppError.invalid("bill_month", "only a conta fixa payment has a month");
     return null;
   }
-  if (asked != null) return parseMonth(asked, "bill_month");
-  return firstOf(date) === firstOf(current.date) ? firstOf(current.bill_month) : firstOf(date);
+  return asked == null ? firstOf(current.bill_month) : parseMonth(asked, "bill_month");
 };
 
 export const quotaReached = (): AppError =>

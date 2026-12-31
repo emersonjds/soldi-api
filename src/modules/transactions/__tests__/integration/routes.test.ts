@@ -478,7 +478,7 @@ describe("transactions routes", () => {
     const kind = await ana.patch(path, { kind: "daily", category_id: await categoryId(ana, "Mercado") });
     expect(kind.status).toBe(422);
     expect(firstField(kind.body)).toBe("kind");
-    const twice = await ana.patch(`${TRANSACTIONS}/${other}`, { date: "2026-11-20" });
+    const twice = await ana.patch(`${TRANSACTIONS}/${other}`, { date: "2026-11-20", bill_month: "2026-11" });
     expect(twice.status, JSON.stringify(twice.body)).toBe(409);
     expect(slug(twice.body)).toBe("bill-already-paid");
     const { status, body: moved } = await ana.patch(path, { amount: "120", date: "2026-11-06" });
