@@ -56,6 +56,13 @@ const pay = async (user: Session, bill: string, month: string, body: Row): Promi
   return paid;
 };
 
+/** SOL-295: a spend in a past cycle books its fatura on the due day. */
+const booked = async (user: Session, cardId: string, month: string, amount: string): Promise<Row> => {
+  const payment = (await user.list(`/api/transactions?month=${month}`)).find((row) => row.recurring_bill_id === cardId);
+  expect(payment?.amount).toBe(amount);
+  return payment ?? {};
+};
+
 const createCategory = async (user: Session, body: Row): Promise<string> => {
   const { status, body: category } = await user.post("/api/categories", body);
   expect(status, JSON.stringify(category)).toBe(201);
@@ -99,7 +106,7 @@ const aYearOfEntries = async (user: Session) => {
   const porto = await card(user, "Porto");
   await spend(user, porto, "2025-01-20", "30");
   await spend(user, porto, "2025-03-02", "120");
-  await pay(user, porto, "2025-02", { date: "2025-02-10", amount: "30" });
+  await booked(user, porto, "2025-02", "30.00");
 };
 
 describe("GET /api/reports/categories", () => {
@@ -258,7 +265,7 @@ describe("GET /api/reports/categories", () => {
     expect(status, JSON.stringify(luz)).toBe(201);
     await spend(ana, porto, "2026-10-20", "30");
     await spend(ana, porto, "2026-11-02", "50");
-    await pay(ana, porto, "2026-11", { date: "2026-11-10", amount: "52" });
+    await booked(ana, porto, "2026-11", "80.00");
     await pay(ana, String(luz.id), "2026-11", { date: "2026-11-05" });
     await log(bia, "2026-11-03", "bill", "900", "Cartão");
 
@@ -658,7 +665,7 @@ describe("GET /api/reports/year", () => {
     await openAt(ana, "0", "2025-01-01");
     const porto = await card(ana, "Porto");
     await spend(ana, porto, "2025-05-20", "70");
-    await pay(ana, porto, "2025-06", { date: "2025-06-10", amount: "70" });
+    await booked(ana, porto, "2025-06", "70.00");
     expect((await ana.delete(`/api/bills/${porto}`)).status).toBe(204);
 
     const { body } = await yearReport(ana, "2025");
@@ -673,7 +680,7 @@ describe("GET /api/reports/year", () => {
     await openAt(ana, "0", "2025-01-01");
     const porto = await card(ana, "Porto");
     await spend(ana, porto, "2025-01-20", "30");
-    const paid = await pay(ana, porto, "2025-02", { date: "2025-02-10", amount: "30" });
+    const paid = await booked(ana, porto, "2025-02", "30.00");
     // The API refuses these edits since SOL-113; the year must hold even if a row got there.
     const force = async (kind: string, category: string) => {
       await db().execute(
@@ -762,7 +769,7 @@ describe("reports: one Gastos and one Guardado on every screen", () => {
     await log(ana, "2026-10-03", "daily", "250.40", "Mercado");
     await log(ana, "2026-10-05", "income", "6000.00", "Salário");
     await log(ana, "2026-10-06", "bill", "500.00", "Reserva");
-    await pay(ana, porto, "2026-10", { date: "2026-10-12", amount: "450.00" });
+    await booked(ana, porto, "2026-10", "450.00");
     await pay(ana, String(contas[0]), "2026-10", { date: "2026-10-14", amount: "187.35" });
     await withdraw(ana, reserva, "2026-10-18", "120.00");
     await log(ana, "2026-10-20", "daily", "32.50", "Mercado");
@@ -857,7 +864,7 @@ describe("reports: one Gastos and one Guardado on every screen", () => {
     expect(status, JSON.stringify(sofa)).toBe(201);
     await log(ana, `${key}-05`, "income", "6000.00", "Salário");
     await log(ana, `${key}-12`, "daily", "100.00", "Mercado");
-    await pay(ana, porto, key, { date: `${key}-10`, amount: "1200.00" });
+    await booked(ana, porto, key, "1200.00");
     await pay(ana, String(sofa.id), key, { date: `${key}-15`, amount: "500.00" });
 
     const { body: month } = await ana.get(`/api/months/${key}`);

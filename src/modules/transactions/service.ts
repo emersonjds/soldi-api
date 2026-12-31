@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { addMonths, firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
-import { billEnded, billLastMonth, cardIsLive, checkFaturaOpen, datesBeforePaidFatura } from "../../shared/db/cards.ts";
+import { billEnded, billLastMonth, cardIsLive } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkGuardarDate, checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
+import { entryRoom, MAX_ENTRIES } from "../../shared/db/entries.ts";
+import { isEmptyFatura, keepPaidInFull } from "../../shared/db/faturas.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError, toAppError } from "../../shared/http/problem.ts";
 import { Money } from "../../shared/money/money.ts";
@@ -23,7 +25,6 @@ import {
   editedMonth,
   growthDates,
   installmentAmounts,
-  MAX_ENTRIES,
   moved,
   openDates,
   openUntil,
@@ -40,7 +41,6 @@ export {
   check as checkEntry,
   checkConvertible,
   checkSeriesConvertible,
-  MAX_ENTRIES,
   openUntil,
   seriesSharedMonth,
 } from "./domain.ts";
@@ -48,7 +48,6 @@ export {
   countPeriod,
   deletePayment,
   findEntry,
-  insertAutoPayments,
   insertEntry,
   linkBill,
   linkSeries,
@@ -56,16 +55,8 @@ export {
   lockSeries,
   movements,
   seriesBlockers,
+  skipPaidMonths,
 } from "./repository.ts";
-
-/** D30b: one check per card, in card order. */
-const checkFaturasOpen = async (db: Executor, userId: string, spends: [string | null, string][]): Promise<void> => {
-  const byCard = new Map<string, string[]>();
-  for (const [cardId, date] of spends) {
-    if (cardId !== null) byCard.set(cardId, [...(byCard.get(cardId) ?? []), date]);
-  }
-  for (const cardId of [...byCard.keys()].sort()) await checkFaturaOpen(db, userId, cardId, byCard.get(cardId) ?? []);
-};
 
 /** SOLM-86: a one-off deposit into a cofrinho; a series' future members stay planned (D58). */
 const checkOneOffGuardar = async (
@@ -80,7 +71,7 @@ const checkOneOffGuardar = async (
   if (category.is_savings || isCofrinhoParent(parent)) checkGuardarDate(date, today);
 };
 
-/** D36: growth stops before the first paid fatura; `id` is the last member. */
+/** D36: `id` is the last member. */
 const growSeries = (
   db: Database,
   userId: string,
@@ -91,18 +82,19 @@ const growSeries = (
     const series = (await repository.findEntry(transaction, userId, id))?.series;
     if (series == null) return;
     await repository.lockSeries(transaction, series.id);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     await lockEntries(transaction, userId);
     const end = await repository.seriesEnd(transaction, userId, series.id);
     // Re-read under the locks: a concurrent read, Parar série or a cofrinho delete (D57) may have changed it.
     const last = await repository.findEntry(transaction, userId, id);
     if (last?.series?.open_ended !== true) return;
-    const held = await repository.countPeriod(transaction, userId, null);
     const missing = openDates(series.every, end, untilOf(last, series.every));
-    const room = missing.slice(0, Math.max(MAX_ENTRIES - held, 0));
-    const dates = await datesBeforePaidFatura(transaction, userId, last.card_id, room);
+    const dates = missing.slice(0, await entryRoom(transaction, userId));
     if (dates.length === 0) return;
     const amounts = dates.map(() => last.amount);
-    await repository.insertCopies(transaction, userId, copyOf(last), series.id, series.every, dates, amounts);
+    await keepPaidInFull(transaction, userId, [last.card_id], opening, todaySaoPaulo(), () =>
+      repository.insertCopies(transaction, userId, copyOf(last), series.id, series.every, dates, amounts),
+    );
   });
 
 export const extendOpenSeries = async (db: Database, userId: string, until: string): Promise<void> => {
@@ -136,7 +128,7 @@ export const listTransactions = async (
 /** SOL-137: holds the user's entry lock until the transaction ends. */
 export const checkRoom = async (db: Executor, userId: string, adding: number): Promise<void> => {
   await lockEntries(db, userId);
-  if ((await repository.countPeriod(db, userId, null)) + adding > MAX_ENTRIES) throw quotaReached();
+  if (adding > (await entryRoom(db, userId))) throw quotaReached();
 };
 
 export const countTransactions = (db: Executor, userId: string, text: string): Promise<number> =>
@@ -154,8 +146,10 @@ export const deletePeriod = async (db: Database, userId: string, text: string): 
     const today = todaySaoPaulo();
     const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
-    await repository.skipPaidMonths(transaction, userId, range);
-    await repository.deletePeriod(transaction, userId, range);
+    await keepPaidInFull(transaction, userId, null, opening, today, async () => {
+      await repository.skipPaidMonths(transaction, userId, range, today);
+      await repository.deletePeriod(transaction, userId, range);
+    });
     await checkNeverNegative(transaction, userId, opening, today, before);
     return announced;
   });
@@ -178,10 +172,14 @@ const checkPaidMonth = async (
   billId: string,
   month: string,
   opening: string,
+  today: string,
 ): Promise<void> => {
   if (month < firstOf(opening)) throw beforeOpening();
   const lastMonth = await billLastMonth(db, userId, billId);
   if (lastMonth !== null && month > lastMonth) throw billEnded();
+  if (await isEmptyFatura(db, userId, billId, month, opening, today)) {
+    throw AppError.invalid("bill_month", "this fatura has nothing to pay");
+  }
 };
 
 /** D28 */
@@ -204,13 +202,13 @@ const reachOf = (scope: Scope, current: Transaction): Reach | null => {
 const fetchFrom = (scope: Scope, every: RepeatEvery, date: string): string =>
   scope === "all" ? SERIES_FLOOR : periodStart(every, date);
 
-/** Series lock first, the settings lock for a bill payment (D58); SOL-102 refuses any archived-cofrinho member the scope reaches. */
+/** Series lock first, else the settings lock (D58); SOL-102 refuses any archived-cofrinho member the scope reaches. */
 const lockedEntry = async (db: Executor, userId: string, id: string, scope: Scope): Promise<Transaction> => {
   let current = await repository.findEntry(db, userId, id);
   if (current?.series != null) {
     await repository.lockSeries(db, current.series.id);
     current = await repository.findEntry(db, userId, id);
-  } else if (current?.recurring_bill_id != null) {
+  } else if (current !== undefined) {
     await lockSettings(db, userId);
     current = await repository.findEntry(db, userId, id);
   }
@@ -248,7 +246,7 @@ export const createTransaction = (db: Database, userId: string, body: CreateTran
     checkKind(input.kind, category);
     checkPlainCategory(category);
     if (input.card_id != null) await checkCard(transaction, userId, input.card_id);
-    await checkOpening(transaction, userId, input.date);
+    const opening = await checkOpening(transaction, userId, input.date);
     const skip = (input.first_installment ?? 1) - 1;
     const count = input.repeat_months ?? (input.installments == null ? null : input.installments - skip);
     const every = input.repeat_every ?? "month";
@@ -262,7 +260,6 @@ export const createTransaction = (db: Database, userId: string, body: CreateTran
     }
     const dates = [input.date, ...copies];
     await checkRoom(transaction, userId, dates.length);
-    await checkFaturaOpen(transaction, userId, input.card_id, dates);
     const amounts =
       input.installments == null
         ? dates.map(() => input.amount)
@@ -271,11 +268,13 @@ export const createTransaction = (db: Database, userId: string, body: CreateTran
             .map((amount) => amount.toFixed(2));
     const first = { ...input, amount: amounts[0] ?? input.amount };
     const seriesId = count != null || input.open_ended === true ? randomUUID() : null;
-    const id = await repository.insertEntry(transaction, userId, first, seriesId, seriesId === null ? null : every);
-    if (seriesId !== null) {
-      await repository.insertCopies(transaction, userId, first, seriesId, every, copies, amounts.slice(1));
-    }
-    return savedEntry(transaction, userId, id);
+    return keepPaidInFull(transaction, userId, [input.card_id], opening, todaySaoPaulo(), async () => {
+      const id = await repository.insertEntry(transaction, userId, first, seriesId, seriesId === null ? null : every);
+      if (seriesId !== null) {
+        await repository.insertCopies(transaction, userId, first, seriesId, every, copies, amounts.slice(1));
+      }
+      return savedEntry(transaction, userId, id);
+    });
   });
 };
 
@@ -301,7 +300,6 @@ const resize = async (
   if (end.length === 0) throw AppError.notFound();
   const added = growthDates(edited.every, end, length - edited.total);
   await checkRoom(db, userId, added.length);
-  await checkFaturaOpen(db, userId, next.card_id, added);
   const amounts = added.map(() => next.amount);
   await repository.insertCopies(db, userId, next, seriesId, edited.every, added, amounts);
 };
@@ -364,9 +362,9 @@ export const updateTransaction = (
     const moves = reach !== null && next.date !== current.date;
     if (moves) checkMove(every, current.date, next.date);
     const opening = await checkOpening(transaction, userId, next.date);
-    const paidMonth = editedMonth(current, next.date, patch.bill_month);
+    const paidMonth = editedMonth(current, patch.bill_month);
     if (current.recurring_bill_id !== null && paidMonth !== null && paidMonth.slice(0, 7) !== current.bill_month) {
-      await checkPaidMonth(transaction, userId, current.recurring_bill_id, paidMonth, opening);
+      await checkPaidMonth(transaction, userId, current.recurring_bill_id, paidMonth, opening, today);
     }
     if (current.cofrinho_id !== null) checkResgateDate(next.date, today);
     if (current.series === null && current.recurring_bill_id === null)
@@ -382,72 +380,53 @@ export const updateTransaction = (
           members.map((member) => member.date),
           next.date,
         )
-      : members.map((member) => (member.id === id ? next.date : member.date));
+      : [];
     const [firstDate] = dates;
-    if (moves && firstDate !== undefined) await checkOpening(transaction, userId, firstDate);
-    // D30b: each member whose amount, date or card changes, against its own card and the one it ends on.
+    if (firstDate !== undefined) await checkOpening(transaction, userId, firstDate);
     const amountChanges = !new Money(next.amount).eq(current.amount);
-    const endsOn = (memberCard: string | null) => (writesCard ? cardId : memberCard);
-    const spends = members.flatMap((member, index): [string | null, string][] => {
-      const to = dates[index] ?? member.date;
-      const changed = amountChanges || endsOn(member.card_id) !== member.card_id || to !== member.date;
-      return changed
-        ? [
-            [member.card_id, member.date],
-            [endsOn(member.card_id), to],
-          ]
-        : [];
-    });
-    await checkFaturasOpen(transaction, userId, spends);
-    const before = await lowestDays(transaction, userId, opening, today);
-    const updated = await repository.updateEntry(transaction, userId, id, next, paidMonth).catch(paidOnce);
-    if (!updated) throw AppError.notFound();
-    if (reach !== null) {
-      const amount = amountChanges ? next.amount : null;
-      await repository.updateFollowing(transaction, userId, reach.seriesId, reach.from, next, amount, writesCard);
-      if (moves) {
-        const ids = members.map((member) => member.id);
-        await repository.setDates(transaction, userId, ids, dates);
+    const shortened = patch.open_ended === false || next.repeat_months != null ? current.series : null;
+    const reached =
+      shortened == null ? members : await repository.membersFrom(transaction, userId, shortened.id, SERIES_FLOOR);
+    const cards = [current.recurring_bill_id, cardId, ...reached.map((member) => member.card_id)];
+    return keepPaidInFull(transaction, userId, cards, opening, today, async () => {
+      const before = await lowestDays(transaction, userId, opening, today);
+      const updated = await repository.updateEntry(transaction, userId, id, next, paidMonth).catch(paidOnce);
+      if (!updated) throw AppError.notFound();
+      if (reach !== null) {
+        const amount = amountChanges ? next.amount : null;
+        await repository.updateFollowing(transaction, userId, reach.seriesId, reach.from, next, amount, writesCard);
+        if (moves) {
+          const ids = members.map((member) => member.id);
+          await repository.setDates(transaction, userId, ids, dates);
+        }
       }
-    }
-    // D28: an open series grows onto its card, which must still be live; D30b: never into a paid fatura.
-    if (cardId !== null && patch.open_ended === true) {
-      await checkCard(transaction, userId, cardId);
-      const end =
-        current.series == null ? [next.date] : await repository.seriesEnd(transaction, userId, current.series.id);
-      const step = current.series?.every ?? next.repeat_every ?? "month";
-      const growth = openDates(step, end, openUntil(today, monthEnd(next.date)));
-      await checkFaturaOpen(transaction, userId, cardId, growth);
-    }
-    if (patch.open_ended === true && current.series != null && !current.series.open_ended) {
-      await repository.setOpen(transaction, userId, current.series.id, true);
-    } else if (patch.open_ended === true && current.series == null) {
-      const step = next.repeat_every ?? "month";
-      if (!(await repository.setSeries(transaction, userId, id, randomUUID(), step, true))) throw alreadyRepeated();
-    } else if (patch.open_ended === false && current.series?.open_ended === true) {
-      const seriesId = current.series.id;
-      const after = (await repository.membersFrom(transaction, userId, seriesId, next.date))
-        .filter((member) => member.date > next.date || (member.date === next.date && member.id > id))
-        .map((member): [string | null, string] => [member.card_id, member.date]);
-      await checkFaturasOpen(transaction, userId, after);
-      await repository.deleteAfter(transaction, userId, seriesId, next.date, id);
-      await repository.setOpen(transaction, userId, seriesId, false);
-    }
-    if (next.repeat_months != null && current.series != null) {
-      await resize(transaction, userId, id, current.series.id, next.repeat_months, next);
-    } else if (next.repeat_months != null) {
-      if (cardId !== null) await checkCard(transaction, userId, cardId);
-      const seriesId = randomUUID();
-      const step = next.repeat_every ?? "month";
-      if (!(await repository.setSeries(transaction, userId, id, seriesId, step, false))) throw alreadyRepeated();
-      const copies = repeatDates(next.date, next.repeat_months, step);
-      await checkRoom(transaction, userId, copies.length);
-      await checkFaturaOpen(transaction, userId, cardId, copies);
-      const amounts = copies.map(() => next.amount);
-      await repository.insertCopies(transaction, userId, next, seriesId, step, copies, amounts);
-    }
-    await checkNeverNegative(transaction, userId, opening, today, before);
-    return savedEntry(transaction, userId, id);
+      // D28: an open series grows onto its card, which must still be live.
+      if (cardId !== null && patch.open_ended === true) await checkCard(transaction, userId, cardId);
+      if (patch.open_ended === true && current.series != null && !current.series.open_ended) {
+        await repository.setOpen(transaction, userId, current.series.id, true);
+      } else if (patch.open_ended === true && current.series == null) {
+        const step = next.repeat_every ?? "month";
+        if (!(await repository.setSeries(transaction, userId, id, randomUUID(), step, true))) throw alreadyRepeated();
+      } else if (patch.open_ended === false && current.series?.open_ended === true) {
+        const seriesId = current.series.id;
+        await repository.deleteAfter(transaction, userId, seriesId, next.date, id);
+        await repository.setOpen(transaction, userId, seriesId, false);
+      }
+      if (next.repeat_months != null && current.series != null) {
+        await resize(transaction, userId, id, current.series.id, next.repeat_months, next);
+      } else if (next.repeat_months != null) {
+        if (cardId !== null) await checkCard(transaction, userId, cardId);
+        const seriesId = randomUUID();
+        const step = next.repeat_every ?? "month";
+        if (!(await repository.setSeries(transaction, userId, id, seriesId, step, false))) throw alreadyRepeated();
+        const copies = repeatDates(next.date, next.repeat_months, step);
+        await checkRoom(transaction, userId, copies.length);
+        const amounts = copies.map(() => next.amount);
+        await repository.insertCopies(transaction, userId, next, seriesId, step, copies, amounts);
+      }
+      await checkNeverNegative(transaction, userId, opening, today, before);
+      return savedEntry(transaction, userId, id);
+    });
   });
 
 /** D33 */
@@ -463,18 +442,16 @@ export const deleteTransaction = async (db: Database, userId: string, id: string
       reach === null
         ? [{ id, date: current.date, card_id: current.card_id }]
         : await repository.membersFrom(transaction, userId, reach.seriesId, reach.from);
-    await checkFaturasOpen(
-      transaction,
-      userId,
-      members.map((member): [string | null, string] => [member.card_id, member.date]),
-    );
-    if (reach === null) {
-      await repository.skipPaidMonths(transaction, userId, { id });
-      await repository.deleteEntry(transaction, userId, id);
-    } else {
-      await repository.deleteFollowing(transaction, userId, reach.seriesId, reach.from);
-      await repository.setOpen(transaction, userId, reach.seriesId, false);
-    }
+    const cards = [current.recurring_bill_id, ...members.map((member) => member.card_id)];
+    await keepPaidInFull(transaction, userId, cards, opening, today, async () => {
+      if (reach === null) {
+        await repository.skipPaidMonths(transaction, userId, { id }, today);
+        await repository.deleteEntry(transaction, userId, id);
+      } else {
+        await repository.deleteFollowing(transaction, userId, reach.seriesId, reach.from);
+        await repository.setOpen(transaction, userId, reach.seriesId, false);
+      }
+    });
     await checkNeverNegative(transaction, userId, opening, today, before);
   });
 };

@@ -1,15 +1,16 @@
 import { addMonths, firstOf, horizonEnd, latest, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import type { Database } from "../../shared/db/client.ts";
+import { billMonths, cardsFrom, faturas } from "../../shared/db/faturas.ts";
 import { AppError, checkNote } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { categorySums, spending } from "../reports/service.ts";
 import { getSettings } from "../settings/service.ts";
 import { extendOpenSeries, listEntries, openUntil } from "../transactions/service.ts";
-import { cardFatura, cardsFrom, checkOpening, FATURAS_AHEAD, faturas, forecast, monthView } from "./domain.ts";
+import { cardFatura, checkOpening, FATURAS_AHEAD, forecast, monthView } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { CardFatura, Forecast, MonthRange, MonthView, UpdateMonthNote } from "./schemas.ts";
 
-export { autoPaid, type BillMonth, billMonths, type MonthBill, nextDue } from "./domain.ts";
+export { autoPaid, type MonthBill, nextDue } from "./domain.ts";
 export { billMonthRows, monthBills, payments, saved } from "./repository.ts";
 
 export const MAX_RANGE_MONTHS = 24;
@@ -72,7 +73,8 @@ export const getFatura = async (
 ): Promise<CardFatura> => {
   const month = parseMonth(monthText);
   const last = monthEnd(addMonths(month, FATURAS_AHEAD));
-  await extendOpenSeries(db, userId, openUntil(todaySaoPaulo(), last));
+  const today = todaySaoPaulo();
+  await extendOpenSeries(db, userId, openUntil(today, last));
   const opening = (await getSettings(db, userId)).opening_date;
   checkOpening(month, opening);
   const bills = await repository.monthBills(db, userId);
@@ -80,8 +82,10 @@ export const getFatura = async (
   if (card === undefined) throw AppError.notFound();
   const sums = await repository.daySums(db, userId, opening, last, cardsFrom(opening));
   const payments = await repository.payments(db, userId, firstOf(opening), last);
+  const overrides = billMonths(await repository.billMonthRows(db, userId, firstOf(opening), last));
   const entries = await listEntries(db, userId, addMonths(month, -2), monthEnd(month), null, cardId);
-  return cardFatura(card, month, faturas(bills, sums, payments), payments, entries);
+  const all = faturas([card], sums, payments, overrides, opening, today);
+  return cardFatura(card, month, all, payments, entries);
 };
 
 /** D16: the same reads whatever the horizon, after D36 growth. */
