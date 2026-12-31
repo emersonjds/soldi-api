@@ -1,9 +1,9 @@
 import { dueDate, firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
-import { billEnded, faturaPaid, paidIn } from "../../shared/db/cards.ts";
+import { billEnded, paidIn } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkNeverNegative, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { entryRoom, insertAutoPayments } from "../../shared/db/entries.ts";
-import { billMonths, cardLedger, settledFaturas } from "../../shared/db/faturas.ts";
+import { billMonths, cardLedger, keepPaidInFull, settledFaturas } from "../../shared/db/faturas.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError } from "../../shared/http/problem.ts";
 import { byText } from "../../shared/text/text.ts";
@@ -154,7 +154,7 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
   db.transaction(async (transaction) => {
     const current = found(await repository.findBill(transaction, userId, id));
     // D58: settings before entries, as `payBill`; the paid months below then include any payment in flight.
-    await lockSettings(transaction, userId);
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     await lockEntries(transaction, userId);
     // D28: a conta fixa never turns into a card, so its past payments keep their meaning.
     if (current.closing_day === null && patch.closing_day != null) {
@@ -191,13 +191,6 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
     }
     const today = todaySaoPaulo();
     const thisMonth = firstOf(today);
-    if (
-      current.closing_day !== null &&
-      next.closing_day !== current.closing_day &&
-      (await repository.paidSince(transaction, userId, id, thisMonth))
-    ) {
-      throw faturaPaid();
-    }
     if (plan.kind === "set") {
       checkPlan(plan.installments, plan.lastMonth, thisMonth);
       const paid = await repository.lastPaid(transaction, userId, id);
@@ -225,7 +218,10 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
       if (ended) await checkBillKind(transaction, userId, categoryId);
       [lastMonth, restart] = [null, ended];
     }
-    const updated = found(await repository.updateBill(transaction, userId, id, next, lastMonth, restart));
+    const regroups = next.closing_day !== current.closing_day || next.due_day !== current.due_day;
+    const updated = await keepPaidInFull(transaction, userId, regroups ? [id] : [], opening, today, async () =>
+      found(await repository.updateBill(transaction, userId, id, next, lastMonth, restart)),
+    );
     const due = dueDate(thisMonth, updated.due_day);
     if (dueDate(thisMonth, current.due_day) > today && due <= today) {
       await repository.rewind(transaction, userId, id, due);
@@ -272,7 +268,9 @@ export const payBill = (
     const opening = await checkOpening(transaction, userId, entry.date);
     if (paidMonth < firstOf(opening)) throw beforeOpening();
     await checkRoom(transaction, userId, 1);
-    const paidId = await insertEntry(transaction, userId, entry, null, null, bill.id, null, paidMonth).catch(paidOnce);
+    const paidId = await keepPaidInFull(transaction, userId, [bill.id], opening, todaySaoPaulo(), () =>
+      insertEntry(transaction, userId, entry, null, null, bill.id, null, paidMonth).catch(paidOnce),
+    );
     return found(await findEntry(transaction, userId, paidId));
   });
 };
@@ -332,9 +330,11 @@ export const unpayBill = async (db: Database, userId: string, id: string, monthT
     const today = todaySaoPaulo();
     const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
-    await repository.clearSkip(transaction, userId, id, first);
-    await skipPaidMonths(transaction, userId, { billId: id, month: first }, today);
-    if (!(await deletePayment(transaction, userId, id, first))) throw AppError.notFound();
+    await keepPaidInFull(transaction, userId, [id], opening, today, async () => {
+      await repository.clearSkip(transaction, userId, id, first);
+      await skipPaidMonths(transaction, userId, { billId: id, month: first }, today);
+      if (!(await deletePayment(transaction, userId, id, first))) throw AppError.notFound();
+    });
     await checkNeverNegative(transaction, userId, opening, today, before);
   });
 };
@@ -379,9 +379,12 @@ export const setBillMonth = async (
 export const restoreBillMonth = async (db: Database, userId: string, id: string, monthText: string): Promise<void> => {
   const month = parseMonth(monthText);
   await db.transaction(async (transaction) => {
+    const { opening_date: opening } = await lockSettings(transaction, userId);
     await lockEntries(transaction, userId);
     const bill = found(await repository.findBill(transaction, userId, id));
-    await repository.deleteMonth(transaction, userId, id, month);
+    await keepPaidInFull(transaction, userId, [id], opening, todaySaoPaulo(), () =>
+      repository.deleteMonth(transaction, userId, id, month),
+    );
     await settleIfDueToday(transaction, userId, bill, month);
   });
 };
