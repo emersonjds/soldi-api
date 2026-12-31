@@ -138,11 +138,18 @@ const spend = (date: string, cardId: number, amount: string): DaySum => ({
   card_id: uuid(cardId),
 });
 
-const payment = (billId: number, transaction: number, amount: string, date: string): Payment => ({
+const payment = (
+  billId: number,
+  transaction: number,
+  amount: string,
+  date: string,
+  month = firstOf(date),
+): Payment => ({
   bill_id: uuid(billId),
   transaction_id: uuid(transaction),
   amount,
   date,
+  month,
 });
 
 const faturaRows = (month: MonthView) =>
@@ -374,6 +381,7 @@ describe("months domain: bills", () => {
         amount: "2259.56",
         due_date: "2026-11-05",
         paid: false,
+        payment_date: null,
         transaction_id: null,
         overdue: false,
         lands_on: "2026-11-05",
@@ -794,6 +802,116 @@ describe("months domain: bills", () => {
     ]);
     expect(day(month, 4).projected_balance).toBe("600.00");
     expect(month.projected_balance).toBe("500.00");
+  });
+});
+
+describe("months domain: the paid month (SOL-290)", () => {
+  const opening = () => settings("1000", "2026-12-01");
+  const luz = (): MonthBill => ({ ...bill(1, "Luz", "100", 28), variable: true });
+  const paidInJanuary = () => [sum("2027-01-04", "bill", "100")];
+  const forDecember = () => [payment(1, 9, "100", "2027-01-04", "2026-12-01")];
+  const luzIn = (month: string, today: string) =>
+    withBills(month, opening(), paidInJanuary(), [luz()], forDecember(), today);
+  const settledRows = (month: MonthView) =>
+    month.bills_of_month.map((row) => [row.due_date, row.paid, row.payment_date, row.overdue, row.lands_on]);
+  const decemberRow = ["2026-12-28", true, "2027-01-04", false, null];
+
+  it("sol290_a_payment_settles_its_paid_month_and_drops_on_its_date", () => {
+    const december = luzIn("2026-12", "2026-12-30");
+    const january = luzIn("2027-01", "2026-12-30");
+
+    expect(december.balance_today).toBe("1000.00");
+    expect(december.projected_balance).toBe("1000.00");
+    expect(settledRows(december)).toEqual([decemberRow]);
+    expect(["2027-01-03", "2027-01-04", "2027-01-28"].map((date) => projected(january, date)[0])).toEqual([
+      "1000.00",
+      "900.00",
+      "800.00",
+    ]);
+    expect(settledRows(january)).toEqual([["2027-01-28", false, null, false, "2027-01-28"]]);
+  });
+
+  it("sol290_the_forecast_drops_once_on_the_payments_date", () => {
+    const year = forecast({
+      settings: opening(),
+      sums: paidInJanuary(),
+      bills: [luz()],
+      billMonths: [],
+      payments: forDecember(),
+      today: "2026-12-30",
+    });
+
+    expect(["2026-12-30", "2027-01-03", "2027-01-04", "2027-01-28"].map((date) => at(year, date)[0])).toEqual([
+      "1000.00",
+      "1000.00",
+      "900.00",
+      "800.00",
+    ]);
+  });
+
+  it("sol290_the_current_month_lists_an_earlier_month_paid_ahead_until_its_date", () => {
+    const januaryRow = ["2027-01-28", false, null, false, "2027-01-28"];
+    const before = luzIn("2027-01", "2027-01-02");
+    const onTheDate = luzIn("2027-01", "2027-01-04");
+
+    expect(before.balance_today).toBe("1000.00");
+    expect(settledRows(before)).toEqual([decemberRow, januaryRow]);
+    expect(before.bills_of_month[0]).toMatchObject({ amount: "100.00", transaction_id: uuid(9) });
+    expect(settledRows(luzIn("2026-12", "2027-01-02"))).toEqual([decemberRow]);
+    expect(onTheDate.balance_today).toBe("900.00");
+    expect(settledRows(onTheDate)).toEqual([januaryRow]);
+  });
+
+  it("sol290_an_early_payment_settles_the_next_month_and_leaves_this_one_open", () => {
+    const early = (month: string) =>
+      withBills(
+        month,
+        opening(),
+        [sum("2026-12-30", "bill", "100")],
+        [luz()],
+        [payment(1, 9, "100", "2026-12-30", "2027-01-01")],
+        "2026-12-30",
+      );
+
+    expect(early("2026-12").balance_today).toBe("900.00");
+    expect(settledRows(early("2026-12"))).toEqual([["2026-12-28", false, null, true, "2026-12-30"]]);
+    expect(settledRows(early("2027-01"))).toEqual([["2027-01-28", true, "2026-12-30", false, null]]);
+  });
+
+  it("sol290_a_partial_fatura_paid_next_month_carries_once", () => {
+    const porto = card(1, "Porto", 3, 10);
+    const sums = [spend("2026-11-10", 1, "500"), sum("2027-01-04", "bill", "300")];
+    const payments = [payment(1, 9, "300", "2027-01-04", "2026-12-01")];
+    const all = faturas([porto], sums, payments);
+    const december = cardFatura(porto, "2026-12-01", all, payments, []);
+    const january = cardFatura(porto, "2027-01-01", all, payments, []);
+    const month = withBills("2027-01", settings("1000", "2026-11-01"), sums, [porto], payments, "2027-01-05");
+
+    expect([december.total, december.carried, december.paid]).toEqual(["500.00", "0.00", "300.00"]);
+    expect([january.total, january.carried, january.paid]).toEqual(["200.00", "200.00", "0.00"]);
+    expect(faturaRows(month)).toEqual([["Porto", "200.00", "2027-01-10", true, false, false]]);
+    expect(month.projected_balance).toBe("500.00");
+  });
+
+  it("sol290_a_payment_wins_over_a_skipped_month", () => {
+    const december = withMonths(
+      "2026-12",
+      opening(),
+      paidInJanuary(),
+      [luz()],
+      [skipped(1, "2026-12-01")],
+      forDecember(),
+      "2026-12-30",
+    );
+
+    expect(december.bills_of_month).toMatchObject([{ paid: true, skipped: false }]);
+  });
+
+  it("sol290_the_parcela_is_the_paid_months", () => {
+    const plan = { ...luz(), last_month: "2027-02-01", installments: 3 };
+    const january = withBills("2027-01", opening(), paidInJanuary(), [plan], forDecember(), "2027-01-02");
+
+    expect(january.bills_of_month.map((row) => row.installment)).toEqual([1, 2]);
   });
 });
 
@@ -1347,7 +1465,7 @@ describe("months domain: auto-pay (D55)", () => {
   it("sol197_next_due_is_the_first_owed_due_after_today_with_that_months_amount", () => {
     const rent = fixed("1500", 31);
     const next = (owing: MonthBill, overrides: BillMonth[] = []) =>
-      nextDue(owing, billMonths(overrides), "2026-01-01", "2027-01-31");
+      nextDue(owing, billMonths(overrides), [], "2026-01-01", "2027-01-31");
 
     expect(next(rent)).toEqual({ date: "2027-02-28", amount: "1500.00" });
     expect(next(rent, [skipped(0, "2027-02-01"), adjusted(0, "2027-03-01", "900")])).toEqual({
@@ -1365,6 +1483,24 @@ describe("months domain: auto-pay (D55)", () => {
     });
     expect(next({ ...rent, last_month: "2027-01-01" })).toBeNull();
     expect(next(card(0, "Nubank", 3, 10))).toBeNull();
+  });
+
+  it("sol290_next_due_skips_a_paid_month_and_shows_a_scheduled_payment_on_its_date", () => {
+    const rent = fixed("1500", 28);
+    const next = (payments: Payment[], owing: MonthBill = rent) =>
+      nextDue(owing, billMonths([]), payments, "2026-01-01", "2027-01-31");
+    const early = payment(0, 1, "1400.00", "2027-01-30", "2027-02-01");
+
+    expect(next([early])).toEqual({ date: "2027-03-28", amount: "1500.00" });
+    expect(next([payment(1, 1, "9.00", "2027-02-05")])).toEqual({ date: "2027-02-28", amount: "1500.00" });
+    const later = payment(0, 2, "1300.00", "2027-02-20", "2027-01-01");
+    const sooner = payment(0, 3, "1200.00", "2027-02-04", "2026-12-01");
+    expect(next([later, sooner])).toEqual({ date: "2027-02-04", amount: "1200.00" });
+    expect(next([payment(0, 2, "1300.00", "2027-03-02", "2027-01-01")])).toEqual({
+      date: "2027-02-28",
+      amount: "1500.00",
+    });
+    expect(next([later], { ...rent, last_month: "2027-01-01" })).toEqual({ date: "2027-02-20", amount: "1300.00" });
   });
 
   it("d55_the_watermark_day_itself_is_never_paid_again", () => {

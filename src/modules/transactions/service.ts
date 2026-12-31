@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
-import { cardIsLive, checkFaturaOpen, datesBeforePaidFatura } from "../../shared/db/cards.ts";
+import { firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
+import { billEnded, billLastMonth, cardIsLive, checkFaturaOpen, datesBeforePaidFatura } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkGuardarDate, checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
@@ -20,6 +20,7 @@ import {
   checkRepeatable,
   checkSeriesLength,
   copyOf,
+  editedMonth,
   growthDates,
   installmentAmounts,
   MAX_ENTRIES,
@@ -143,8 +144,24 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
 /** Under the settings row lock the D58 checks share. */
 export const checkOpening = async (db: Executor, userId: string, date: string): Promise<string> => {
   const { opening_date: opening } = await lockSettings(db, userId);
-  if (date < opening) throw AppError.rule("before-opening-date", "The date is before the opening date.");
+  if (date < opening) throw beforeOpening();
   return opening;
+};
+
+export const beforeOpening = (): AppError =>
+  AppError.rule("before-opening-date", "The date is before the opening date.");
+
+/** SOL-290: the month an edit moves a payment to. */
+const checkPaidMonth = async (
+  db: Executor,
+  userId: string,
+  billId: string,
+  month: string,
+  opening: string,
+): Promise<void> => {
+  if (month < firstOf(opening)) throw beforeOpening();
+  const lastMonth = await billLastMonth(db, userId, billId);
+  if (lastMonth !== null && month > lastMonth) throw billEnded();
 };
 
 /** D28 */
@@ -167,11 +184,14 @@ const reachOf = (scope: Scope, current: Transaction): Reach | null => {
 const fetchFrom = (scope: Scope, every: RepeatEvery, date: string): string =>
   scope === "all" ? SERIES_FLOOR : periodStart(every, date);
 
-/** Series lock first; SOL-102 refuses any archived-cofrinho member the scope reaches. */
+/** Series lock first, the settings lock for a bill payment (D58); SOL-102 refuses any archived-cofrinho member the scope reaches. */
 const lockedEntry = async (db: Executor, userId: string, id: string, scope: Scope): Promise<Transaction> => {
   let current = await repository.findEntry(db, userId, id);
   if (current?.series != null) {
     await repository.lockSeries(db, current.series.id);
+    current = await repository.findEntry(db, userId, id);
+  } else if (current?.recurring_bill_id != null) {
+    await lockSettings(db, userId);
     current = await repository.findEntry(db, userId, id);
   }
   if (current === undefined) throw AppError.notFound();
@@ -324,8 +344,13 @@ export const updateTransaction = (
     const moves = reach !== null && next.date !== current.date;
     if (moves) checkMove(every, current.date, next.date);
     const opening = await checkOpening(transaction, userId, next.date);
+    const paidMonth = editedMonth(current, next.date, patch.bill_month);
+    if (current.recurring_bill_id !== null && paidMonth !== null && paidMonth.slice(0, 7) !== current.bill_month) {
+      await checkPaidMonth(transaction, userId, current.recurring_bill_id, paidMonth, opening);
+    }
     if (current.cofrinho_id !== null) checkResgateDate(next.date, today);
-    if (current.series === null) await checkOneOffGuardar(transaction, userId, category, next.date, today);
+    if (current.series === null && current.recurring_bill_id === null)
+      await checkOneOffGuardar(transaction, userId, category, next.date, today);
     let members: repository.Member[] = [{ id, date: current.date, card_id: current.card_id }];
     if (reach !== null) {
       const from = moves ? fetchFrom(scope, every, current.date) : reach.from;
@@ -355,7 +380,7 @@ export const updateTransaction = (
     });
     await checkFaturasOpen(transaction, userId, spends);
     const before = await lowestDays(transaction, userId, opening, today);
-    const updated = await repository.updateEntry(transaction, userId, id, next).catch(paidOnce);
+    const updated = await repository.updateEntry(transaction, userId, id, next, paidMonth).catch(paidOnce);
     if (!updated) throw AppError.notFound();
     if (reach !== null) {
       const amount = amountChanges ? next.amount : null;

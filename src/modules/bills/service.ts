@@ -1,5 +1,5 @@
 import { firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
-import { faturaPaid, paidIn } from "../../shared/db/cards.ts";
+import { billEnded, faturaPaid, paidIn } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkNeverNegative, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
@@ -10,6 +10,7 @@ import { autoPaid, billMonthRows, billMonths, monthBills } from "../months/servi
 import { lockSettings } from "../settings/service.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import {
+  beforeOpening,
   cannotBecomeBill,
   checkConvertible,
   checkEntry,
@@ -29,16 +30,7 @@ import {
   seriesBlockers,
   seriesSharedMonth,
 } from "../transactions/service.ts";
-import {
-  billEnded,
-  check,
-  checkBillRoom,
-  checkMonth,
-  checkOccurrence,
-  checkPlan,
-  planPatch,
-  stopMonth,
-} from "./domain.ts";
+import { check, checkBillRoom, checkMonth, checkOccurrence, checkPlan, planPatch, stopMonth } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Bill, CreateBill, PayBill, SetBillMonth, UpdateBill } from "./schemas.ts";
 
@@ -208,7 +200,7 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
     if (plan.kind === "set") {
       checkPlan(plan.installments, plan.lastMonth, thisMonth);
       const paid = await repository.lastPaid(transaction, userId, id);
-      if (paid !== null && plan.lastMonth < firstOf(paid)) {
+      if (paid !== null && plan.lastMonth < paid) {
         throw AppError.invalid("last_month", "must keep the paid months");
       }
     }
@@ -270,13 +262,11 @@ export const payBill = (
       open_ended: false,
       card_id: null,
     });
-    if (month !== null && (entry.date < month || entry.date > monthEnd(month))) {
-      throw AppError.invalid("date", "must be in the month");
-    }
     if (bill.last_month !== null && paidMonth > bill.last_month) throw billEnded();
-    await checkOpening(transaction, userId, entry.date);
+    const opening = await checkOpening(transaction, userId, entry.date);
+    if (paidMonth < firstOf(opening)) throw beforeOpening();
     await checkRoom(transaction, userId, 1);
-    const paidId = await insertEntry(transaction, userId, entry, null, null, bill.id).catch(paidOnce);
+    const paidId = await insertEntry(transaction, userId, entry, null, null, bill.id, null, paidMonth).catch(paidOnce);
     return found(await findEntry(transaction, userId, paidId));
   });
 };
@@ -323,7 +313,7 @@ export const unpayBill = async (db: Database, userId: string, id: string, monthT
     const today = todaySaoPaulo();
     const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
-    if (!(await deletePayment(transaction, userId, id, first, monthEnd(first)))) throw AppError.notFound();
+    if (!(await deletePayment(transaction, userId, id, first))) throw AppError.notFound();
     await checkNeverNegative(transaction, userId, opening, today, before);
   });
 };
