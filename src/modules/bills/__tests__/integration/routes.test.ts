@@ -1807,6 +1807,22 @@ describe("bill months (D56)", () => {
     expect(await monthRows(bill)).toHaveLength(1);
   });
 
+  it.each([
+    ["2300.00", [[nextMonth(), "2300.00", false]]],
+    [null, []],
+  ])("sol294_nao_paguei_after_a_deleted_payment_owes_the_month_again_with_own_amount_%s", async (amount, kept) => {
+    const [ana, bill] = await anaWithRent();
+    await setMonthRow(bill, nextMonth(), amount, true);
+    const uri = `${payUri(bill)}?month=${monthText(nextMonth())}`;
+    expect((await ana.post(uri, { date: today() })).status).toBe(201);
+
+    expect((await ana.delete(uri)).status).toBe(204);
+
+    expect(await monthRows(bill)).toEqual(kept);
+    const [row] = rowsOf(await monthView(ana, nextMonth()));
+    expect([row?.skipped, row?.paid]).toEqual([false, false]);
+  });
+
   it("sol294_a_period_delete_skips_the_months_paid_in_it", async () => {
     const [ana, bill] = await anaWithRent();
     await setAutoPaidThrough(today());
