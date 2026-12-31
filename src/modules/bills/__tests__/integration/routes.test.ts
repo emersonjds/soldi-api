@@ -2263,6 +2263,23 @@ describe("settlement on the due day (SOL-295)", () => {
     expect(await saldo(ana)).toBe("200.00");
   });
 
+  it("sol295_new_days_that_put_a_deleted_fatura_ahead_of_today_charge_nothing", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-08", "500");
+    await buy(ana, card, "2026-12-06", "400");
+    onDay("2026-12-20");
+    await ana.get(BILLS);
+    await excluir(ana, card, DECEMBER);
+
+    expect((await ana.patch(billUri(card), { due_day: 25, closing_day: 10 })).status).toBe(200);
+
+    expect(await paymentsOf(card)).toEqual([]);
+    expect(await faturaTotal(ana, card, "2027-01-01")).toBe("900.00");
+    onDay("2027-01-25");
+    expect(await saldo(ana)).toBe("100.00");
+  });
+
   it("sol295_a_payments_new_date_keeps_its_month", async () => {
     const ana = await openedOn(NOVEMBER);
     const light = await luz(ana);
