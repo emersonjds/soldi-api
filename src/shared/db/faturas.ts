@@ -213,7 +213,7 @@ const changesDays = (before: CardLedger, after: CardLedger): boolean => {
   );
 };
 
-/** SOL-295 R10: what the faturas due by `today`, under the old days and the new, left unpaid for the next one. */
+/** SOL-295 R10: what the faturas due by `today` on any of `dueDays` leave unpaid for the next one. */
 const carriedPast = (
   ledger: CardLedger,
   dueDays: number[],
@@ -282,8 +282,9 @@ export const follow = async (
     const kept = full.filter(({ key }) => settled.has(key));
     const freed = above.map(({ key, payment }) => new Money(payment.amount).minus(zeroOr(totals, key)));
     const held = [...kept.map(({ was }) => was), ...freed].reduce((sum, amount) => sum.plus(amount), new Money(0));
-    const dueDays = [...before.cards, ...after.cards].map((card) => card.due_day);
-    const unpaid = carriedPast(before, dueDays, opening, today).minus(
+    const dueDays = after.cards.map((card) => card.due_day);
+    const allDueDays = [...before.cards.map((card) => card.due_day), ...dueDays];
+    const unpaid = carriedPast(before, allDueDays, opening, today).minus(
       carriedPast(after, dueDays, opening, today, (key) => settled.has(key)),
     );
     followed = regrouped(kept, totals, today, held, unpaid);
