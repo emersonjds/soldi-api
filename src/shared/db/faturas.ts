@@ -1,7 +1,7 @@
 import { Decimal } from "decimal.js";
 import { sql } from "drizzle-orm";
 
-import { addMonths, dueDate, faturaDue, firstOf } from "../calendar/calendar.ts";
+import { addMonths, dueDate, faturaDue, firstOf, monthOf, utcDay, yearOf } from "../calendar/calendar.ts";
 import { Money } from "../money/money.ts";
 import { paidMonth } from "./cards.ts";
 import type { Executor } from "./client.ts";
@@ -213,7 +213,7 @@ const changesDays = (before: CardLedger, after: CardLedger): boolean => {
   );
 };
 
-/** SOL-295 R10: what the faturas due by `today` on any of `dueDays` leave unpaid for the next one. */
+/** SOL-295 R10: what the faturas due by `today` on any of `dueDays` leave unpaid for the next one. One due today and unpaid counts: it carries tomorrow. */
 const carriedPast = (
   ledger: CardLedger,
   dueDays: number[],
@@ -223,8 +223,9 @@ const carriedPast = (
 ): Decimal => {
   const thisMonth = firstOf(today);
   const next = dueDays.every((dueDay) => dueDate(thisMonth, dueDay) > today) ? thisMonth : addMonths(thisMonth, 1);
-  const totals = totalsOf(ledger, opening, today, full);
-  const purchases = totalsOf(ledger, opening, today, () => true);
+  const tomorrow = utcDay(yearOf(today), monthOf(today), Number(today.slice(8)) + 1);
+  const totals = totalsOf(ledger, opening, tomorrow, full);
+  const purchases = totalsOf(ledger, opening, tomorrow, () => true);
   return ledger.cards.reduce((sum, { id }) => {
     const key = monthKey(id, next);
     return sum.plus(zeroOr(totals, key)).minus(zeroOr(purchases, key));
@@ -305,7 +306,9 @@ export const follow = async (
       charged.map(({ key }) => zeroOr(followed, key).toFixed(2)),
     );
   }
-  const carries = booked.length > charged.length;
+  const carries = full.some(
+    ({ key, date }) => settled.has(key) && date <= today && zeroOr(followed, key).lt(zeroOr(totals, key)),
+  );
   const stale = [...after.overrides].flatMap(([key, month]) =>
     !carries && month.skipped && zeroOr(totals, key).isZero() ? [month] : [],
   );

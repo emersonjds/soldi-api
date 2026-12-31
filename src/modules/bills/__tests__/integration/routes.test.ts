@@ -2280,6 +2280,74 @@ describe("settlement on the due day (SOL-295)", () => {
     expect(await saldo(ana)).toBe("100.00");
   });
 
+  it.each([{ today: "2027-01-03" }, { today: "2027-01-04" }])(
+    "sol295_closing_days_never_charge_the_rest_of_a_lowered_payment_on_$today",
+    async ({ today }) => {
+      const ana = await openedOn(NOVEMBER);
+      const card = await create(ana, { name: "C6", due_day: 3, closing_day: 20 });
+      await buy(ana, card, "2026-11-22", "500");
+      onDay("2027-01-03");
+      expect(await saldo(ana)).toBe("500.00");
+      onDay(today);
+      const paid = (await month(ana, "2027-01")).find((row) => row.recurring_bill_id === card.id);
+      expect((await ana.patch(entryUri(paid ?? {}), { amount: "100" })).status).toBe(200);
+      expect(await saldo(ana)).toBe("900.00");
+
+      const balances: unknown[] = [];
+      for (const closingDay of [25, 20, 25]) {
+        expect((await ana.patch(billUri(card), { closing_day: closingDay })).status).toBe(200);
+        balances.push(await saldo(ana));
+      }
+
+      expect(balances).toEqual(["900.00", "1000.00", "1000.00"]);
+      onDay("2027-02-03");
+      expect(await saldo(ana)).toBe("500.00");
+    },
+  );
+
+  it.each([{ today: "2027-01-03" }, { today: "2027-01-04" }])(
+    "sol295_new_days_never_charge_a_deleted_fatura_to_a_paid_month_on_$today",
+    async ({ today }) => {
+      const ana = await openedOn(NOVEMBER);
+      const card = await create(ana, { name: "C6", due_day: 3, closing_day: 20 });
+      await buy(ana, card, "2026-11-08", "20");
+      await buy(ana, card, "2026-11-21", "80");
+      onDay("2027-01-03");
+      expect(await saldo(ana)).toBe("900.00");
+      onDay(today);
+      await excluir(ana, card, "2027-01-01");
+
+      for (const days of [
+        { closing_day: 1 },
+        { closing_day: 20 },
+        { closing_day: 28 },
+        { due_day: 10 },
+        { due_day: 3 },
+      ]) {
+        expect((await ana.patch(billUri(card), days)).status).toBe(200);
+        expect(await saldo(ana), JSON.stringify(days)).toBe("980.00");
+        expect(await paymentsOf(card)).toEqual([["2026-12-03", "20.00"]]);
+      }
+      onDay("2027-02-03");
+      expect(await saldo(ana)).toBe("900.00");
+    },
+  );
+
+  it.each([
+    { days: { closing_day: 10 }, paidOn: "2026-11-15" },
+    { days: { due_day: 14 }, paidOn: "2026-12-15" },
+  ])("sol295_an_untouched_fatura_due_today_settles_before_new_days_$days", async ({ days, paidOn: settledOn }) => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-08", "500");
+    onDay("2026-12-15");
+
+    expect((await ana.patch(billUri(card), days)).status).toBe(200);
+
+    expect(await saldo(ana)).toBe("500.00");
+    expect(await paymentsOf(card)).toEqual([[settledOn, "500.00"]]);
+  });
+
   it("sol295_a_payments_new_date_keeps_its_month", async () => {
     const ana = await openedOn(NOVEMBER);
     const light = await luz(ana);
