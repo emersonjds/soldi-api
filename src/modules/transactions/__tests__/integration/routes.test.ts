@@ -294,6 +294,17 @@ describe("transactions routes", () => {
     expect(await wipe(ana, "2026-11")).toBe(0);
   });
 
+  it("sol294_deleting_a_fatura_payment_leaves_the_fatura_owed", async () => {
+    const ana = await opened("ana@example.com");
+    const card = await insertCard(await categoryId(ana, "Cartão"), "Porto");
+    const payment = await insertPayment(card, "2026-11-10", "100");
+
+    expect((await ana.delete(uri({ id: payment }))).status).toBe(204);
+
+    const { rows } = await db().execute(sql`SELECT 1 FROM bill_months WHERE bill_id = ${card}::uuid`);
+    expect(rows).toEqual([]);
+  });
+
   it("sol30_a_year_spans_january_to_december_and_all_takes_every_date", async () => {
     const ana = await opened("ana@example.com", "2025-12-31");
     const bia = await opened("bia@example.com");
