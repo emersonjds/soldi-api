@@ -286,6 +286,28 @@ describe("GET /api/reports/categories", () => {
   });
 });
 
+describe("a bill paid in another month (SOL-290)", () => {
+  it("sol290_month_totals_and_reports_count_a_payment_on_its_date", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "1000", "2026-12-01");
+    const { body: bill } = await ana.post("/api/bills", {
+      name: "Luz",
+      amount: "100",
+      due_day: 28,
+      variable: true,
+      category_id: await categoryId(ana, "Aluguel"),
+    });
+    await pay(ana, String(bill.id), "2026-12", { date: "2027-01-04" });
+    const spent = async (month: string) => {
+      const { totals } = (await ana.get(`/api/months/${month}`)).body;
+      return [(totals as Row).spent, (await report(ana, month)).spent_total];
+    };
+
+    expect(await spent("2026-12")).toEqual(["0.00", "0.00"]);
+    expect(await spent("2027-01")).toEqual(["100.00", "100.00"]);
+  });
+});
+
 describe("GET /api/reports/savings", () => {
   it("the_savings_year_matches_each_month_view_and_only_the_callers_entries", async () => {
     const ana = await anotherUser("ana@example.com");

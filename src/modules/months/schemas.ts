@@ -40,6 +40,7 @@ const billOfMonthSchema = z.object({
   amount: z.string(),
   due_date: calendarDate,
   paid: z.boolean(),
+  payment_date: calendarDate.nullable(),
   transaction_id: uuid.nullable(),
   overdue: z.boolean(),
   lands_on: calendarDate.nullable(),
@@ -83,7 +84,7 @@ export const monthViewResponse = z
     ...monthViewFields,
     bills_of_month: z.array(
       billOfMonthSchema
-        .partial({ transaction_id: true, lands_on: true, installment: true, installments: true })
+        .partial({ payment_date: true, transaction_id: true, lands_on: true, installment: true, installments: true })
         .meta({ id: "BillOfMonth" }),
     ),
     savings: savingsSchema.partial({ rate_pct: true }).meta({ id: "MonthSavings" }),

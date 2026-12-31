@@ -80,8 +80,6 @@ export const checkBillRoom = (held: number, adding: number): void => {
   }
 };
 
-export const billEnded = (): AppError => AppError.rule("bill-ended", "This bill ended before that month.");
-
 /** D56: neither is `DELETE`. */
 export const checkMonth = (input: SetBillMonth): SetBillMonth => {
   if (input.amount == null) {
