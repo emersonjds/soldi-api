@@ -2,9 +2,10 @@ import { sql } from "drizzle-orm";
 
 import { paidMonth } from "../../shared/db/cards.ts";
 import type { Executor } from "../../shared/db/client.ts";
+import type { BillMonth, Payment } from "../../shared/db/faturas.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import { byName, byText } from "../../shared/text/text.ts";
-import type { BillMonth, DaySum, MonthBill, Payment } from "./domain.ts";
+import type { DaySum, MonthBill } from "./domain.ts";
 
 /** A card's spends from `cardsFrom` (D28). */
 export const daySums = async (
