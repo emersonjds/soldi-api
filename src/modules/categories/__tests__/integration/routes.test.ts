@@ -828,6 +828,19 @@ describe("categories routes", () => {
     expect(luz.status, JSON.stringify(luz.body)).toBe(200);
   });
 
+  it("sol295_an_archived_card_keeps_its_category_from_becoming_daily", async () => {
+    const user = await anotherUser("ana@example.com");
+    const group = idOf((await create(user, { name: "Crédito", kind: "bill" })).body);
+    const card = await insertBill(group, "C6");
+    await db().execute(sql`
+      UPDATE recurring_bills SET amount = NULL, closing_day = 3, archived_at = now() WHERE id = ${card}::uuid`);
+
+    const refused = await changeKind(user, group, "daily");
+
+    expect(refused.status).toBe(422);
+    expect(slug(refused.body)).toBe("category-has-bills");
+  });
+
   it("savings_and_income_keep_their_kind_and_a_subcategory_changes_its_own", async () => {
     const user = await anotherUser("ana@example.com");
     const economia = await categoryId(user, "Economia");
