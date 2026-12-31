@@ -2039,6 +2039,44 @@ describe("the paid month (SOL-290)", () => {
     expect((await monthView(ana, nextMonth())).projected_balance).toBe("900.00");
   });
 
+  it("sol290_two_edits_of_a_payment_at_once_keep_both_changes", async () => {
+    const [ana, bill] = await openedWithLuz(thisMonth());
+    const paid = await paidMonth(ana, bill, thisMonth(), { date: today() });
+    const lock = await holdSettings(await userId(ana));
+    const month = ana.patch(entryUri(paid), { bill_month: monthText(nextMonth()) });
+    const amount = (async () => {
+      await waiting(1);
+      return ana.patch(entryUri(paid), { amount: "120" });
+    })();
+
+    const answers = await behind(lock, 2, Promise.all([month, amount]));
+
+    expect(answers.map(({ status }) => status)).toEqual([200, 200]);
+    expect(await paymentsOf(bill)).toEqual(paidOn([today()], "120.00"));
+    expect(await storedMonthOf(paid)).toBe(nextMonth());
+  });
+
+  it("sol290_a_month_paid_with_a_later_date_reads_paid_there_and_scheduled_in_the_current_month", async () => {
+    const [ana, bill] = await openedWithLuz(previousMonth());
+    await paidMonth(ana, bill, previousMonth(), { date: nextMonth() });
+    const due = `${monthText(previousMonth())}-28`;
+    const settled = { bill_id: bill.id, paid: true, overdue: false, payment_date: nextMonth() };
+
+    expect(await rowDue(ana, previousMonth(), due)).toMatchObject(settled);
+    expect(await rowDue(ana, thisMonth(), due)).toMatchObject(settled);
+    expect(await rowDue(ana, nextMonth(), due)).toEqual({});
+    expect((await monthView(ana, thisMonth())).balance_today).toBe("1000.00");
+  });
+
+  it("sol290_another_users_payment_is_not_found", async () => {
+    const [ana, bill] = await openedWithLuz(thisMonth());
+    const paid = await paidMonth(ana, bill, thisMonth(), { date: today() });
+    const bia = await anotherUser("bia@example.com");
+
+    expect((await bia.patch(entryUri(paid), { bill_month: monthText(nextMonth()) })).status).toBe(404);
+    expect(await storedMonthOf(paid)).toBeNull();
+  });
+
   it("sol290_a_fatura_paid_in_another_month_freezes_its_own_spends", async () => {
     const ana = await anotherUser("ana@example.com");
     await openAt(ana, "1000", "2026-11-01");

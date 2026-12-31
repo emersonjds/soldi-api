@@ -184,11 +184,14 @@ const reachOf = (scope: Scope, current: Transaction): Reach | null => {
 const fetchFrom = (scope: Scope, every: RepeatEvery, date: string): string =>
   scope === "all" ? SERIES_FLOOR : periodStart(every, date);
 
-/** Series lock first; SOL-102 refuses any archived-cofrinho member the scope reaches. */
+/** Series lock first, the settings lock for a bill payment (D58); SOL-102 refuses any archived-cofrinho member the scope reaches. */
 const lockedEntry = async (db: Executor, userId: string, id: string, scope: Scope): Promise<Transaction> => {
   let current = await repository.findEntry(db, userId, id);
   if (current?.series != null) {
     await repository.lockSeries(db, current.series.id);
+    current = await repository.findEntry(db, userId, id);
+  } else if (current?.recurring_bill_id != null) {
+    await lockSettings(db, userId);
     current = await repository.findEntry(db, userId, id);
   }
   if (current === undefined) throw AppError.notFound();
