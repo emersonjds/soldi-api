@@ -1487,7 +1487,7 @@ describe("bills auto-pay (D55)", () => {
     expect([open.paid, open.overdue], JSON.stringify(open)).toEqual([false, true]);
   });
 
-  it("d55_excluir_of_an_auto_payment_keeps_the_month_open", async () => {
+  it("sol294_excluir_of_an_auto_payment_skips_its_month", async () => {
     const ana = await anotherUser("ana@example.com");
     const bill = await rentBehind(ana);
     await autoPayOn(ana, today());
@@ -1497,8 +1497,9 @@ describe("bills auto-pay (D55)", () => {
     await autoPayOn(ana, today());
 
     expect(await paymentsOf(bill)).toEqual(paidOn([thisMonth()], "1500.00"));
-    const open = await rowDue(ana, thisMonth(), previousMonth());
-    expect([open.paid, open.overdue]).toEqual([false, true]);
+    expect(await rowDue(ana, thisMonth(), previousMonth()), "never carried into this month").toEqual({});
+    const own = await rowDue(ana, previousMonth(), previousMonth());
+    expect([own.paid, own.overdue, own.skipped]).toEqual([false, false, true]);
   });
 
   it("d55_pagar_after_nao_paguei_books_another_amount", async () => {
@@ -1779,6 +1780,58 @@ describe("bill months (D56)", () => {
 
     expect(status, JSON.stringify(paid)).toBe(201);
     expect(paid.amount).toBe(bill.amount);
+  });
+
+  it("sol294_deleting_a_payment_skips_its_month_and_nao_paguei_still_owes_it", async () => {
+    const [ana, bill] = await anaWithRent();
+    await setActiveSince(previousMonth());
+    await setAutoPaidThrough(today());
+    const pay = async (month: string) => {
+      const { status, body } = await ana.post(`${payUri(bill)}?month=${monthText(month)}`, { date: today() });
+      expect(status, JSON.stringify(body)).toBe(201);
+      return body;
+    };
+    await ana.put(monthUri(bill, nextMonth()), { amount: "2300.00", skipped: false });
+    const paid = await pay(nextMonth());
+
+    expect((await ana.delete(entryUri(paid))).status).toBe(204);
+
+    expect(await monthRows(bill), "keeps the month's own amount").toEqual([[nextMonth(), "2300.00", true]]);
+    const [row] = rowsOf(await monthView(ana, nextMonth()));
+    expect([row?.skipped, row?.paid, row?.lands_on]).toEqual([true, false, null]);
+    const [later] = rowsOf(await monthView(ana, addMonths(nextMonth(), 1)));
+    expect(later?.skipped).toBe(false);
+
+    await pay(addMonths(nextMonth(), 1));
+    expect((await ana.delete(`${payUri(bill)}?month=${monthText(addMonths(nextMonth(), 1))}`)).status).toBe(204);
+    expect(await monthRows(bill)).toHaveLength(1);
+  });
+
+  it.each([
+    ["2300.00", [[nextMonth(), "2300.00", false]]],
+    [null, []],
+  ])("sol294_nao_paguei_after_a_deleted_payment_owes_the_month_again_with_own_amount_%s", async (amount, kept) => {
+    const [ana, bill] = await anaWithRent();
+    await setMonthRow(bill, nextMonth(), amount, true);
+    const uri = `${payUri(bill)}?month=${monthText(nextMonth())}`;
+    expect((await ana.post(uri, { date: today() })).status).toBe(201);
+
+    expect((await ana.delete(uri)).status).toBe(204);
+
+    expect(await monthRows(bill)).toEqual(kept);
+    const [row] = rowsOf(await monthView(ana, nextMonth()));
+    expect([row?.skipped, row?.paid]).toEqual([false, false]);
+  });
+
+  it("sol294_a_period_delete_skips_the_months_paid_in_it", async () => {
+    const [ana, bill] = await anaWithRent();
+    await setAutoPaidThrough(today());
+    const { status, body } = await ana.post(`${payUri(bill)}?month=${monthText(nextMonth())}`, { date: today() });
+    expect(status, JSON.stringify(body)).toBe(201);
+
+    expect((await ana.delete(`/api/transactions?period=${monthText(today())}`)).status).toBe(200);
+
+    expect(await monthRows(bill)).toEqual([[nextMonth(), null, true]]);
   });
 
   it("d56_a_month_override_waits_for_the_entry_lock", async () => {

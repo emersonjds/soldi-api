@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
+import { addMonths, firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import { billEnded, billLastMonth, cardIsLive, checkFaturaOpen, datesBeforePaidFatura } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkGuardarDate, checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
@@ -80,27 +80,44 @@ const checkOneOffGuardar = async (
   if (category.is_savings || isCofrinhoParent(parent)) checkGuardarDate(date, today);
 };
 
-/** D36: growth stops before the first paid fatura. */
+/** D36: growth stops before the first paid fatura; `id` is the last member. */
+const growSeries = (
+  db: Database,
+  userId: string,
+  id: string,
+  untilOf: (last: Transaction, every: RepeatEvery) => string,
+): Promise<void> =>
+  db.transaction(async (transaction) => {
+    const series = (await repository.findEntry(transaction, userId, id))?.series;
+    if (series == null) return;
+    await repository.lockSeries(transaction, series.id);
+    await lockEntries(transaction, userId);
+    const end = await repository.seriesEnd(transaction, userId, series.id);
+    // Re-read under the locks: a concurrent read, Parar série or a cofrinho delete (D57) may have changed it.
+    const last = await repository.findEntry(transaction, userId, id);
+    if (last?.series?.open_ended !== true) return;
+    const held = await repository.countPeriod(transaction, userId, null);
+    const missing = openDates(series.every, end, untilOf(last, series.every));
+    const room = missing.slice(0, Math.max(MAX_ENTRIES - held, 0));
+    const dates = await datesBeforePaidFatura(transaction, userId, last.card_id, room);
+    if (dates.length === 0) return;
+    const amounts = dates.map(() => last.amount);
+    await repository.insertCopies(transaction, userId, copyOf(last), series.id, series.every, dates, amounts);
+  });
+
 export const extendOpenSeries = async (db: Database, userId: string, until: string): Promise<void> => {
   const behind = await repository.openSeriesBehind(db, userId, until);
   if (behind.length === 0 || (await repository.countPeriod(db, userId, null)) >= MAX_ENTRIES) return;
-  for (const id of behind) {
-    await db.transaction(async (transaction) => {
-      const series = (await repository.findEntry(transaction, userId, id))?.series;
-      if (series == null) return;
-      await repository.lockSeries(transaction, series.id);
-      await lockEntries(transaction, userId);
-      const end = await repository.seriesEnd(transaction, userId, series.id);
-      // Re-read under the locks: a concurrent read, Parar série or a cofrinho delete (D57) may have changed it.
-      const last = await repository.findEntry(transaction, userId, id);
-      if (last?.series?.open_ended !== true) return;
-      const held = await repository.countPeriod(transaction, userId, null);
-      const room = openDates(series.every, end, until).slice(0, Math.max(MAX_ENTRIES - held, 0));
-      const dates = await datesBeforePaidFatura(transaction, userId, last.card_id, room);
-      if (dates.length === 0) return;
-      const amounts = dates.map(() => last.amount);
-      await repository.insertCopies(transaction, userId, copyOf(last), series.id, series.every, dates, amounts);
-    });
+  for (const id of behind) await growSeries(db, userId, id, () => until);
+};
+
+/** SOL-294: writes the member after the deleted ones, so D36's growth never writes them again. */
+const growPast = async (db: Database, userId: string, choice: repository.Chosen, to?: string): Promise<void> => {
+  const today = todaySaoPaulo();
+  for (const id of await repository.openEndsIn(db, userId, choice)) {
+    await growSeries(db, userId, id, (last, every) =>
+      openUntil(today, monthEnd(addMonths(firstOf(to ?? last.date), every === "year" ? 12 : 1))),
+    );
   }
 };
 
@@ -126,8 +143,10 @@ export const countTransactions = (db: Executor, userId: string, text: string): P
   repository.countPeriod(db, userId, period(text));
 
 /** SOL-67: takes the series locks in `series_id` order before any row lock (D19/D20). */
-export const deletePeriod = (db: Database, userId: string, text: string): Promise<number> => {
+export const deletePeriod = async (db: Database, userId: string, text: string): Promise<number> => {
   const range = period(text);
+  const announced = await repository.countPeriod(db, userId, range);
+  await growPast(db, userId, range, range?.to);
   return db.transaction(async (transaction) => {
     for (const seriesId of await repository.periodSeries(transaction, userId, range)) {
       await repository.lockSeries(transaction, seriesId);
@@ -135,9 +154,10 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
     const today = todaySaoPaulo();
     const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
-    const deleted = await repository.deletePeriod(transaction, userId, range);
+    await repository.skipPaidMonths(transaction, userId, range);
+    await repository.deletePeriod(transaction, userId, range);
     await checkNeverNegative(transaction, userId, opening, today, before);
-    return deleted;
+    return announced;
   });
 };
 
@@ -431,8 +451,9 @@ export const updateTransaction = (
   });
 
 /** D33 */
-export const deleteTransaction = (db: Database, userId: string, id: string, scope: Scope): Promise<void> =>
-  db.transaction(async (transaction) => {
+export const deleteTransaction = async (db: Database, userId: string, id: string, scope: Scope): Promise<void> => {
+  if (scope === "this") await growPast(db, userId, { id });
+  await db.transaction(async (transaction) => {
     const current = await lockedEntry(transaction, userId, id, scope);
     const today = todaySaoPaulo();
     const { opening_date: opening } = await lockSettings(transaction, userId);
@@ -447,10 +468,13 @@ export const deleteTransaction = (db: Database, userId: string, id: string, scop
       userId,
       members.map((member): [string | null, string] => [member.card_id, member.date]),
     );
-    if (reach === null) await repository.deleteEntry(transaction, userId, id);
-    else {
+    if (reach === null) {
+      await repository.skipPaidMonths(transaction, userId, { id });
+      await repository.deleteEntry(transaction, userId, id);
+    } else {
       await repository.deleteFollowing(transaction, userId, reach.seriesId, reach.from);
       await repository.setOpen(transaction, userId, reach.seriesId, false);
     }
     await checkNeverNegative(transaction, userId, opening, today, before);
   });
+};

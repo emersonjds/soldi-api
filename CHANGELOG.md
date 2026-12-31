@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.1
+
+- Deleting is deleting: a deleted payment of a conta fixa or parcelada, alone or by period, skips that month instead of owing it again today; its own amount and the other months stay. A fatura stays open, because its purchases still exist (SOL-294).
+- The deleted last entry of a series without end no longer comes back; the series goes on after it (SOL-294).
+- Undoing a payment (`DELETE /api/bills/{id}/pay`) owes the month again, also when it had been skipped before (SOL-294).
+
 ## 0.28.0
 
 - A payment of a conta fixa or fatura keeps the month it pays apart from its date: Pagar takes any date from the opening date to 2100, and `PATCH /api/transactions/{id}` takes `bill_month`. Balance and reports follow the date; paid, overdue, fatura and parcela follow the month (SOL-290).
