@@ -1,7 +1,10 @@
 import { Decimal } from "decimal.js";
+import { sql } from "drizzle-orm";
 
 import { addMonths, dueDate, faturaDue, firstOf } from "../calendar/calendar.ts";
 import { Money } from "../money/money.ts";
+import { paidMonth } from "./cards.ts";
+import type { Executor } from "./client.ts";
 
 /** D28, D30a, SOL-295. Shared because transactions and bills run it, and months imports transactions. */
 
@@ -74,4 +77,62 @@ export const faturas = (
     }
   }
   return found;
+};
+
+export type CardLedger = { cards: Card[]; sums: CardSum[]; payments: Payment[]; overrides: BillMonths };
+
+/** The cards in `ids`, or every card, archived too (D28), with what their faturas from `opening` on hold. */
+export const cardLedger = async (
+  db: Executor,
+  userId: string,
+  ids: string[] | null,
+  opening: string,
+): Promise<CardLedger> => {
+  const { rows: cards } = await db.execute<Card>(sql`
+    SELECT id, due_day, closing_day FROM recurring_bills
+    WHERE user_id = ${userId} AND closing_day IS NOT NULL
+      AND (${ids === null} OR id = ANY(${sql.param(ids ?? [])}::uuid[]))`);
+  const cardIds = sql.param(cards.map((card) => card.id));
+  const from = firstOf(opening);
+  const { rows: sums } = await db.execute<CardSum>(sql`
+    SELECT date::text AS date, card_id, SUM(amount)::text AS amount FROM transactions
+    WHERE user_id = ${userId} AND card_id = ANY(${cardIds}::uuid[]) AND date >= ${cardsFrom(opening)}::date
+    GROUP BY date, card_id`);
+  const { rows: payments } = await db.execute<Payment>(sql`
+    SELECT recurring_bill_id AS bill_id, id AS transaction_id, amount::text AS amount, date::text AS date,
+           ${paidMonth}::text AS month
+    FROM transactions
+    WHERE user_id = ${userId} AND recurring_bill_id = ANY(${cardIds}::uuid[]) AND ${paidMonth} >= ${from}::date`);
+  const { rows: months } = await db.execute<BillMonth>(sql`
+    SELECT bill_id, month::text AS month, amount::text AS amount, skipped FROM bill_months
+    WHERE user_id = ${userId} AND bill_id = ANY(${cardIds}::uuid[]) AND month >= ${from}::date`);
+  return { cards, sums, payments, overrides: billMonths(months) };
+};
+
+/** SOL-295 R2: each card's unpaid faturas due in `(after, today]`, `after` by card id. They settle together, so none carries into another. */
+export const settledFaturas = (
+  { cards, sums, payments, overrides }: CardLedger,
+  after: ReadonlyMap<string, string>,
+  opening: string,
+  today: string,
+): { cardId: string; date: string; amount: string }[] => {
+  const paid = new Set(payments.map((payment) => monthKey(payment.bill_id, payment.month)));
+  const settling = new Map<string, { cardId: string; date: string }>();
+  for (const { id, due_day: dueDay } of cards) {
+    const watermark = after.get(id);
+    if (watermark === undefined) continue;
+    for (let month = firstOf(watermark); month <= today; month = addMonths(month, 1)) {
+      const key = monthKey(id, month);
+      const due = dueDate(month, dueDay);
+      const inWindow = watermark < due && due <= today && due >= opening;
+      if (inWindow && !paid.has(key) && overrides.get(key)?.skipped !== true) {
+        settling.set(key, { cardId: id, date: due });
+      }
+    }
+  }
+  const totals = faturas(cards, sums, payments, overrides, opening, today, (key) => settling.has(key));
+  return [...settling].flatMap(([key, { cardId, date }]) => {
+    const total = zeroOr(totals, key);
+    return total.gt(0) ? [{ cardId, date, amount: total.toFixed(2) }] : [];
+  });
 };

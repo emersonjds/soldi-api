@@ -56,6 +56,7 @@ export {
   lockSeries,
   movements,
   seriesBlockers,
+  skipPaidMonths,
 } from "./repository.ts";
 
 /** D30b: one check per card, in card order. */
@@ -154,7 +155,7 @@ export const deletePeriod = async (db: Database, userId: string, text: string): 
     const today = todaySaoPaulo();
     const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
-    await repository.skipPaidMonths(transaction, userId, range);
+    await repository.skipPaidMonths(transaction, userId, range, today);
     await repository.deletePeriod(transaction, userId, range);
     await checkNeverNegative(transaction, userId, opening, today, before);
     return announced;
@@ -469,7 +470,7 @@ export const deleteTransaction = async (db: Database, userId: string, id: string
       members.map((member): [string | null, string] => [member.card_id, member.date]),
     );
     if (reach === null) {
-      await repository.skipPaidMonths(transaction, userId, { id });
+      await repository.skipPaidMonths(transaction, userId, { id }, today);
       await repository.deleteEntry(transaction, userId, id);
     } else {
       await repository.deleteFollowing(transaction, userId, reach.seriesId, reach.from);

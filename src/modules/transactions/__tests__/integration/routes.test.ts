@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { Session } from "../../../../../test/harness.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
@@ -294,15 +294,25 @@ describe("transactions routes", () => {
     expect(await wipe(ana, "2026-11")).toBe(0);
   });
 
-  it("sol294_deleting_a_fatura_payment_leaves_the_fatura_owed", async () => {
+  it.each([
+    { today: "2026-11-09", when: "before", skips: [] },
+    { today: "2026-11-10", when: "on", skips: [{ month: "2026-11-01", skipped: true }] },
+  ])("sol295_deleting_a_fatura_payment_skips_it_only_once_due_$when", async ({ today, skips }) => {
+    vi.stubEnv("SOLDI_TEST_CLOCK", "1");
+    vi.stubEnv("SOLDI_TODAY", today);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
     const ana = await opened("ana@example.com");
     const card = await insertCard(await categoryId(ana, "Cartão"), "Porto");
     const payment = await insertPayment(card, "2026-11-10", "100");
 
     expect((await ana.delete(uri({ id: payment }))).status).toBe(204);
 
-    const { rows } = await db().execute(sql`SELECT 1 FROM bill_months WHERE bill_id = ${card}::uuid`);
-    expect(rows).toEqual([]);
+    const { rows } = await db().execute(
+      sql`SELECT month::text AS month, skipped FROM bill_months WHERE bill_id = ${card}::uuid`,
+    );
+    expect(rows).toEqual(skips);
   });
 
   it("sol30_a_year_spans_january_to_december_and_all_takes_every_date", async () => {
