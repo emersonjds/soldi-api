@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { jsonRequest, PASSWORD } from "../../../../../test/harness.ts";
 import { addMonths, firstOf } from "../../../../shared/calendar/calendar.ts";
@@ -82,5 +82,40 @@ describe("entry ceiling", () => {
       sql`SELECT auto_paid_through::text AS through FROM recurring_bills`,
     );
     expect(rows[0]?.through).toBe(today);
+  });
+
+  it("sol295_at_the_ceiling_the_oldest_due_goes_in_and_a_fatura_carries", async () => {
+    vi.stubEnv("SOLDI_TEST_CLOCK", "1");
+    vi.stubEnv("SOLDI_TODAY", "2026-11-01");
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const ana = await opened("ana@example.com", "2026-11-01");
+    const card = await ana.post("/api/bills", { name: "C6", due_day: 15, closing_day: 5 });
+    expect(card.status, JSON.stringify(card.body)).toBe(201);
+    const light = { name: "Luz", amount: "180", due_day: 10, variable: true };
+    const bill = await ana.post("/api/bills", { ...light, category_id: await categoryId(ana, "Luz") });
+    expect(bill.status, JSON.stringify(bill.body)).toBe(201);
+    const groceries = await categoryId(ana, "Mercado");
+    const purchase = {
+      date: "2026-11-02",
+      amount: "500",
+      kind: "daily",
+      category_id: groceries,
+      card_id: card.body.id,
+    };
+    expect((await ana.post("/api/transactions", purchase)).status).toBe(201);
+    await fillTo(ana, await spend(ana, "2026-11-01", "0.01", "Mercado"), CEILING - 1);
+    vi.stubEnv("SOLDI_TODAY", "2026-11-16");
+
+    const { body: november } = await ana.get(`/api/months/2026-11/faturas/${String(card.body.id)}`);
+    const { body: december } = await ana.get(`/api/months/2026-12/faturas/${String(card.body.id)}`);
+
+    expect(await count(ana, "all")).toBe(CEILING);
+    expect([november.total, november.paid, december.total]).toEqual(["500.00", "0.00", "500.00"]);
+    const { rows } = await db().execute<{ bill: string }>(
+      sql`SELECT recurring_bill_id AS bill FROM transactions WHERE recurring_bill_id IS NOT NULL`,
+    );
+    expect(rows).toEqual([{ bill: bill.body.id }]);
   });
 });
