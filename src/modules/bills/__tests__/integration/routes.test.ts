@@ -758,7 +758,7 @@ describe("bills", () => {
     expect(status).toBe(409);
     expect(slug(problem)).toBe("bill-already-paid");
     const december = await ana.post(payUri(bill), { date: "2026-12-01" });
-    const moved = await ana.patch(entryUri(december.body), { date: "2026-11-20" });
+    const moved = await ana.patch(entryUri(december.body), { date: "2026-11-20", bill_month: "2026-11" });
     expect(moved.status).toBe(409);
     expect(slug(moved.body)).toBe("bill-already-paid");
   });
@@ -2441,7 +2441,7 @@ describe("the paid month (SOL-290)", () => {
 
     expect(await edited({ amount: "120" })).toEqual(["2027-01-04", "2026-12", "2026-12-01"]);
     expect(await edited({ date: "2027-01-05" })).toEqual(["2027-01-05", "2026-12", "2026-12-01"]);
-    expect(await edited({ date: "2027-02-01", bill_month: null })).toEqual(["2027-02-01", "2027-02", null]);
+    expect(await edited({ date: "2027-02-01", bill_month: null })).toEqual(["2027-02-01", "2026-12", "2026-12-01"]);
     expect(await edited({ bill_month: "2027-01" })).toEqual(["2027-02-01", "2027-01", "2027-01-01"]);
     expect(await edited({ date: "2027-01-04", bill_month: "2027-01" })).toEqual(["2027-01-04", "2027-01", null]);
   });
@@ -2459,7 +2459,7 @@ describe("the paid month (SOL-290)", () => {
 
     for (const [paid, body] of [
       [january, { bill_month: "2026-12" }],
-      [december, { date: "2027-01-10" }],
+      [december, { date: "2027-01-10", bill_month: "2027-01" }],
     ] as const) {
       const twice = await ana.patch(entryUri(paid), body);
       expect(twice.status, JSON.stringify(twice.body)).toBe(409);
@@ -2478,11 +2478,10 @@ describe("the paid month (SOL-290)", () => {
     const paid = await paidMonth(ana, bill, thisMonth(), { date: today() });
     expect((await ana.patch(billUri(bill), { active: false })).body.last_month).toBe(thisMonth());
 
-    expectRule(await ana.patch(entryUri(paid), { date: nextMonth() }), "bill-ended");
     expectRule(await ana.patch(entryUri(paid), { bill_month: monthText(nextMonth()) }), "bill-ended");
     expect(await month(ana, monthText(thisMonth()))).toEqual([paid]);
 
-    const late = await ana.patch(entryUri(paid), { date: nextMonth(), bill_month: monthText(thisMonth()) });
+    const late = await ana.patch(entryUri(paid), { date: nextMonth() });
     expect(late.status, JSON.stringify(late.body)).toBe(200);
   });
 

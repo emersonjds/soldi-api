@@ -5,7 +5,7 @@ import { billEnded, billLastMonth, cardIsLive } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkGuardarDate, checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { entryRoom, MAX_ENTRIES } from "../../shared/db/entries.ts";
-import { keepPaidInFull } from "../../shared/db/faturas.ts";
+import { isEmptyFatura, keepPaidInFull } from "../../shared/db/faturas.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError, toAppError } from "../../shared/http/problem.ts";
 import { Money } from "../../shared/money/money.ts";
@@ -172,10 +172,14 @@ const checkPaidMonth = async (
   billId: string,
   month: string,
   opening: string,
+  today: string,
 ): Promise<void> => {
   if (month < firstOf(opening)) throw beforeOpening();
   const lastMonth = await billLastMonth(db, userId, billId);
   if (lastMonth !== null && month > lastMonth) throw billEnded();
+  if (await isEmptyFatura(db, userId, billId, month, opening, today)) {
+    throw AppError.invalid("bill_month", "this fatura has nothing to pay");
+  }
 };
 
 /** D28 */
@@ -358,9 +362,9 @@ export const updateTransaction = (
     const moves = reach !== null && next.date !== current.date;
     if (moves) checkMove(every, current.date, next.date);
     const opening = await checkOpening(transaction, userId, next.date);
-    const paidMonth = editedMonth(current, next.date, patch.bill_month);
+    const paidMonth = editedMonth(current, patch.bill_month);
     if (current.recurring_bill_id !== null && paidMonth !== null && paidMonth.slice(0, 7) !== current.bill_month) {
-      await checkPaidMonth(transaction, userId, current.recurring_bill_id, paidMonth, opening);
+      await checkPaidMonth(transaction, userId, current.recurring_bill_id, paidMonth, opening, today);
     }
     if (current.cofrinho_id !== null) checkResgateDate(next.date, today);
     if (current.series === null && current.recurring_bill_id === null)
