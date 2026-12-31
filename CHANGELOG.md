@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.29.0
+
+- Every conta and fatura enters the balance by itself on its due day: contas fixas, variable contas (with the month's amount) and faturas. No month reads late any more: `overdue` is always false (SOL-295).
+- A month whose day passed with nothing booked reads `skipped`: it leaves the balance, and `POST /api/bills/{id}/pay` still books it on any date (SOL-295).
+- What a fatura leaves unpaid, or a deleted fatura, passes to the card's next fatura. The first fatura after this release gathers every older open one (SOL-295).
+- A purchase dated in a settled fatura raises that fatura's payment, and deleting or lowering it gives the difference back; changing the card's days never charges a payment twice (SOL-295, SOL-291).
+- Undoing a payment, or deleting it, takes the month out of the balance for good (SOL-295).
+- The migration `0004_settle_on_due_day` starts variable contas and cards on the deploy day; the balance does not change with it, and the projection may rise once (SOL-295).
+
 ## 0.28.1
 
 - Deleting is deleting: a deleted payment of a conta fixa or parcelada, alone or by period, skips that month instead of owing it again today; its own amount and the other months stay. A fatura stays open, because its purchases still exist (SOL-294).

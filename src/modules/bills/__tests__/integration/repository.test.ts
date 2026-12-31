@@ -2,8 +2,9 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { type Session, useApp } from "../../../../../test/harness.ts";
+import { insertAutoPayments } from "../../../../shared/db/entries.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
-import { insertAutoPayments, insertEntry, linkBill } from "../../../transactions/repository.ts";
+import { insertEntry, linkBill } from "../../../transactions/repository.ts";
 import { anyBehind, behind, billCategoryIds, insertAll, insertBill, listBills, paidThrough } from "../../repository.ts";
 import type { CreateBill } from "../../schemas.ts";
 
@@ -156,6 +157,7 @@ describe("bills repository", () => {
       ana,
       [rent, rent, theirs],
       ["2026-10-10", "2026-11-10", "2026-11-10"],
+      [null, null, null],
     );
 
     expect(written).toBe(1);
@@ -166,11 +168,32 @@ describe("bills repository", () => {
     expect(await payments(theirs)).toEqual([]);
   });
 
+  it("sol295_an_auto_payment_books_its_given_amount_before_the_months_and_the_bills", async () => {
+    const [ana, rent] = await rentOf("ana@example.com");
+    await db().execute(sql`
+      INSERT INTO bill_months (user_id, bill_id, month, amount) VALUES
+        (${ana}, ${rent}, '2026-10-01', 1600), (${ana}, ${rent}, '2026-11-01', 1600)`);
+
+    await insertAutoPayments(
+      db(),
+      ana,
+      [rent, rent, rent],
+      ["2026-10-10", "2026-11-10", "2026-12-10"],
+      ["70.05", null, null],
+    );
+
+    expect(await payments(rent)).toEqual([
+      ["2026-10-10", "70.05"],
+      ["2026-11-10", "1600.00"],
+      ["2026-12-10", "1500.00"],
+    ]);
+  });
+
   it("d55_a_bill_on_a_category_no_longer_bill_is_not_auto_paid", async () => {
     const [ana, rent] = await rentOf("ana@example.com");
     await db().execute(sql`UPDATE categories SET kind = 'daily' WHERE user_id = ${ana} AND name = 'Aluguel'`);
 
-    expect(await insertAutoPayments(db(), ana, [rent], ["2026-11-10"])).toBe(0);
+    expect(await insertAutoPayments(db(), ana, [rent], ["2026-11-10"], [null])).toBe(0);
     expect(await payments(rent)).toEqual([]);
   });
 

@@ -1,23 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { addMonths, firstOf, horizonEnd, latest } from "../../../../shared/calendar/calendar.ts";
+import { type BillMonth, billMonths, faturas, type Payment } from "../../../../shared/db/faturas.ts";
 import { AppError } from "../../../../shared/http/problem.ts";
 import { Money, type Spending } from "../../../../shared/money/money.ts";
 import type { CategoryKind } from "../../../categories/schemas.ts";
 import type { Settings } from "../../../settings/schemas.ts";
+import type { Transaction } from "../../../transactions/schemas.ts";
 import {
   autoPaid,
-  type BillMonth,
-  billMonths,
   cardFatura,
   checkOpening,
   type DaySum,
-  faturas,
   forecast,
   type MonthBill,
   monthView,
   nextDue,
-  type Payment,
   tier,
 } from "../../domain.ts";
 import type { Forecast, MonthView } from "../../schemas.ts";
@@ -138,6 +136,31 @@ const spend = (date: string, cardId: number, amount: string): DaySum => ({
   card_id: uuid(cardId),
 });
 
+const purchase = (date: string, cardId: number, amount: string): Transaction => ({
+  id: uuid(100),
+  date,
+  amount,
+  kind: "daily",
+  category: {
+    id: uuid(50),
+    name: "Mercado",
+    kind: "daily",
+    color: "cat-1",
+    icon: "shopping-cart",
+    parent_id: null,
+    is_savings: false,
+    is_card_group: false,
+    target: null,
+    deadline: null,
+  },
+  note: null,
+  recurring_bill_id: null,
+  cofrinho_id: null,
+  series: null,
+  card_id: uuid(cardId),
+  bill_month: null,
+});
+
 const payment = (
   billId: number,
   transaction: number,
@@ -254,7 +277,7 @@ describe("months domain: cards", () => {
     expect(october.projected_balance).toBe("1000.00");
   });
 
-  it("d28_an_unpaid_fatura_of_last_month_lands_today_and_ignores_active_since", () => {
+  it("d28_an_unpaid_fatura_of_last_month_enters_this_one_and_ignores_active_since", () => {
     const late: MonthBill = { ...card(1, "Porto", 3, 10), active_since: "2026-11-20" };
     const month = withBills(
       "2026-11",
@@ -262,26 +285,24 @@ describe("months domain: cards", () => {
       [spend("2026-09-15", 1, "40"), spend("2026-10-20", 1, "60")],
       [late],
       [],
-      "2026-11-21",
+      "2026-11-05",
     );
 
-    expect(faturaRows(month)).toEqual([
-      ["Porto", "40.00", "2026-10-10", true, false, true],
-      ["Porto", "60.00", "2026-11-10", true, false, true],
-    ]);
-    expect(month.bills_of_month.every((row) => row.lands_on === "2026-11-21")).toBe(true);
+    expect(faturaRows(month)).toEqual([["Porto", "100.00", "2026-11-10", true, false, false]]);
+    expect(firstRow(month).lands_on).toBe("2026-11-10");
     expect(month.days.every((each) => each.balance === "1000.00")).toBe(true);
-    expect(day(month, 19).projected_balance).toBe("1000.00");
-    expect(day(month, 20).projected_balance).toBe("900.00");
+    expect(day(month, 8).projected_balance).toBe("1000.00");
+    expect(day(month, 9).projected_balance).toBe("900.00");
     expect(month.projected_balance).toBe("900.00");
   });
 
-  it("a_stored_opening_date_before_2000_looks_for_unpaid_months_from_2000_only", () => {
+  it("a_stored_opening_date_before_2000_owes_this_month_only", () => {
     const rent = since(1, "Aluguel", 5, "0001-01-01");
 
-    const month = withBills("2000-02", settings("0", "0001-01-01"), [], [rent], [], "2000-02-10");
+    const month = withBills("2000-02", settings("0", "0001-01-01"), [], [rent], [], "2000-02-04");
 
-    expect(month.bills_of_month.map((row) => row.due_date)).toEqual(["2000-01-05", "2000-02-05"]);
+    expect(month.bills_of_month.map((row) => row.due_date)).toEqual(["2000-02-05"]);
+    expect(month.projected_balance).toBe("-100.00");
   });
 
   it("d30a_an_underpaid_fatura_carries_its_rest_into_the_next_one_and_an_overpaid_carries_nothing", () => {
@@ -333,11 +354,12 @@ describe("months domain: cards", () => {
     const bills = [card(1, "Porto", 3, 10)];
     const sums = [spend("2026-11-02", 1, "50"), spend("2026-11-04", 1, "30"), spend("2027-01-10", 1, "20")];
     const payments = [payment(1, 9, "20", "2026-11-10")];
-    const all = faturas(bills, sums, payments);
+    const all = faturas(bills, sums, payments, billMonths([]), "2026-11-01", "2026-11-05");
+    const entries = [purchase("2026-11-02", 1, "50"), purchase("2026-11-04", 1, "30")];
     const [porto] = bills as [MonthBill];
 
-    const november = cardFatura(porto, "2026-11-01", all, payments, []);
-    const december = cardFatura(porto, "2026-12-01", all, payments, []);
+    const november = cardFatura(porto, "2026-11-01", all, payments, entries);
+    const december = cardFatura(porto, "2026-12-01", all, payments, entries);
 
     expect([november.total, november.carried, november.paid]).toEqual(["50.00", "0.00", "20.00"]);
     expect([december.total, december.carried, december.paid]).toEqual(["60.00", "30.00", "0.00"]);
@@ -415,11 +437,11 @@ describe("months domain: bills", () => {
     expect(month.days.every((each) => each.projected_balance === each.balance)).toBe(true);
   });
 
-  it("bill_rule_7_overdue_starts_the_day_after_the_due_date", () => {
+  it("bill_rule_7_a_bill_reads_skipped_from_the_day_after_the_due_date", () => {
     const bills = () => [bill(1, "Luz", "100", 5), bill(2, "Internet", "100", 6)];
     const on = (today: string) =>
       withBills("2026-11", settings("0", "2026-11-01"), [], bills(), [], today).bills_of_month.map(
-        (row) => row.overdue,
+        (row) => row.skipped,
       );
 
     expect(on("2026-11-05")).toEqual([false, false]);
@@ -436,7 +458,7 @@ describe("months domain: bills", () => {
       [rent()],
       [adjusted(1, "2026-12-01", "1100.00")],
       [],
-      "2026-11-27",
+      "2026-11-20",
     );
     const row = firstRow(december);
     expect([row.amount, row.adjusted, row.skipped]).toEqual(["1100.00", true, false]);
@@ -449,7 +471,7 @@ describe("months domain: bills", () => {
       [rent()],
       [adjusted(1, "2026-12-01", "1100.00")],
       [],
-      "2026-11-27",
+      "2026-11-20",
     );
     expect([firstRow(january).amount, firstRow(january).adjusted]).toEqual(["1045.26", false]);
   });
@@ -514,7 +536,7 @@ describe("months domain: bills", () => {
     expect(firstRow(january).installment).toBe(4);
   });
 
-  it("bill_rule_8_a_past_month_keeps_its_unpaid_bills_overdue_and_projected", () => {
+  it("bill_rule_8_a_past_month_lists_its_unpaid_bills_skipped_and_projects_its_balance", () => {
     const month = withBills(
       "2026-12",
       settings("1000", "2026-11-01"),
@@ -524,11 +546,11 @@ describe("months domain: bills", () => {
       "2027-01-15",
     );
 
-    expect(month.bills_of_month.map((row) => [row.due_date, row.paid, row.overdue])).toEqual([
+    expect(month.bills_of_month.map((row) => [row.due_date, row.paid, row.skipped])).toEqual([
       ["2026-12-31", false, true],
       ["2026-12-10", true, false],
     ]);
-    expect(month.projected_balance).toBe("830.00");
+    expect(month.projected_balance).toBe("950.00");
     expect(month.projected_tier).toBe("yellow");
     expect(month.bills_of_month.every((row) => row.lands_on === null)).toBe(true);
     expect(
@@ -572,7 +594,7 @@ describe("months domain: bills", () => {
     expect(month.bills_of_month.map((row) => row.lands_on)).toEqual(["2026-11-23", "2026-11-28", "2026-11-30"]);
   });
 
-  it("forecast_rule_2_a_past_due_bill_lands_once_on_today", () => {
+  it("forecast_rule_2_a_past_due_bill_never_lands", () => {
     const month = withBills(
       "2026-11",
       settings("1200", "2026-11-01"),
@@ -583,16 +605,9 @@ describe("months domain: bills", () => {
     );
     const aluguel = firstRow(month);
 
-    expect([aluguel.overdue, aluguel.lands_on]).toEqual([true, "2026-11-20"]);
-    expect(day(month, 9).projected_balance).toBe("1200.00");
-    expect(day(month, 18).projected_balance).toBe("1200.00");
-    expect([day(month, 19).projected_balance, day(month, 19).projected_tier, day(month, 19).balance]).toEqual([
-      "-600.00",
-      "red",
-      "1200.00",
-    ]);
-    expect(day(month, 29).projected_balance).toBe("-600.00");
-    expect(month.projected_balance).toBe("-600.00");
+    expect([aluguel.skipped, aluguel.overdue, aluguel.lands_on]).toEqual([true, false, null]);
+    expect(month.days.every((each) => each.projected_balance === "1200.00")).toBe(true);
+    expect(month.projected_balance).toBe("1200.00");
   });
 
   it("forecast_rule_7_a_bill_due_before_the_opening_date_is_already_in_the_opening_balance", () => {
@@ -638,33 +653,30 @@ describe("months domain: bills", () => {
     expect(month.projected_balance).toBe(day(month, 27).projected_balance);
   });
 
-  it("sol55_last_months_unpaid_bill_lands_today_beside_this_months", () => {
-    const month = withBills(
-      "2026-11",
-      settings("1200", "2026-10-01"),
-      [sum("2026-11-10", "bill", "1800")],
-      [bill(1, "Aluguel", "1800", 10)],
-      [payment(1, 9, "1800", "2026-11-10")],
-      "2026-11-20",
-    );
+  it("sol55_last_months_unpaid_bill_stays_in_its_own_month", () => {
+    const month = (value: string) =>
+      withBills(
+        value,
+        settings("1200", "2026-10-01"),
+        [sum("2026-11-10", "bill", "1800")],
+        [bill(1, "Aluguel", "1800", 10)],
+        [payment(1, 9, "1800", "2026-11-10")],
+        "2026-11-20",
+      );
+    const november = month("2026-11");
+    const october = month("2026-10");
 
-    expect(month.bills_of_month.map((row) => [row.due_date, row.paid, row.overdue, row.lands_on])).toEqual([
-      ["2026-10-10", false, true, "2026-11-20"],
-      ["2026-11-10", true, false, null],
+    expect(november.bills_of_month.map((row) => [row.due_date, row.paid])).toEqual([["2026-11-10", true]]);
+    expect(day(november, 18).projected_balance).toBe("-600.00");
+    expect(day(november, 29).projected_balance).toBe("-600.00");
+    expect(november.projected_balance).toBe("-600.00");
+    expect(october.bills_of_month.map((row) => [row.due_date, row.amount, row.paid, row.skipped])).toEqual([
+      ["2026-10-10", "1800.00", false, true],
     ]);
-    expect(firstRow(month).transaction_id).toBeNull();
-    expect(firstRow(month).amount).toBe("1800.00");
-    expect(day(month, 18).projected_balance).toBe("-600.00");
-    expect([day(month, 19).projected_balance, day(month, 19).projected_tier, day(month, 19).balance]).toEqual([
-      "-2400.00",
-      "red",
-      "-600.00",
-    ]);
-    expect(day(month, 29).projected_balance).toBe("-2400.00");
-    expect(month.projected_balance).toBe("-2400.00");
+    expect(october.projected_balance).toBe("1200.00");
   });
 
-  it("sol55_a_month_carries_from_the_opening_date_and_the_bills_creation_on", () => {
+  it("sol55_a_month_owes_its_own_bills_and_none_from_since_the_opening_date", () => {
     const made = (id: number, name: string, dueDay: number, on: string): MonthBill => ({
       ...bill(id, name, "100", dueDay),
       active_since: on,
@@ -678,25 +690,20 @@ describe("months domain: bills", () => {
       "2026-11-05",
     );
 
-    expect(month.bills_of_month.map((row) => row.due_date)).toEqual([
-      "2026-10-25",
-      "2026-11-10",
-      "2026-11-20",
-      "2026-11-25",
-    ]);
-    expect(day(month, 4).projected_balance).toBe("900.00");
-    expect(month.projected_balance).toBe("600.00");
+    expect(month.bills_of_month.map((row) => row.due_date)).toEqual(["2026-11-10", "2026-11-20", "2026-11-25"]);
+    expect(day(month, 4).projected_balance).toBe("1000.00");
+    expect(month.projected_balance).toBe("700.00");
   });
 
-  it("sol55_two_unpaid_months_land_today_and_a_past_month_never_moves", () => {
+  it("sol55_unpaid_months_never_land_later_and_a_past_month_never_moves", () => {
     const bills = () => [bill(1, "Luz", "100", 5)];
     const november = withBills("2026-11", settings("1000", "2026-09-01"), [], bills(), [], "2026-11-03");
     const october = withBills("2026-10", settings("1000", "2026-09-01"), [], bills(), [], "2026-11-03");
 
-    expect(november.bills_of_month.map((row) => row.due_date)).toEqual(["2026-09-05", "2026-10-05", "2026-11-05"]);
+    expect(november.bills_of_month.map((row) => row.due_date)).toEqual(["2026-11-05"]);
     expect(day(november, 1).projected_balance).toBe("1000.00");
-    expect(day(november, 2).projected_balance).toBe("800.00");
-    expect(day(november, 4).projected_balance).toBe("700.00");
+    expect(day(november, 2).projected_balance).toBe("1000.00");
+    expect(day(november, 4).projected_balance).toBe("900.00");
     expect(october.bills_of_month).toHaveLength(1);
     expect(october.days.every((each) => each.projected_balance === each.balance)).toBe(true);
   });
@@ -704,12 +711,12 @@ describe("months domain: bills", () => {
   it("sol55_a_resumed_bill_owes_nothing_from_its_pause", () => {
     const resumed = () => [since(1, "Luz", 5, "2026-11-10"), since(2, "Aluguel", 10, "2026-11-10")];
     const opening = () => settings("1000", "2026-01-01");
-    const november = withBills("2026-11", opening(), [], resumed(), [], "2026-11-12");
-    const october = withBills("2026-10", opening(), [], resumed(), [], "2026-11-12");
+    const november = withBills("2026-11", opening(), [], resumed(), [], "2026-11-10");
+    const october = withBills("2026-10", opening(), [], resumed(), [], "2026-11-10");
 
     expect(rows(november)).toEqual([
       ["2026-11-05", false, null],
-      ["2026-11-10", true, "2026-11-12"],
+      ["2026-11-10", false, "2026-11-10"],
     ]);
     expect(november.projected_balance).toBe("900.00");
     expect(october.bills_of_month.every((row) => !row.overdue)).toBe(true);
@@ -743,65 +750,161 @@ describe("months domain: bills", () => {
     expect(december.projected_balance).toBe("900.00");
   });
 
-  it("d35_the_carry_and_the_forecast_stop_at_the_last_month", () => {
-    const stopped: MonthBill = { ...since(1, "Inglês", 20, "2026-01-01"), last_month: "2026-10-01" };
-    const november = withBills("2026-11", settings("1000", "2026-09-01"), [], [stopped], [], "2026-11-12");
+  it("d35_the_forecast_stops_at_the_last_month", () => {
+    const stopped: MonthBill = { ...since(1, "Inglês", 20, "2026-01-01"), last_month: "2026-12-01" };
     const coming = ahead(settings("1000", "2026-09-01"), [], [stopped], "2026-11-12");
 
-    expect(rows(november)).toEqual([
-      ["2026-09-20", true, "2026-11-12"],
-      ["2026-10-20", true, "2026-11-12"],
-    ]);
-    expect(november.projected_balance).toBe("800.00");
+    expect(at(coming, "2026-12-19")[0]).toBe("900.00");
+    expect(at(coming, "2026-12-20")[0]).toBe("800.00");
     expect(coming.days.at(-1)?.projected_balance).toBe("800.00");
   });
 
   it("d35_each_row_holds_the_parcela_of_its_own_month", () => {
     const fies: MonthBill = { ...since(1, "Fies", 20, "2026-01-01"), last_month: "2026-11-01", installments: 6 };
-    const month = withBills("2026-11", settings("1000", "2026-10-01"), [], [fies], [], "2026-11-12");
+    const parcela = (month: string) =>
+      withBills(month, settings("1000", "2026-10-01"), [], [fies], [], "2026-11-12").bills_of_month.map((row) => [
+        row.due_date,
+        row.installment,
+        row.installments,
+      ]);
 
-    expect(month.bills_of_month.map((row) => [row.due_date, row.installment, row.installments])).toEqual([
-      ["2026-10-20", 5, 6],
-      ["2026-11-20", 6, 6],
+    expect(parcela("2026-10")).toEqual([["2026-10-20", 5, 6]]);
+    expect(parcela("2026-11")).toEqual([["2026-11-20", 6, 6]]);
+  });
+
+  it("sol55_a_due_day_31_lands_on_each_months_last_day", () => {
+    const landed = ["2026-11", "2026-12", "2027-01", "2027-02", "2027-03"].map((value) => {
+      const month = withBills(
+        value,
+        settings("1000", "2026-11-01"),
+        [],
+        [bill(1, "Cartão", "100", 31)],
+        [],
+        "2026-11-05",
+      );
+      return [firstRow(month).due_date, firstRow(month).lands_on, month.projected_balance];
+    });
+
+    expect(landed).toEqual([
+      ["2026-11-30", "2026-11-30", "900.00"],
+      ["2026-12-31", "2026-12-31", "800.00"],
+      ["2027-01-31", "2027-01-31", "700.00"],
+      ["2027-02-28", "2027-02-28", "600.00"],
+      ["2027-03-31", "2027-03-31", "500.00"],
+    ]);
+  });
+});
+
+describe("months domain: nothing is owed after its due day (SOL-295)", () => {
+  const c6 = card(1, "C6", 5, 15);
+  const luz = (): MonthBill => ({ ...bill(2, "Luz", "180", 10), variable: true });
+  const opening = () => settings("1000", "2026-10-01");
+  const november = spend("2026-11-01", 1, "500");
+  const december = spend("2026-11-10", 1, "100");
+  const partPaid = payment(1, 9, "300", "2026-11-15");
+  const listed = (month: MonthView) =>
+    month.bills_of_month.map((row) => [row.due_date, row.amount, row.skipped, row.overdue, row.lands_on]);
+  const total = (all: ReturnType<typeof faturas>, month: string) => all.get(`${c6.id}|${month}`)?.toFixed(2) ?? "0.00";
+
+  it("sol295_a_conta_due_yesterday_reads_skipped_and_leaves_the_projection", () => {
+    const on = (today: string) => withBills("2026-11", opening(), [], [luz()], [], today);
+
+    expect(listed(on("2026-11-10"))).toEqual([["2026-11-10", "180.00", false, false, "2026-11-10"]]);
+    expect(projected(on("2026-11-10"), "2026-11-10")[0]).toBe("820.00");
+    expect(on("2026-11-10").projected_balance).toBe("820.00");
+    expect(listed(on("2026-11-11"))).toEqual([["2026-11-10", "180.00", true, false, null]]);
+    expect(on("2026-11-11").projected_balance).toBe("1000.00");
+    expect(at(ahead(opening(), [], [luz()], "2026-11-11"), "2026-12-09")[0]).toBe("1000.00");
+  });
+
+  it("sol295_an_open_past_fatura_carries_whole", () => {
+    const sums = [november, december];
+    const month = (value: string) => withBills(value, opening(), sums, [c6], [], "2026-11-16");
+    const all = faturas([c6], sums, [], billMonths([]), "2026-10-01", "2026-11-16");
+    const fatura = cardFatura(c6, "2026-12-01", all, [], [purchase("2026-11-10", 1, "100")]);
+
+    expect(listed(month("2026-11"))).toEqual([["2026-11-15", "500.00", true, false, null]]);
+    expect(month("2026-11").projected_balance).toBe("1000.00");
+    expect(listed(month("2026-12"))).toEqual([["2026-12-15", "600.00", false, false, "2026-12-15"]]);
+    expect(month("2026-12").projected_balance).toBe("400.00");
+    expect([fatura.total, fatura.carried, fatura.paid]).toEqual(["600.00", "500.00", "0.00"]);
+  });
+
+  it("sol295_a_fatura_due_today_is_still_owed_and_carries_nothing", () => {
+    const month = withBills("2026-12", opening(), [november, december], [c6], [], "2026-11-15");
+
+    expect(listed(month)).toEqual([["2026-12-15", "100.00", false, false, "2026-12-15"]]);
+    expect(month.projected_balance).toBe("400.00");
+  });
+
+  it("sol295_a_carry_crosses_a_paid_month", () => {
+    const sums = [spend("2027-03-02", 1, "500"), spend("2027-04-02", 1, "300")];
+    const paid = [payment(1, 9, "300", "2027-04-15")];
+    const all = faturas([c6], sums, paid, billMonths([]), "2027-03-01", "2027-04-20");
+
+    expect(["2027-03-01", "2027-04-01", "2027-05-01", "2027-06-01"].map((month) => total(all, month))).toEqual([
+      "500.00",
+      "800.00",
+      "500.00",
+      "0.00",
     ]);
   });
 
-  it("sol55_a_payment_in_an_earlier_month_stops_its_carry", () => {
+  it("sol295_a_fatura_due_before_the_opening_never_carries", () => {
+    const sums = [spend("2026-11-01", 1, "90")];
+    const month = withBills("2026-12", settings("1000", "2026-11-20"), sums, [c6], [], "2026-11-25");
+
+    expect(month.bills_of_month).toEqual([]);
+    expect(month.projected_balance).toBe("1000.00");
+  });
+
+  it("sol295_a_part_paid_fatura_carries_the_rest", () => {
+    const sums = [november, december, sum("2026-11-15", "bill", "300")];
+    const month = (value: string) => withBills(value, opening(), sums, [c6], [partPaid], "2026-11-16");
+
+    expect(month("2026-11").balance_today).toBe("700.00");
+    expect(listed(month("2026-12"))).toEqual([["2026-12-15", "300.00", false, false, "2026-12-15"]]);
+    expect(month("2026-12").projected_balance).toBe("400.00");
+  });
+
+  it("sol295_a_skipped_fatura_carries_whole", () => {
+    for (const today of ["2026-11-10", "2026-11-16"]) {
+      const skip = [skipped(1, "2026-11-01")];
+      const month = (value: string) => withMonths(value, opening(), [november, december], [c6], skip, [], today);
+
+      expect(listed(month("2026-11")), today).toEqual([["2026-11-15", "500.00", true, false, null]]);
+      expect(listed(month("2026-12")), today).toEqual([["2026-12-15", "600.00", false, false, "2026-12-15"]]);
+      expect(month("2026-12").projected_balance, today).toBe("400.00");
+    }
+  });
+
+  it("sol295_a_month_taken_as_full_carries_nothing", () => {
+    const sums = [november, december];
+    const isNovember = (key: string) => key === `${c6.id}|2026-11-01`;
+    const all = (payments: Payment[]) =>
+      faturas([c6], sums, payments, billMonths([]), "2026-10-01", "2026-11-16", isNovember);
+
+    expect([total(all([]), "2026-11-01"), total(all([]), "2026-12-01")]).toEqual(["500.00", "100.00"]);
+    expect(total(all([partPaid]), "2026-12-01")).toBe("100.00");
+  });
+
+  it("sol295_a_past_month_projects_its_balance", () => {
     const month = withBills(
       "2026-11",
-      settings("1000", "2026-09-01"),
-      [sum("2026-10-12", "bill", "100")],
-      [bill(1, "Luz", "100", 10)],
-      [payment(1, 9, "100", "2026-10-12")],
-      "2026-11-20",
+      opening(),
+      [november, sum("2026-11-20", "daily", "40")],
+      [luz(), c6],
+      [],
+      "2026-12-02",
     );
 
-    expect(rows(month)).toEqual([
-      ["2026-09-10", true, "2026-11-20"],
-      ["2026-11-10", true, "2026-11-20"],
-    ]);
-    expect(month.projected_balance).toBe("700.00");
+    expect(month.projected_balance).toBe("960.00");
+    expect(month.days.every((each) => each.projected_balance === each.balance)).toBe(true);
+    expect(month.bills_of_month.map((row) => row.skipped)).toEqual([true, true]);
   });
 
-  it("sol55_a_due_day_31_carries_on_each_months_last_day", () => {
-    const month = withBills(
-      "2027-03",
-      settings("1000", "2026-11-01"),
-      [],
-      [bill(1, "Cartão", "100", 31)],
-      [],
-      "2027-03-05",
-    );
-
-    expect(month.bills_of_month.map((row) => [row.due_date, row.lands_on])).toEqual([
-      ["2026-11-30", "2027-03-05"],
-      ["2026-12-31", "2027-03-05"],
-      ["2027-01-31", "2027-03-05"],
-      ["2027-02-28", "2027-03-05"],
-      ["2027-03-31", "2027-03-31"],
-    ]);
-    expect(day(month, 4).projected_balance).toBe("600.00");
-    expect(month.projected_balance).toBe("500.00");
+  it("sol295_a_variable_conta_settles_on_its_due_day", () => {
+    expect(autoPaid(luz(), billMonths([]), "2026-10-20", "2026-10-01", "2026-11-10")).toEqual(["2026-11-10"]);
   });
 });
 
@@ -867,23 +970,23 @@ describe("months domain: the paid month (SOL-290)", () => {
       withBills(
         month,
         opening(),
-        [sum("2026-12-30", "bill", "100")],
+        [sum("2026-12-27", "bill", "100")],
         [luz()],
-        [payment(1, 9, "100", "2026-12-30", "2027-01-01")],
-        "2026-12-30",
+        [payment(1, 9, "100", "2026-12-27", "2027-01-01")],
+        "2026-12-27",
       );
 
     expect(early("2026-12").balance_today).toBe("900.00");
-    expect(settledRows(early("2026-12"))).toEqual([["2026-12-28", false, null, true, "2026-12-30"]]);
-    expect(settledRows(early("2027-01"))).toEqual([["2027-01-28", true, "2026-12-30", false, null]]);
+    expect(settledRows(early("2026-12"))).toEqual([["2026-12-28", false, null, false, "2026-12-28"]]);
+    expect(settledRows(early("2027-01"))).toEqual([["2027-01-28", true, "2026-12-27", false, null]]);
   });
 
   it("sol290_a_partial_fatura_paid_next_month_carries_once", () => {
     const porto = card(1, "Porto", 3, 10);
     const sums = [spend("2026-11-10", 1, "500"), sum("2027-01-04", "bill", "300")];
     const payments = [payment(1, 9, "300", "2027-01-04", "2026-12-01")];
-    const all = faturas([porto], sums, payments);
-    const december = cardFatura(porto, "2026-12-01", all, payments, []);
+    const all = faturas([porto], sums, payments, billMonths([]), "2026-11-01", "2027-01-05");
+    const december = cardFatura(porto, "2026-12-01", all, payments, [purchase("2026-11-10", 1, "500")]);
     const january = cardFatura(porto, "2027-01-01", all, payments, []);
     const month = withBills("2027-01", settings("1000", "2026-11-01"), sums, [porto], payments, "2027-01-05");
 
@@ -1182,12 +1285,12 @@ describe("months domain: forecast (D16)", () => {
     }
   });
 
-  it("sol51_a_carried_bill_lands_today_and_the_next_months_on_their_due_day", () => {
+  it("sol51_an_unpaid_past_month_leaves_the_forecast_and_the_next_ones_land_on_their_due_day", () => {
     const year = ahead(settings("1200", "2026-10-01"), [], [bill(1, "Aluguel", "1800", 10)], "2026-11-20");
 
-    expect(at(year, "2026-11-20")).toEqual(["-2400.00", "red"]);
-    expect(at(year, "2026-12-09")[0]).toBe("-2400.00");
-    expect(at(year, "2026-12-10")[0]).toBe("-4200.00");
+    expect(at(year, "2026-11-20")).toEqual(["1200.00", "light_green"]);
+    expect(at(year, "2026-12-09")[0]).toBe("1200.00");
+    expect(at(year, "2026-12-10")[0]).toBe("-600.00");
   });
 
   it("sol51_a_later_opening_date_starts_the_horizon_and_one_past_it_leaves_none", () => {
@@ -1438,8 +1541,7 @@ describe("months domain: auto-pay (D55)", () => {
     expect(on(26)).toEqual(["2026-09-26", "2026-10-26"]);
   });
 
-  it("d55_variable_and_cards_never_pay_themselves", () => {
-    expect(auto({ ...fixed("200", 10), variable: true }, "2026-09-20", "2026-11-25")).toEqual([]);
+  it("d55_a_card_never_pays_itself_as_a_conta", () => {
     expect(auto(card(0, "Nubank", 3, 10), "2026-09-20", "2026-11-25")).toEqual([]);
   });
 
