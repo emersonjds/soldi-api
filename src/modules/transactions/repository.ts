@@ -234,6 +234,35 @@ export const periodSeries = async (db: Executor, userId: string, period: Period 
   return rows.map((row) => row.series_id);
 };
 
+export type Chosen = Period | null | { id: string };
+
+const chosen = (choice: Chosen) => (choice !== null && "id" in choice ? sql`id = ${choice.id}` : inPeriod(choice));
+
+/** SOL-294: a deleted payment is not owed again; a fatura is, because its purchases stay. */
+export const skipPaidMonths = async (db: Executor, userId: string, choice: Chosen): Promise<void> => {
+  await db.execute(sql`
+    INSERT INTO bill_months (user_id, bill_id, month, skipped)
+    SELECT user_id, recurring_bill_id, ${paidMonth}, true FROM transactions
+    WHERE user_id = ${userId} AND ${chosen(choice)}
+      AND recurring_bill_id IN (SELECT id FROM recurring_bills WHERE user_id = ${userId} AND closing_day IS NULL)
+    ON CONFLICT (user_id, bill_id, month) DO UPDATE SET skipped = true, updated_at = now()`);
+};
+
+/** SOL-294: the last members `choice` takes from open series that keep others; an archived card stopped growing (D28). */
+export const openEndsIn = async (db: Executor, userId: string, choice: Chosen): Promise<string[]> => {
+  const { rows } = await db.execute<{ id: string }>(sql`
+    SELECT id FROM (
+      SELECT DISTINCT ON (series_id) id, date, series_id, card_id FROM transactions
+      WHERE user_id = ${userId} AND series_open ORDER BY series_id, date DESC, id DESC) last
+    WHERE ${chosen(choice)}
+      AND EXISTS (SELECT 1 FROM transactions
+                  WHERE user_id = ${userId} AND series_id = last.series_id AND NOT (${chosen(choice)}))
+      AND NOT EXISTS (SELECT 1 FROM recurring_bills card
+                      WHERE card.user_id = ${userId} AND card.id = last.card_id AND card.archived_at IS NOT NULL)
+    ORDER BY series_id`);
+  return rows.map((row) => row.id);
+};
+
 export const deletePeriod = async (db: Executor, userId: string, period: Period | null): Promise<number> => {
   const { rowCount } = await db.execute(
     sql`DELETE FROM transactions WHERE user_id = ${userId} AND ${inPeriod(period)}`,

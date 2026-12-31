@@ -1223,6 +1223,31 @@ describe("open series", () => {
     expect((await only(bia, thisMonth())).series).toBeNull();
   });
 
+  it.each([
+    ["alone", async (user: Session, last: Row) => user.delete(uri(last))],
+    ["with its month", async (user: Session) => user.delete(`${TRANSACTIONS}?period=${monthsAhead(11)}`)],
+  ])("sol294_the_last_member_of_an_open_series_deleted_%s_stays_deleted", async (_how, remove) => {
+    const ana = await opened("ana@example.com");
+    const salary = await fixo(ana, "income", "Salário");
+
+    expect((await remove(ana, await member(ana, salary, 12))).status).toBeLessThan(300);
+
+    await grow(ana);
+    await expectEmpty(ana, monthsAhead(11), 1);
+    expect(await members(salary), "the series goes on after the gap").toBe(12);
+    expect((await only(ana, monthsAhead(12))).amount).toBe("30.00");
+  });
+
+  it("sol294_deleting_the_only_member_of_an_open_series_ends_it", async () => {
+    const ana = await opened("ana@example.com");
+    const bonus = await fixo(ana, "income", "Salário", { repeat_every: "year" });
+
+    expect((await ana.delete(uri(bonus))).status).toBe(204);
+
+    await grow(ana);
+    expect(await members(bonus)).toBe(0);
+  });
+
   it("d36_concurrent_reads_grow_an_open_series_once", async () => {
     const ana = await opened("ana@example.com");
     const bia = await opened("bia@example.com");
