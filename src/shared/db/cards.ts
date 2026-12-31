@@ -32,5 +32,3 @@ export const paidIn = async (db: Executor, userId: string, id: string, months: s
         AND ${paidMonth} = ANY(${sql.param(months)}::date[])) AS paid`);
   return expectRow(rows).paid;
 };
-
-export const faturaPaid = (): AppError => AppError.rule("fatura-paid", "This fatura is already paid.");

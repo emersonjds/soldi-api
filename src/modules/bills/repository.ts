@@ -123,13 +123,6 @@ export const isSavingsCategory = (db: Executor, userId: string, id: string): Pro
       WHERE c.user_id = ${userId} AND c.id = ${id} AND (c.is_savings OR COALESCE(p.is_savings, false))`,
   );
 
-export const paidSince = (db: Executor, userId: string, id: string, from: string): Promise<boolean> =>
-  exists(
-    db,
-    sql`SELECT 1 FROM transactions
-      WHERE user_id = ${userId} AND recurring_bill_id = ${id} AND ${paidMonth} >= ${from}::date`,
-  );
-
 export const insertAll = async (
   db: Executor,
   userId: string,

@@ -153,9 +153,10 @@ type FullMonth = { key: string; cardId: string; date: string; payment: Payment |
 const byKey = (payments: Payment[]): Map<string, Payment> =>
   new Map(payments.map((payment) => [monthKey(payment.bill_id, payment.month), payment]));
 
-/** SOL-295 R3: the months in full before a write that left their own payment alone. */
+/** SOL-295 R3: the months in full before a write that left their own payment alone, and those a new due day puts behind `today`. */
 const fullMonths = (before: CardLedger, after: CardLedger, opening: string, today: string): FullMonth[] => {
   const totals = totalsOf(before, opening, today);
+  const dueDays = new Map(before.cards.map((card) => [card.id, card.due_day]));
   const paidBefore = byKey(before.payments);
   const paidAfter = byKey(after.payments);
   const keys = [...totals.keys(), ...totalsOf(after, opening, today).keys()];
@@ -168,7 +169,8 @@ const fullMonths = (before: CardLedger, after: CardLedger, opening: string, toda
       const payment = paidAfter.get(key);
       const untouched = old?.transaction_id === payment?.transaction_id && old?.amount === payment?.amount;
       const settled = opening <= date && date <= today && before.overrides.get(key)?.skipped !== true;
-      const inFull = zeroOr(totals, key).eq(old?.amount ?? 0);
+      const wasPending = old === undefined && dueDate(month, dueDays.get(id) ?? dueDay) > today;
+      const inFull = wasPending || zeroOr(totals, key).eq(old?.amount ?? 0);
       return untouched && inFull && (payment !== undefined || settled) ? [{ key, cardId: id, date, payment }] : [];
     }),
   );
