@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import type { Session } from "../../../../../test/harness.ts";
-import { addMonths, firstOf, latest, yearOf } from "../../../../shared/calendar/calendar.ts";
+import { addMonths, firstOf, monthEnd, yearOf } from "../../../../shared/calendar/calendar.ts";
 import { Money } from "../../../../shared/money/money.ts";
 import { isCalendarDate, todaySaoPaulo } from "../../../../shared/today/today.ts";
 import {
@@ -276,14 +276,13 @@ describe("GET /api/months/{month}", () => {
 describe("GET /api/months/{month}: bills", () => {
   it("rule_1_end_to_end_unpaid_then_paid_then_unpaid", async () => {
     const user = await anotherUser("ana@example.com");
-    await openAt(user, "1000", "2026-11-01");
+    const month = monthsAhead(1);
+    await openAt(user, "1000", `${month}-01`);
     const bill = await addBill(user, "Aluguel", "2259.56", 5, "Aluguel");
-    await owingSince("2026-11-01");
+    await owingSince(`${month}-01`);
     const pay = `/api/bills/${String(bill.id)}/pay`;
-    const overdue = today() > "2026-11-05";
-    const landsOn = today() <= "2026-11-30" ? latest(today(), "2026-11-05") : null;
 
-    const { status, body: unpaid } = await user.get(monthUri("2026-11"));
+    const { status, body: unpaid } = await user.get(monthUri(month));
     expect(status, JSON.stringify(unpaid)).toBe(200);
     expect(unpaid.bills_of_month).toEqual([
       {
@@ -292,12 +291,12 @@ describe("GET /api/months/{month}: bills", () => {
         icon: "key-round",
         color: "cat-6",
         amount: "2259.56",
-        due_date: "2026-11-05",
+        due_date: `${month}-05`,
         paid: false,
         payment_date: null,
         transaction_id: null,
-        overdue,
-        lands_on: landsOn,
+        overdue: false,
+        lands_on: `${month}-05`,
         is_card: false,
         installment: null,
         installments: null,
@@ -310,8 +309,8 @@ describe("GET /api/months/{month}: bills", () => {
     expect(unpaid.projected_balance).toBe("-1259.56");
     expect(unpaid.projected_tier).toBe("red");
 
-    const { body: entry } = await user.post(`${pay}?month=2026-11`, { date: "2026-11-05" });
-    const paid = await view(user, "2026-11");
+    const { body: entry } = await user.post(`${pay}?month=${month}`, { date: `${month}-05` });
+    const paid = await view(user, month);
     const [paidRow] = billsOf(paid);
     expect(paidRow?.paid).toBe(true);
     expect(paidRow?.overdue).toBe(false);
@@ -320,11 +319,11 @@ describe("GET /api/months/{month}: bills", () => {
     expect(paid.projected_balance).toBe("-1259.56");
     expect(field(paid, "totals").spent).toBe("2259.56");
 
-    await user.delete(`${pay}?month=2026-11`);
-    expect(await view(user, "2026-11")).toEqual(unpaid);
+    await user.delete(`${pay}?month=${month}`);
+    expect(await view(user, month)).toEqual(unpaid);
   });
 
-  it("rules_6_8_and_9_due_dates_clamp_and_past_months_stay_overdue", async () => {
+  it("rules_6_8_and_9_due_dates_clamp_and_past_months_read_skipped", async () => {
     const user = await anotherUser("ana@example.com");
     await openAt(user, "1000", "2026-09-01");
     await addBill(user, "Cartão", "300", 31, "Cartão");
@@ -337,12 +336,12 @@ describe("GET /api/months/{month}: bills", () => {
     const february = await view(user, `${commonYear}-02`);
     const current = await view(user, monthText(today()));
 
-    const rows = (month: Row) => billsOf(month).map((bill) => [bill.due_date, bill.overdue === true]);
+    const rows = (month: Row) => billsOf(month).map((bill) => [bill.due_date, bill.skipped === true]);
     expect(rows(october)).toEqual([
       ["2026-10-01", true],
       ["2026-10-31", true],
     ]);
-    expect(october.projected_balance).toBe("600.00");
+    expect(october.projected_balance).toBe("1000.00");
     expect(rows(february)[1]).toEqual([`${commonYear}-02-28`, false]);
     const firstDue = String(billsOf(current)[0]?.due_date);
     expect(rows(current)[0]?.[1]).toBe(today() > firstDue);
@@ -388,14 +387,14 @@ describe("GET /api/months/{month}: bills", () => {
     const { status, body: fies } = await user.post("/api/bills", {
       name: "Fies",
       amount: "300",
-      due_day: 28,
+      due_day: 31,
       category_id: await categoryId(user, "Internet"),
       installments: 6,
       last_month: addMonths(thisMonth, 1),
     });
     expect(status, JSON.stringify(fies)).toBe(201);
     expect([fies.installments, fies.active]).toEqual([6, true]);
-    await addBill(bia, "Internet", "100", 28, "Internet");
+    await addBill(bia, "Internet", "100", 31, "Internet");
     await owingSince(thisMonth);
 
     const now = await view(user, monthsAhead(0));
@@ -419,7 +418,7 @@ describe("GET /api/months/{month}: bills", () => {
     const first = firstOf(today());
     await openAt(ana, "1000", first);
     await openAt(bia, "1000", first);
-    await addBill(ana, "Aluguel", "1600", 28, "Aluguel");
+    await addBill(ana, "Aluguel", "1600", 31, "Aluguel");
     await addBill(bia, "Aluguel", "999", 1, "Aluguel");
     await owingSince(first);
 
@@ -430,7 +429,7 @@ describe("GET /api/months/{month}: bills", () => {
     const ahead = days(forecast);
     expect(ahead[0]?.date).toBe(today());
     expect(lastDay(forecast).date).toBe(horizonEnd());
-    const dip = ahead.find((day) => day.date === `${monthsAhead(1)}-28`) ?? {};
+    const dip = ahead.find((day) => day.date === monthEnd(addMonths(first, 1))) ?? {};
     expect([dip.projected_balance, dip.projected_tier]).toEqual(["-2200.00", "red"]);
     for (const month of [monthsAhead(0), monthsAhead(1)]) {
       for (const day of days(await view(ana, month)).filter((each) => String(each.date) >= today())) {
@@ -461,7 +460,7 @@ describe("GET /api/months/{month}: bills", () => {
     expect(month.projected_balance).toBe("-3800.00");
   });
 
-  it("sol55_last_months_unpaid_bill_lands_today_until_paid_in_its_own_month", async () => {
+  it("sol55_last_months_unpaid_bill_counts_nowhere_until_paid_in_its_own_month", async () => {
     const user = await anotherUser("ana@example.com");
     const bia = await anotherUser("bia@example.com");
     const thisMonth = firstOf(today());
@@ -476,15 +475,13 @@ describe("GET /api/months/{month}: bills", () => {
     const { status, body: month } = await user.get(path);
 
     expect(status, JSON.stringify(month)).toBe(200);
-    expect(billsOf(month).map((bill) => [bill.due_date, bill.overdue === true])).toEqual([
-      [lastMonth, true],
-      [thisMonth, today() > thisMonth],
+    const dueToday = today() === thisMonth;
+    expect(billsOf(month).map((bill) => [bill.due_date, bill.skipped, bill.lands_on])).toEqual([
+      [thisMonth, !dueToday, dueToday ? thisMonth : null],
     ]);
-    expect(billsOf(month)[0]?.bill_id).toBe(aluguel.id);
-    expect(billsOf(month)[0]?.lands_on).toBe(today());
-    const index = Number(today().slice(8, 10)) - 1;
-    expect(days(month)[index]?.projected_balance).toBe("-2600.00");
-    expect(month.projected_balance).toBe("-2600.00");
+    expect(month.projected_balance).toBe(dueToday ? "-800.00" : "1000.00");
+    const [lastRow] = billsOf(await view(user, monthText(lastMonth)));
+    expect([lastRow?.bill_id, lastRow?.skipped, lastRow?.paid]).toEqual([aluguel.id, true, false]);
 
     const pay = `/api/bills/${String(aluguel.id)}/pay?month=${monthText(lastMonth)}`;
     const { status: paidStatus, body: entry } = await user.post(pay, { date: lastMonth });
@@ -492,7 +489,7 @@ describe("GET /api/months/{month}: bills", () => {
     const paid = (await user.get(path)).body;
     expect(billsOf(paid)).toHaveLength(1);
     expect(paid.balance_today).toBe("-800.00");
-    expect(paid.projected_balance).toBe("-2600.00");
+    expect(paid.projected_balance).toBe(dueToday ? "-2600.00" : "-800.00");
   });
 
   it("sol55_a_payment_before_a_moved_opening_still_pays_its_month", async () => {
@@ -616,56 +613,56 @@ describe("GET /api/months/{month}: cards", () => {
 
   it("d28_an_archived_card_keeps_its_unpaid_fatura_in_the_month", async () => {
     const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-11-01");
+    await openAt(ana, "1000", `${monthsAhead(0)}-01`);
     const porto = await card(ana, "Porto");
-    await spend(ana, "2026-11-02", "50", porto);
+    await spend(ana, `${monthsAhead(1)}-02`, "50", porto);
 
     expect((await ana.delete(`/api/bills/${porto}`)).status).toBe(204);
-    const november = await view(ana, "2026-11");
+    const month = await view(ana, monthsAhead(1));
 
-    expect(faturas(november)).toEqual([row("Porto", "50.00", "2026-11-10", false)]);
-    expect(november.projected_balance).toBe("950.00");
+    expect(faturas(month)).toEqual([row("Porto", "50.00", due(1), false)]);
+    expect(month.projected_balance).toBe("950.00");
   });
 
   it("d28_spends_before_a_moved_opening_still_fill_the_fatura_due_after_it", async () => {
     const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-10-01");
+    await openAt(ana, "1000", `${monthsAhead(0)}-01`);
     const porto = await card(ana, "Porto");
-    await spend(ana, "2026-10-28", "50", porto);
-    await spend(ana, "2026-11-02", "30", porto);
-    await openAt(ana, "1000", "2026-11-01");
+    await spend(ana, `${monthsAhead(0)}-28`, "50", porto);
+    await spend(ana, `${monthsAhead(1)}-02`, "30", porto);
+    await openAt(ana, "1000", `${monthsAhead(1)}-01`);
 
-    const november = await view(ana, "2026-11");
+    const month = await view(ana, monthsAhead(1));
 
-    expect(faturas(november)).toEqual([row("Porto", "80.00", "2026-11-10", false)]);
-    expect(balances(november, 30).every((balance) => balance === "1000.00")).toBe(true);
-    expect(november.projected_balance).toBe("920.00");
+    expect(faturas(month)).toEqual([row("Porto", "80.00", due(1), false)]);
+    expect(balances(month, 28).every((balance) => balance === "1000.00")).toBe(true);
+    expect(month.projected_balance).toBe("920.00");
   });
 
   it("d30a_an_underpaid_fatura_carries_its_rest_into_the_next_one", async () => {
     const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-10-01");
+    await openAt(ana, "1000", `${monthsAhead(0)}-01`);
     const porto = await card(ana, "Porto");
-    await spend(ana, "2026-10-05", "50", porto);
-    await spend(ana, "2026-11-05", "40", porto);
-    await payCard(ana, porto, "2026-11", "2026-11-10", "30");
+    await spend(ana, `${monthsAhead(0)}-05`, "50", porto);
+    await spend(ana, `${monthsAhead(1)}-05`, "40", porto);
+    await payCard(ana, porto, monthsAhead(1), due(1), "30");
 
-    const unpaid = await view(ana, "2026-12");
-    expect(faturas(unpaid)).toEqual([row("Porto", "60.00", "2026-12-10", false)]);
+    const unpaid = await view(ana, monthsAhead(2));
+    expect(faturas(unpaid)).toEqual([row("Porto", "60.00", due(2), false)]);
     expect(unpaid.projected_balance).toBe("910.00");
 
-    await payCard(ana, porto, "2026-12", "2026-12-10", "60");
-    const november = await view(ana, "2026-11");
-    const december = await view(ana, "2026-12");
-    const { body: octoberReport } = await ana.get("/api/reports/categories?month=2026-10");
-    const { body: novemberReport } = await ana.get("/api/reports/categories?month=2026-11");
+    await payCard(ana, porto, monthsAhead(2), due(2), "60");
+    const underpaid = await view(ana, monthsAhead(1));
+    const settled = await view(ana, monthsAhead(2));
+    const { body: firstReport } = await ana.get(`/api/reports/categories?month=${monthsAhead(0)}`);
+    const { body: secondReport } = await ana.get(`/api/reports/categories?month=${monthsAhead(1)}`);
 
-    expect(faturas(november)).toEqual([row("Porto", "30.00", "2026-11-10", true)]);
-    expect(faturas(december)).toEqual([row("Porto", "60.00", "2026-12-10", true)]);
-    expect(lastDay(december).balance).toBe("910.00");
-    expect(december.projected_balance).toBe("910.00");
-    expect([(octoberReport.spending as Row[])[0]?.name, octoberReport.spent_total]).toEqual(["Mercado", "50.00"]);
-    expect([(novemberReport.spending as Row[])[0]?.name, novemberReport.spent_total]).toEqual(["Mercado", "40.00"]);
+    expect(faturas(underpaid)).toEqual([row("Porto", "30.00", due(1), true)]);
+    expect(faturas(settled)).toEqual([row("Porto", "60.00", due(2), true)]);
+    expect(lastDay(settled).balance).toBe("910.00");
+    expect(settled.projected_balance).toBe("910.00");
+    expect([(firstReport.spending as Row[])[0]?.name, firstReport.spent_total]).toEqual(["Mercado", "50.00"]);
+    expect([(secondReport.spending as Row[])[0]?.name, secondReport.spent_total]).toEqual(["Mercado", "40.00"]);
   });
 
   it("d28_a_december_spend_after_closing_is_januarys_fatura", async () => {

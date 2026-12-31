@@ -15,6 +15,16 @@ import {
   utcDay,
   yearOf,
 } from "../../shared/calendar/calendar.ts";
+import {
+  type BillMonth,
+  type BillMonths,
+  billMonths,
+  type Faturas,
+  faturas,
+  monthKey,
+  type Payment,
+  zeroOr,
+} from "../../shared/db/faturas.ts";
 import { AppError } from "../../shared/http/problem.ts";
 import { Money, percent, type Spending, totals } from "../../shared/money/money.ts";
 import type { CategoryKind } from "../categories/schemas.ts";
@@ -39,24 +49,6 @@ export type MonthBill = {
   installments: number | null;
   variable: boolean;
 };
-
-/** `month` is the first day of the paid month, `date` the day the money moves (SOL-290). */
-export type Payment = { bill_id: string; transaction_id: string; amount: string; date: string; month: string };
-
-export type BillMonth = { bill_id: string; month: string; amount: string | null; skipped: boolean };
-
-/** `bill id|first day of the month` (D56). */
-export type BillMonths = Map<string, BillMonth>;
-
-/** `card id|first day of the due month` (D28). */
-export type Faturas = Map<string, Decimal>;
-
-const monthKey = (billId: string, month: string): string => `${billId}|${month}`;
-
-const zeroOr = (sums: Map<string, Decimal>, key: string): Decimal => sums.get(key) ?? new Money(0);
-
-export const billMonths = (rows: BillMonth[]): BillMonths =>
-  new Map(rows.map((row) => [monthKey(row.bill_id, row.month), row]));
 
 /** `month` is its first day; `sums` from `opening_date` (cards from `cardsFrom`), `payments` and `billMonths` from its month (D54). */
 export type MonthInput = {
@@ -93,46 +85,7 @@ export const tier = (balance: Decimal, thresholds: Settings): Tier => {
   return "green";
 };
 
-type Unpaid = { bill: MonthBill; amount: Decimal; dueDate: string; landsOn: string };
-
-/** The earliest spend a fatura due on or after `opening` can hold (D28). */
-export const cardsFrom = (opening: string): string => addMonths(firstOf(opening), -2);
-
-/** D28: each card's fatura by card and due month. D30a: a fatura paid below its sum carries the rest into the next. */
-export const faturas = (bills: MonthBill[], sums: DaySum[], payments: Payment[]): Faturas => {
-  const found: Faturas = new Map();
-  const walk: { card: string; month: string }[] = [];
-  const add = (card: string, month: string, amount: Decimal | string) => {
-    const key = monthKey(card, month);
-    if (!found.has(key)) walk.push({ card, month });
-    found.set(key, zeroOr(found, key).plus(amount));
-  };
-  for (const sum of sums) {
-    const card = bills.find((bill) => bill.id === sum.card_id);
-    if (card?.closing_day == null) continue;
-    add(card.id, firstOf(faturaDue(sum.date, card.closing_day, card.due_day)), sum.amount);
-  }
-  const paid: Faturas = new Map();
-  for (const payment of payments) {
-    const key = monthKey(payment.bill_id, payment.month);
-    paid.set(key, zeroOr(paid, key).plus(payment.amount));
-  }
-  const byKey = (left: { card: string; month: string }, right: { card: string; month: string }) =>
-    monthKey(left.card, left.month).localeCompare(monthKey(right.card, right.month));
-  walk.sort(byKey);
-  // Walked by (card, month): a carry lands after the key that made it, and `for…of` reads the live array.
-  for (const { card, month } of walk) {
-    const key = monthKey(card, month);
-    const paidAmount = paid.get(key);
-    if (paidAmount === undefined) continue;
-    const rest = Decimal.max(zeroOr(found, key).minus(paidAmount), 0);
-    if (rest.gt(0)) {
-      add(card, addMonths(month, 1), rest);
-      walk.sort(byKey);
-    }
-  }
-  return found;
-};
+type Unpaid = { bill: MonthBill; amount: Decimal; dueDate: string };
 
 /** SOL-119 */
 export const FATURAS_AHEAD = 6;
@@ -154,17 +107,16 @@ export const cardFatura = (
     payments
       .filter((payment) => payment.bill_id === card.id && payment.month === due)
       .reduce((sum, payment) => sum.plus(payment.amount), new Money(0));
-  // D30a, as `faturas` does: only a partial payment carries; an unpaid month is its own D17 row.
-  const last = addMonths(month, -1);
-  const carried = paidIn(last).gt(0) ? Decimal.max(totalIn(last).minus(paidIn(last)), 0) : new Money(0);
+  const own = entries.filter(
+    (entry) => card.closing_day !== null && firstOf(faturaDue(entry.date, card.closing_day, card.due_day)) === month,
+  );
+  const bought = own.reduce((sum, entry) => sum.plus(entry.amount), new Money(0));
   return {
     month: month.slice(0, 7),
     total: money(totalIn(month)),
-    carried: money(carried),
+    carried: money(totalIn(month).minus(bought)),
     paid: money(paidIn(month)),
-    entries: entries.filter(
-      (entry) => card.closing_day !== null && firstOf(faturaDue(entry.date, card.closing_day, card.due_day)) === month,
-    ),
+    entries: own,
     ahead: Array.from({ length: FATURAS_AHEAD }, (_slot, index) => {
       const ahead = addMonths(month, index + 1);
       return { month: ahead.slice(0, 7), total: money(totalIn(ahead)) };
@@ -194,10 +146,7 @@ const owed = (bill: MonthBill, amount: Decimal, due: string, opening: string, ov
   runsIn(bill, firstOf(due)) &&
   !skipped(overrides, bill, firstOf(due));
 
-/** No bill or entry is older; an opening date stored before the 2000 to 2100 check can be. */
-const FIRST_MONTH = "2000-01-01";
-
-/** D17: each owed, unpaid month of `bills` from the opening date's month to `to`'s, oldest first; it lands on `max(due, today)`. */
+/** SOL-295: each owed, unpaid month of `bills` due from `today` to the end of `to`'s month, oldest first. */
 const unpaid = (
   bills: MonthBill[],
   all: Faturas,
@@ -209,19 +158,19 @@ const unpaid = (
 ): Unpaid[] => {
   const paid = new Set(payments.map((payment) => monthKey(payment.bill_id, payment.month)));
   const found: Unpaid[] = [];
-  for (let month = latest(firstOf(opening), FIRST_MONTH); month <= to; month = addMonths(month, 1)) {
+  for (let month = firstOf(latest(opening, today)); month <= to; month = addMonths(month, 1)) {
     for (const bill of bills) {
       const due = dueDate(month, bill.due_day);
       const amount = amountIn(bill, all, overrides, month);
-      if (owed(bill, amount, due, opening, overrides) && !paid.has(monthKey(bill.id, month))) {
-        found.push({ bill, amount, dueDate: due, landsOn: latest(due, today) });
+      if (due >= today && owed(bill, amount, due, opening, overrides) && !paid.has(monthKey(bill.id, month))) {
+        found.push({ bill, amount, dueDate: due });
       }
     }
   }
   return found;
 };
 
-/** D55: the due dates in `(after, today]` of a fixed-amount conta fixa; never a card or a variable one. */
+/** D55: the due dates in `(after, today]` of a conta fixa, variable too (SOL-295); never a card. */
 export const autoPaid = (
   bill: MonthBill,
   overrides: BillMonths,
@@ -229,7 +178,7 @@ export const autoPaid = (
   opening: string,
   today: string,
 ): string[] => {
-  if (bill.amount === null || bill.closing_day !== null || bill.variable) return [];
+  if (bill.amount === null || bill.closing_day !== null) return [];
   const amount = new Money(bill.amount);
   const dates: string[] = [];
   for (let month = firstOf(after); month <= today; month = addMonths(month, 1)) {
@@ -268,13 +217,13 @@ export const nextDue = (
   return scheduled ?? null;
 };
 
-/** What `late` took before `from`, and what it takes on each day `from..=to`. */
-const landing = (late: Unpaid[], from: string, to: string): [Decimal, Map<string, Decimal>] => {
+/** What `pending` takes before `from`, and on each day `from..=to`. */
+const landing = (pending: Unpaid[], from: string, to: string): [Decimal, Map<string, Decimal>] => {
   let before: Decimal = new Money(0);
   const on = new Map<string, Decimal>();
-  for (const month of late) {
-    if (month.landsOn < from) before = before.plus(month.amount);
-    else if (month.landsOn <= to) on.set(month.landsOn, zeroOr(on, month.landsOn).plus(month.amount));
+  for (const { amount, dueDate: due } of pending) {
+    if (due < from) before = before.plus(amount);
+    else if (due <= to) on.set(due, zeroOr(on, due).plus(amount));
   }
   return [before, on];
 };
@@ -345,28 +294,13 @@ const paidRow = (bill: MonthBill, payment: Payment): BillOfMonth => ({
 export const monthView = (input: MonthInput): MonthView => {
   const { month, settings, sums, bills, payments, today } = input;
   const overrides = billMonths(input.billMonths);
-  const all = faturas(bills, sums, payments);
+  const all = faturas(bills, sums, payments, overrides, settings.opening_date, today);
   const flows = flowsByDay(sums, bills, settings.opening_date);
   const end = monthEnd(month);
   const todayOrEnd = earliest(today, end);
   const balanceToday = balanceOver(settings, flows, (date) => date <= todayOrEnd);
   const unpaidMonths = unpaid(bills, all, overrides, payments, settings.opening_date, today, end);
   const current = month <= today && today <= end;
-  const carried = unpaidMonths
-    .filter((late) => current && late.dueDate < month)
-    .map(
-      (late): BillOfMonth => ({
-        ...billRow(late.bill, late.dueDate),
-        amount: money(late.amount),
-        paid: false,
-        payment_date: null,
-        transaction_id: null,
-        overdue: true,
-        lands_on: late.landsOn,
-        adjusted: overrides.get(monthKey(late.bill.id, firstOf(late.dueDate)))?.amount != null,
-        skipped: false,
-      }),
-    );
   // SOL-290: an earlier month whose money has not moved yet.
   const scheduled = bills
     .flatMap((bill) =>
@@ -382,9 +316,7 @@ export const monthView = (input: MonthInput): MonthView => {
     const due = dueDate(month, bill.due_day);
     const amount = amountIn(bill, all, overrides, month);
     if (bill.closing_day !== null && amount.isZero()) return [];
-    const open = owed(bill, amount, due, settings.opening_date, overrides);
-    const set = overrides.get(monthKey(bill.id, month));
-    const landsOn = latest(due, today);
+    const open = due >= today && owed(bill, amount, due, settings.opening_date, overrides);
     return [
       {
         ...billRow(bill, due),
@@ -392,14 +324,14 @@ export const monthView = (input: MonthInput): MonthView => {
         paid: false,
         payment_date: null,
         transaction_id: null,
-        overdue: open && due < today,
-        lands_on: open && landsOn <= end ? landsOn : null,
-        adjusted: set?.amount != null,
-        skipped: set?.skipped === true,
+        overdue: false,
+        lands_on: open ? due : null,
+        adjusted: overrides.get(monthKey(bill.id, month))?.amount != null,
+        skipped: due < today || skipped(overrides, bill, month),
       },
     ];
   });
-  const billsOfMonth = [...carried, ...scheduled, ...own];
+  const billsOfMonth = [...scheduled, ...own];
   const [landedBefore, lands] = landing(unpaidMonths, month, end);
   let pending = landedBefore;
   let estimated = estimatedBefore(settings, today, flows, month);
@@ -427,10 +359,7 @@ export const monthView = (input: MonthInput): MonthView => {
       is_future: date > today,
     });
   }
-  const projected =
-    today <= end
-      ? balance.minus(pending).minus(estimated)
-      : billsOfMonth.filter((row) => row.overdue).reduce((left, row) => left.minus(row.amount), balance);
+  const projected = balance.minus(pending).minus(estimated);
   return {
     month: month.slice(0, 7),
     days,
@@ -458,7 +387,7 @@ export type ForecastInput = {
 export const forecast = (input: ForecastInput): Forecast => {
   const { settings, sums, bills, payments, today } = input;
   const overrides = billMonths(input.billMonths);
-  const all = faturas(bills, sums, payments);
+  const all = faturas(bills, sums, payments, overrides, settings.opening_date, today);
   const flows = flowsByDay(sums, bills, settings.opening_date);
   const from = latest(today, settings.opening_date);
   const to = horizonEnd(today);
