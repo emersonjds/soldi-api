@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.0
+
+- A payment of a conta fixa or fatura keeps the month it pays apart from its date: Pagar takes any date from the opening date to 2100, and `PATCH /api/transactions/{id}` takes `bill_month`. Balance and reports follow the date; paid, overdue, fatura and parcela follow the month (SOL-290).
+- The month view gives each paid bill its `payment_date`, and the current month lists earlier months scheduled for later (SOL-290).
+- Undo removes the payment of that month only, and auto-pay skips a month paid early (SOL-290).
+- Two edits of the same payment at once keep both changes (SOL-290).
+- Operation: migration `0003_bill_month` adds one nullable column and rebuilds one index on `transactions`; see the rollback notes in `docs/specs/cards/SOL-290.md` before going back to 0.27.0.
+
 ## 0.27.0
 
 - The first research result of a finished month is stored and answered from then on, to one audience only, so two runs can never be compared; still in code only, with no route (SOL-283).
