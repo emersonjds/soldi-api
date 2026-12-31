@@ -1,5 +1,7 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
+import { firstOf } from "../../shared/calendar/calendar.ts";
+import { paidMonth } from "../../shared/db/cards.ts";
 import type { Executor } from "../../shared/db/client.ts";
 import { transactions } from "../../shared/db/schema.ts";
 import { expectRow } from "../../shared/http/problem.ts";
@@ -16,6 +18,7 @@ type Row = {
   recurring_bill_id: string | null;
   cofrinho_id: string | null;
   card_id: string | null;
+  bill_month: string | null;
   category_id: string;
   category_name: string;
   category_kind: CategoryKind;
@@ -43,6 +46,7 @@ const toTransaction = (row: Row): Transaction => ({
   recurring_bill_id: row.recurring_bill_id,
   cofrinho_id: row.cofrinho_id,
   card_id: row.card_id,
+  bill_month: row.recurring_bill_id === null ? null : (row.bill_month ?? row.date).slice(0, 7),
   series:
     row.series_id === null || row.series_last_date === null
       ? null
@@ -70,7 +74,7 @@ const toTransaction = (row: Row): Transaction => ({
 
 const selectEntries = sql`
   SELECT t.id, t.date::text AS date, t.amount::text AS amount, t.kind, t.note,
-         t.recurring_bill_id, t.cofrinho_id, t.card_id,
+         t.recurring_bill_id, t.cofrinho_id, t.card_id, t.bill_month::text AS bill_month,
          c.id AS category_id, c.name AS category_name, c.kind AS category_kind, c.icon AS category_icon,
          c.color AS category_color, c.parent_id AS category_parent_id, c.is_savings AS category_is_savings,
          c.is_card_group AS category_is_card_group, c.target::text AS category_target,
@@ -124,6 +128,9 @@ export const findEntry = async (db: Executor, userId: string, id: string): Promi
   return row === undefined ? undefined : toTransaction(row);
 };
 
+/** SOL-290: `month` as its first day, null when `date` already says it. */
+const storedMonth = (month: string | null, date: string): string | null => (month === firstOf(date) ? null : month);
+
 export const insertEntry = async (
   db: Executor,
   userId: string,
@@ -132,6 +139,7 @@ export const insertEntry = async (
   every: RepeatEvery | null,
   billId: string | null = null,
   cofrinhoId: string | null = null,
+  billMonth: string | null = null,
 ): Promise<string> => {
   const rows = await db
     .insert(transactions)
@@ -145,6 +153,7 @@ export const insertEntry = async (
       cardId: input.card_id ?? null,
       recurringBillId: billId,
       cofrinhoId,
+      billMonth: storedMonth(billMonth, input.date),
       seriesId,
       seriesEvery: every,
       seriesOffset: (input.first_installment ?? 1) - 1,
@@ -300,16 +309,10 @@ export const insertAutoPayments = async (
   return rowCount ?? 0;
 };
 
-export const deletePayment = async (
-  db: Executor,
-  userId: string,
-  billId: string,
-  from: string,
-  to: string,
-): Promise<boolean> => {
+export const deletePayment = async (db: Executor, userId: string, billId: string, month: string): Promise<boolean> => {
   const { rowCount } = await db.execute(sql`
     DELETE FROM transactions
-    WHERE user_id = ${userId} AND recurring_bill_id = ${billId} AND date BETWEEN ${from} AND ${to}`);
+    WHERE user_id = ${userId} AND recurring_bill_id = ${billId} AND ${paidMonth} = ${month}::date`);
   return rowCount === 1;
 };
 

@@ -6,6 +6,9 @@ import type { Executor } from "./client.ts";
 
 /** D28, D30b. Shared because transactions checks cards and bills, which imports transactions, owns them. */
 
+/** SOL-290: the first day of the month a payment settles; `transactions` must be the query's only table with these columns. */
+export const paidMonth = sql`COALESCE(bill_month, date_trunc('month', date::timestamp)::date)`;
+
 export const cardIsLive = async (db: Executor, userId: string, id: string): Promise<boolean> => {
   const { rows } = await db.execute<{ live: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM recurring_bills
@@ -26,9 +29,9 @@ const findAnyCard = async (
 
 const paidMonths = async (db: Executor, userId: string, id: string, months: string[]): Promise<Set<string>> => {
   const { rows } = await db.execute<{ month: string }>(sql`
-    SELECT DISTINCT date_trunc('month', date)::date::text AS month FROM transactions
+    SELECT DISTINCT ${paidMonth}::text AS month FROM transactions
     WHERE user_id = ${userId} AND recurring_bill_id = ${id}
-      AND date_trunc('month', date)::date = ANY(${sql.param(months)}::date[])`);
+      AND ${paidMonth} = ANY(${sql.param(months)}::date[])`);
   return new Set(rows.map((row) => row.month));
 };
 

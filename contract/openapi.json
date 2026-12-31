@@ -725,6 +725,12 @@
                 "type": "null"
               }
             ]
+          },
+          "bill_month": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1413,6 +1419,17 @@
           },
           "paid": {
             "type": "boolean"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "transaction_id": {
             "anyOf": [

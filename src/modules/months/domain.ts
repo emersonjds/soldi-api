@@ -40,7 +40,8 @@ export type MonthBill = {
   variable: boolean;
 };
 
-export type Payment = { bill_id: string; transaction_id: string; amount: string; date: string };
+/** `month` is the first day of the paid month, `date` the day the money moves (SOL-290). */
+export type Payment = { bill_id: string; transaction_id: string; amount: string; date: string; month: string };
 
 export type BillMonth = { bill_id: string; month: string; amount: string | null; skipped: boolean };
 
@@ -113,7 +114,7 @@ export const faturas = (bills: MonthBill[], sums: DaySum[], payments: Payment[])
   }
   const paid: Faturas = new Map();
   for (const payment of payments) {
-    const key = monthKey(payment.bill_id, firstOf(payment.date));
+    const key = monthKey(payment.bill_id, payment.month);
     paid.set(key, zeroOr(paid, key).plus(payment.amount));
   }
   const byKey = (left: { card: string; month: string }, right: { card: string; month: string }) =>
@@ -151,7 +152,7 @@ export const cardFatura = (
   const totalIn = (due: string): Decimal => zeroOr(all, monthKey(card.id, due));
   const paidIn = (due: string): Decimal =>
     payments
-      .filter((payment) => payment.bill_id === card.id && firstOf(payment.date) === due)
+      .filter((payment) => payment.bill_id === card.id && payment.month === due)
       .reduce((sum, payment) => sum.plus(payment.amount), new Money(0));
   // D30a, as `faturas` does: only a partial payment carries; an unpaid month is its own D17 row.
   const last = addMonths(month, -1);
@@ -206,7 +207,7 @@ const unpaid = (
   today: string,
   to: string,
 ): Unpaid[] => {
-  const paid = new Set(payments.map((payment) => monthKey(payment.bill_id, firstOf(payment.date))));
+  const paid = new Set(payments.map((payment) => monthKey(payment.bill_id, payment.month)));
   const found: Unpaid[] = [];
   for (let month = latest(firstOf(opening), FIRST_MONTH); month <= to; month = addMonths(month, 1)) {
     for (const bill of bills) {
@@ -307,6 +308,30 @@ const balanceOver = (settings: Settings, flows: Map<string, Flows>, through: (da
     new Money(settings.opening_balance),
   );
 
+const billRow = (bill: MonthBill, due: string) => ({
+  bill_id: bill.id,
+  name: bill.name,
+  icon: bill.icon,
+  color: bill.color,
+  due_date: due,
+  is_card: bill.closing_day !== null,
+  installment: installmentIn(bill, due),
+  installments: bill.installments,
+  variable: bill.variable,
+});
+
+const paidRow = (bill: MonthBill, payment: Payment): BillOfMonth => ({
+  ...billRow(bill, dueDate(payment.month, bill.due_day)),
+  amount: money(new Money(payment.amount)),
+  paid: true,
+  payment_date: payment.date,
+  transaction_id: payment.transaction_id,
+  overdue: false,
+  lands_on: null,
+  adjusted: false,
+  skipped: false,
+});
+
 /** The opening balance stands before the opening date's entries, and on the days before it. */
 export const monthView = (input: MonthInput): MonthView => {
   const { month, settings, sums, bills, payments, today } = input;
@@ -322,56 +347,50 @@ export const monthView = (input: MonthInput): MonthView => {
     .filter((late) => current && late.dueDate < month)
     .map(
       (late): BillOfMonth => ({
-        bill_id: late.bill.id,
-        name: late.bill.name,
-        icon: late.bill.icon,
-        color: late.bill.color,
+        ...billRow(late.bill, late.dueDate),
         amount: money(late.amount),
-        due_date: late.dueDate,
         paid: false,
+        payment_date: null,
         transaction_id: null,
         overdue: true,
         lands_on: late.landsOn,
-        is_card: late.bill.closing_day !== null,
-        installment: installmentIn(late.bill, late.dueDate),
-        installments: late.bill.installments,
-        variable: late.bill.variable,
         adjusted: overrides.get(monthKey(late.bill.id, firstOf(late.dueDate)))?.amount != null,
         skipped: false,
       }),
     );
+  // SOL-290: an earlier month whose money has not moved yet.
+  const scheduled = bills
+    .flatMap((bill) =>
+      payments
+        .filter((paid) => current && paid.bill_id === bill.id && paid.month < month && paid.date > today)
+        .map((paid) => paidRow(bill, paid)),
+    )
+    .sort((left, right) => left.due_date.localeCompare(right.due_date));
   const own = bills.flatMap((bill): BillOfMonth[] => {
-    const payment = payments.find((paid) => paid.bill_id === bill.id && month <= paid.date && paid.date <= end);
-    if (payment === undefined && !runsIn(bill, month)) return [];
+    const payment = payments.find((paid) => paid.bill_id === bill.id && paid.month === month);
+    if (payment !== undefined) return [paidRow(bill, payment)];
+    if (!runsIn(bill, month)) return [];
     const due = dueDate(month, bill.due_day);
     const amount = amountIn(bill, all, overrides, month);
-    const isCard = bill.closing_day !== null;
-    if (isCard && payment === undefined && amount.isZero()) return [];
-    const open = payment === undefined && owed(bill, amount, due, settings.opening_date, overrides);
-    const set = payment === undefined ? overrides.get(monthKey(bill.id, month)) : undefined;
+    if (bill.closing_day !== null && amount.isZero()) return [];
+    const open = owed(bill, amount, due, settings.opening_date, overrides);
+    const set = overrides.get(monthKey(bill.id, month));
     const landsOn = latest(due, today);
     return [
       {
-        bill_id: bill.id,
-        name: bill.name,
-        icon: bill.icon,
-        color: bill.color,
-        amount: payment === undefined ? money(amount) : money(new Money(payment.amount)),
-        due_date: due,
-        paid: payment !== undefined,
-        transaction_id: payment?.transaction_id ?? null,
+        ...billRow(bill, due),
+        amount: money(amount),
+        paid: false,
+        payment_date: null,
+        transaction_id: null,
         overdue: open && due < today,
         lands_on: open && landsOn <= end ? landsOn : null,
-        is_card: isCard,
-        installment: installmentIn(bill, due),
-        installments: bill.installments,
-        variable: bill.variable,
         adjusted: set?.amount != null,
         skipped: set?.skipped === true,
       },
     ];
   });
-  const billsOfMonth = [...carried, ...own];
+  const billsOfMonth = [...carried, ...scheduled, ...own];
   const [landedBefore, lands] = landing(unpaidMonths, month, end);
   let pending = landedBefore;
   let estimated = estimatedBefore(settings, today, flows, month);
