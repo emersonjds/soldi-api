@@ -56,6 +56,8 @@ const {
   holdSeries,
   releaseWhenWaiting,
   behind,
+  count,
+  wipe,
 } = useTransactions();
 
 const beforeMarch = async (write: () => Promise<void>) => {
@@ -1236,6 +1238,15 @@ describe("open series", () => {
     await expectEmpty(ana, monthsAhead(11), 1);
     expect(await members(salary), "the series goes on after the gap").toBe(12);
     expect((await only(ana, monthsAhead(12))).amount).toBe("30.00");
+  });
+
+  it("sol294_a_period_delete_answers_the_number_it_announced", async () => {
+    const ana = await opened("ana@example.com");
+    await fixo(ana, "income", "Salário");
+    const year = monthsAhead(11).slice(0, 4);
+    const announced = await count(ana, year);
+
+    expect(await wipe(ana, year)).toBe(announced);
   });
 
   it("sol294_deleting_the_only_member_of_an_open_series_ends_it", async () => {
