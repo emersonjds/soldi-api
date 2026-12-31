@@ -2,6 +2,7 @@ import { dueDate, firstOf, monthEnd, parseMonth } from "../../shared/calendar/ca
 import { billEnded, faturaPaid, paidIn } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkNeverNegative, lowestDays } from "../../shared/db/cofrinhos.ts";
+import { entryRoom, insertAutoPayments } from "../../shared/db/entries.ts";
 import { billMonths, cardLedger, settledFaturas } from "../../shared/db/faturas.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError } from "../../shared/http/problem.ts";
@@ -19,15 +20,12 @@ import {
   checkOpening,
   checkRoom,
   checkSeriesConvertible,
-  countPeriod,
   deletePayment,
   findEntry,
-  insertAutoPayments,
   insertEntry,
   linkBill,
   linkSeries,
   lockSeries,
-  MAX_ENTRIES,
   paidOnce,
   seriesBlockers,
   seriesSharedMonth,
@@ -313,8 +311,7 @@ export const autoPay = async (db: Executor, userId: string, today: string): Prom
     }
     if (due.length > 0) {
       due.sort((left, right) => byText(left.date, right.date) || byText(left.billId, right.billId));
-      const held = await countPeriod(transaction, userId, null);
-      const room = due.slice(0, Math.max(MAX_ENTRIES - held, 0));
+      const room = due.slice(0, await entryRoom(transaction, userId));
       await insertAutoPayments(
         transaction,
         userId,

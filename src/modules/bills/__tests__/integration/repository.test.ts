@@ -2,8 +2,9 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { type Session, useApp } from "../../../../../test/harness.ts";
+import { insertAutoPayments } from "../../../../shared/db/entries.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
-import { insertAutoPayments, insertEntry, linkBill } from "../../../transactions/repository.ts";
+import { insertEntry, linkBill } from "../../../transactions/repository.ts";
 import { anyBehind, behind, billCategoryIds, insertAll, insertBill, listBills, paidThrough } from "../../repository.ts";
 import type { CreateBill } from "../../schemas.ts";
 
