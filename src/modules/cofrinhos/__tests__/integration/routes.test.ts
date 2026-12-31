@@ -345,7 +345,7 @@ describe("cofrinhos", () => {
       amount: "100.00",
       day: 31,
       every: "month",
-      date: january.replace("01-31", "02-28"),
+      date: dueDate(january.replace("01-31", "02-01"), 31),
       until: january.replace("01-31", "03-31"),
     });
     await db().execute(sql`UPDATE transactions SET series_open = true WHERE category_id = ${reserva}::uuid`);
