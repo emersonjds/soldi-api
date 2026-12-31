@@ -168,6 +168,7 @@ export const updateEntry = async (
   userId: string,
   id: string,
   input: CreateTransaction,
+  billMonth: string | null,
 ): Promise<boolean> => {
   const rows = await db
     .update(transactions)
@@ -178,6 +179,7 @@ export const updateEntry = async (
       categoryId: input.category_id,
       note: input.note ?? null,
       cardId: input.card_id ?? null,
+      billMonth: storedMonth(billMonth, input.date),
       updatedAt: sql`now()`,
     })
     .where(and(eq(transactions.userId, userId), eq(transactions.id, id)))

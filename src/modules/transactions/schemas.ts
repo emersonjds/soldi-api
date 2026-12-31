@@ -49,6 +49,7 @@ export const updateTransactionBody = z
     repeat_every: repeatEvery.nullish(),
     open_ended: z.boolean().nullish(),
     card_id: uuidInput.nullish(),
+    bill_month: z.string().nullish(),
   })
   .meta({ id: "UpdateTransaction" });
 

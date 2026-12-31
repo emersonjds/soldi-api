@@ -616,6 +616,12 @@
                 "type": "null"
               }
             ]
+          },
+          "bill_month": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false

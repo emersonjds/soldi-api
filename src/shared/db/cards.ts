@@ -16,6 +16,15 @@ export const cardIsLive = async (db: Executor, userId: string, id: string): Prom
   return expectRow(rows).live;
 };
 
+/** D35: null while it has no end; archived bills too. */
+export const billLastMonth = async (db: Executor, userId: string, id: string): Promise<string | null> => {
+  const { rows } = await db.execute<{ last_month: string | null }>(sql`
+    SELECT last_month::text AS last_month FROM recurring_bills WHERE user_id = ${userId} AND id = ${id}`);
+  return expectRow(rows).last_month;
+};
+
+export const billEnded = (): AppError => AppError.rule("bill-ended", "This bill ended before that month.");
+
 const findAnyCard = async (
   db: Executor,
   userId: string,

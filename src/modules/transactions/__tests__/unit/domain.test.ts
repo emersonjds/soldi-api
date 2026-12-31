@@ -11,6 +11,7 @@ import {
   checkRepeatable,
   checkSeriesConvertible,
   checkSeriesLength,
+  editedMonth,
   followingDates,
   growthDates,
   installmentAmounts,
@@ -400,5 +401,20 @@ describe("series domain", () => {
     expect(openDates("week", ["2027-10-15"], until)).toEqual(["2027-10-22", "2027-10-29"]);
     expect(openDates("year", ["2026-12-01"], until)).toEqual([]);
     expect(openDates("week", [], until)).toEqual([]);
+  });
+
+  it("sol290_an_edit_keeps_follows_or_sets_the_paid_month", () => {
+    const paid = (date: string, month: string): Transaction => ({ ...saved("bill"), date, bill_month: month });
+    const inDecember = paid("2026-12-30", "2026-12");
+    const inJanuary = paid("2027-01-04", "2026-12");
+
+    expect(editedMonth(inDecember, "2027-01-04", undefined)).toBe("2027-01-01");
+    expect(editedMonth(inDecember, "2027-01-04", null)).toBe("2027-01-01");
+    expect(editedMonth(inDecember, "2027-01-04", "2026-12")).toBe("2026-12-01");
+    expect(editedMonth(inJanuary, "2027-01-05", undefined)).toBe("2026-12-01");
+    expect(editedMonth(inJanuary, "2027-01-04", "2027-01")).toBe("2027-01-01");
+    expect(field(() => editedMonth(inJanuary, "2027-01-04", "2027-13"))).toBe("bill_month");
+    expect(field(() => editedMonth(saved("bill"), "2026-11-05", "2026-11"))).toBe("bill_month");
+    expect(editedMonth(saved("bill"), "2026-12-05", undefined)).toBeNull();
   });
 });

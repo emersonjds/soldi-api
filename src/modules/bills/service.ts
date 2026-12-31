@@ -1,5 +1,5 @@
 import { firstOf, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
-import { faturaPaid, paidIn } from "../../shared/db/cards.ts";
+import { billEnded, faturaPaid, paidIn } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkNeverNegative, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
@@ -30,16 +30,7 @@ import {
   seriesBlockers,
   seriesSharedMonth,
 } from "../transactions/service.ts";
-import {
-  billEnded,
-  check,
-  checkBillRoom,
-  checkMonth,
-  checkOccurrence,
-  checkPlan,
-  planPatch,
-  stopMonth,
-} from "./domain.ts";
+import { check, checkBillRoom, checkMonth, checkOccurrence, checkPlan, planPatch, stopMonth } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type { Bill, CreateBill, PayBill, SetBillMonth, UpdateBill } from "./schemas.ts";
 
