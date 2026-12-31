@@ -5,6 +5,7 @@ import type { PoolClient } from "pg";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { lineOf, type Session } from "../../../../../test/harness.ts";
+import { cardLedger } from "../../../../shared/db/faturas.ts";
 import { recordingMailer } from "../../../../shared/mail/mail.ts";
 import { todaySaoPaulo } from "../../../../shared/today/today.ts";
 import {
@@ -28,6 +29,8 @@ const {
   created: entry,
   month,
   withdraw,
+  balanceOf,
+  createReserva,
   waiting,
   commit,
   holding,
@@ -2084,6 +2087,195 @@ describe("settlement on the due day (SOL-295)", () => {
     expect((await paymentsOf(card)).map(([, amount]) => amount).sort()).toEqual(["300.00", "500.00"]);
   });
 
+  it("sol295_a_due_day_that_empties_a_paid_month_charges_nothing_early", async () => {
+    const ana = await openedOn("2026-10-01");
+    const card = await create(ana, { name: "C6", due_day: 5, closing_day: 28 });
+    await buy(ana, card, "2026-10-10", "500");
+    await buy(ana, card, "2026-11-03", "300");
+    onDay("2026-11-10");
+    expect(await saldo(ana)).toBe("500.00");
+    expect(await paymentsOf(card)).toEqual([["2026-11-05", "500.00"]]);
+
+    expect((await ana.patch(billUri(card), { due_day: 29 })).status).toBe(200);
+
+    expect(await saldo(ana)).toBe("500.00");
+    expect(await paymentsOf(card)).toEqual([["2026-10-29", "500.00"]]);
+    expect(await rowDue(ana, NOVEMBER, "2026-11-29")).toMatchObject({ paid: false, lands_on: "2026-11-29" });
+    onDay("2026-11-29");
+    expect(await saldo(ana)).toBe("200.00");
+  });
+
+  it("sol295_a_closing_day_never_raises_an_early_payment", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana, 25);
+    await buy(ana, card, "2026-11-02", "100");
+    await buy(ana, card, "2026-11-08", "300");
+    onDay("2026-11-10");
+    await paidMonth(ana, card, NOVEMBER, { date: "2026-11-10", amount: "100" });
+
+    expect((await ana.patch(billUri(card), { closing_day: 20 })).status).toBe(200);
+
+    expect(await saldo(ana)).toBe("900.00");
+    expect(await paymentsOf(card)).toEqual([["2026-11-10", "100.00"]]);
+    expect(await faturaTotal(ana, card, NOVEMBER)).toBe("400.00");
+    expect(await faturaTotal(ana, card, DECEMBER)).toBe("300.00");
+    onDay("2026-12-25");
+    expect(await saldo(ana)).toBe("600.00");
+    expect(await paymentsOf(card)).toEqual([
+      ["2026-11-10", "100.00"],
+      ["2026-12-25", "300.00"],
+    ]);
+  });
+
+  it("sol295_a_regroup_fills_the_oldest_coming_month_and_carries_its_rest_once", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana, 25);
+    await buy(ana, card, "2026-11-02", "100");
+    await buy(ana, card, "2026-11-08", "300");
+    await buy(ana, card, "2026-12-22", "70");
+    onDay("2026-11-10");
+    await paidMonth(ana, card, NOVEMBER, { date: "2026-11-10", amount: "100" });
+    await paidMonth(ana, card, "2027-01-01", { date: "2026-11-10", amount: "70" });
+
+    expect((await ana.patch(billUri(card), { closing_day: 20 })).status).toBe(200);
+
+    expect(await saldo(ana)).toBe("830.00");
+    expect(await paymentsOf(card)).toEqual([["2026-11-10", "170.00"]]);
+    expect(await faturaTotal(ana, card, DECEMBER)).toBe("230.00");
+    expect(await faturaTotal(ana, card, "2027-01-01")).toBe("70.00");
+    onDay("2027-01-25");
+    expect(await saldo(ana)).toBe("530.00");
+  });
+
+  it("sol295_a_month_moved_behind_today_takes_the_money_of_the_spends_it_receives", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana, 25);
+    await buy(ana, card, "2026-11-02", "500");
+    await buy(ana, card, "2026-11-07", "300");
+    await buy(ana, card, "2026-12-08", "400");
+    onDay("2026-11-16");
+    await paidMonth(ana, card, DECEMBER, { date: "2026-11-16", amount: "300" });
+
+    expect((await ana.patch(billUri(card), { due_day: 15, closing_day: 10 })).status).toBe(200);
+
+    expect(await saldo(ana)).toBe("200.00");
+    expect(await paymentsOf(card)).toEqual([["2026-11-15", "800.00"]]);
+    expect(await faturaTotal(ana, card, DECEMBER)).toBe("400.00");
+  });
+
+  it("sol295_a_payments_new_date_keeps_its_month", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const light = await luz(ana);
+    onDay("2026-12-02");
+    expect(await saldo(ana)).toBe("820.00");
+    const [paid] = await month(ana, "2026-11");
+
+    const edited = await ana.patch(entryUri(paid ?? {}), { date: "2026-12-01" });
+
+    expect([edited.status, edited.body.bill_month]).toEqual([200, "2026-11"]);
+    expect(await rowDue(ana, NOVEMBER, "2026-11-10")).toMatchObject({ paid: true, payment_date: "2026-12-01" });
+    onDay("2026-12-10");
+    expect(await saldo(ana)).toBe("640.00");
+    expect(await paymentsOf(light)).toEqual(paidOn(["2026-12-01", "2026-12-10"], "180.00"));
+  });
+
+  it("sol295_a_fatura_payment_never_moves_to_an_empty_fatura", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    onDay("2026-11-10");
+    const paid = await paidMonth(ana, card, NOVEMBER, { date: "2026-11-10", amount: "500" });
+
+    expectInvalid(await ana.patch(entryUri(paid), { bill_month: "2026-12" }), "bill_month");
+
+    expect(await faturaTotal(ana, card, DECEMBER)).toBe("0.00");
+    onDay("2026-12-16");
+    expect(await saldo(ana)).toBe("500.00");
+    expect(await paymentsOf(card)).toEqual([["2026-11-10", "500.00"]]);
+  });
+
+  it("sol295_a_late_catch_up_lowers_the_next_fatura_paid_with_the_carry", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    await buy(ana, card, "2026-11-06", "300");
+    onDay("2026-11-20");
+    await setAutoPaidThrough("2026-11-20");
+    await paidMonth(ana, card, DECEMBER, { date: "2026-11-20", amount: "800" });
+    await setAutoPaidThrough("2026-11-14");
+
+    expect(await saldo(ana)).toBe("200.00");
+    expect(await paymentsOf(card)).toEqual([
+      ["2026-11-15", "500.00"],
+      ["2026-11-20", "300.00"],
+    ]);
+  });
+
+  it("sol295_a_variable_conta_into_a_cofrinho_settles_and_fills_it", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const reserva = await createReserva(ana);
+    const guardar = { name: "Guardar", amount: "100", due_day: 10, variable: true, category_id: reserva };
+    const bill = await create(ana, guardar);
+    onDay("2026-11-10");
+
+    expect(await saldo(ana)).toBe("900.00");
+    expect(await balanceOf(reserva)).toBe("100.00");
+
+    await excluir(ana, bill, NOVEMBER);
+    expect(await saldo(ana)).toBe("1000.00");
+    expect(await balanceOf(reserva)).toBe("0.00");
+  });
+
+  it.each([
+    { november: "deleted", december: "800.00" },
+    { november: "paid", december: "300.00" },
+  ])("sol295_the_opening_date_moved_there_and_back_counts_a_$november_fatura_once", async ({ november, december }) => {
+    const ana = await openedOn("2026-10-01");
+    const card = await c6(ana);
+    await buy(ana, card, "2026-10-02", "100");
+    await buy(ana, card, "2026-11-02", "500");
+    await buy(ana, card, "2026-11-06", "300");
+    onDay("2026-11-21");
+    expect(await saldo(ana)).toBe("400.00");
+    if (november === "deleted") await excluir(ana, card, NOVEMBER);
+
+    await openAt(ana, "1000", "2026-11-20");
+    expect(await saldo(ana)).toBe("1000.00");
+    expect(await faturaTotal(ana, card, DECEMBER)).toBe("300.00");
+
+    await openAt(ana, "1000", "2026-10-01");
+    expect(await faturaTotal(ana, card, DECEMBER)).toBe(december);
+    onDay("2026-12-16");
+    expect(await saldo(ana)).toBe("100.00");
+  });
+
+  it("sol295_writes_on_a_card_leave_another_users_card_alone", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const bia = await anotherUser("bia@example.com");
+    await openAt(bia, "1000", NOVEMBER);
+    const [card, theirs] = [await c6(ana, 25), await c6(bia, 25)];
+    for (const [user, own] of [
+      [ana, card],
+      [bia, theirs],
+    ] as const) {
+      await buy(user, own, "2026-11-02", "500");
+      await buy(user, own, "2026-11-08", "300");
+      await paidMonth(user, own, NOVEMBER, { date: NOVEMBER, amount: "500" });
+      await paidMonth(user, own, DECEMBER, { date: NOVEMBER, amount: "300" });
+    }
+
+    expect((await ana.patch(billUri(card), { closing_day: 20 })).status).toBe(200);
+    expect(await paymentsOf(card)).toEqual([[NOVEMBER, "800.00"]]);
+    expect((await ana.delete(`${TRANSACTIONS}?period=all`)).status).toBe(200);
+
+    expect((await cardLedger(db(), await userId(ana), [String(theirs.id)], NOVEMBER)).cards).toEqual([]);
+    expect(await paymentsOf(theirs)).toEqual([
+      [NOVEMBER, "300.00"],
+      [NOVEMBER, "500.00"],
+    ]);
+    expect(await saldo(bia)).toBe("200.00");
+  });
+
   it("sol295_the_migration_keeps_older_months_unwritten", async () => {
     const ana = await anotherUser("ana@example.com");
     await openAt(ana, "1000", twoMonthsBack());
@@ -2430,7 +2622,7 @@ describe("the paid month (SOL-290)", () => {
     }
   });
 
-  it("sol290_a_payment_edited_without_a_month_follows_the_dates_calendar_month_only", async () => {
+  it("sol295_a_payment_edited_without_a_month_keeps_the_month_it_pays", async () => {
     const [ana, bill] = await openedWithLuz("2026-12-01");
     const paid = await paidMonth(ana, bill, "2026-12-01", { date: "2027-01-04" });
     const edited = async (body: Row) => {
