@@ -1,12 +1,13 @@
 import { dueDate, firstOf, latest, monthEnd, parseMonth } from "../../shared/calendar/calendar.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkNeverNegative, checkResgateDate, lowestDays } from "../../shared/db/cofrinhos.ts";
+import { billMonths } from "../../shared/db/faturas.ts";
 import { AppError } from "../../shared/http/problem.ts";
 import { Money } from "../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import type { Category } from "../categories/schemas.ts";
 import { findActive, isCofrinhoParent, savings } from "../categories/service.ts";
-import { billMonthRows, billMonths, nextDue, payments, saved } from "../months/service.ts";
+import { billMonthRows, nextDue, payments, saved } from "../months/service.ts";
 import { getSettings, lockSettings } from "../settings/service.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import { checkEntry, checkOpening, checkRoom, insertEntry, movements } from "../transactions/service.ts";

@@ -238,13 +238,25 @@ export type Chosen = Period | null | { id: string };
 
 const chosen = (choice: Chosen) => (choice !== null && "id" in choice ? sql`id = ${choice.id}` : inPeriod(choice));
 
-/** SOL-294: a deleted payment is not owed again; a fatura is, because its purchases stay. */
-export const skipPaidMonths = async (db: Executor, userId: string, choice: Chosen): Promise<void> => {
+/** SOL-294, SOL-295: a month whose payment goes is not owed again; a fatura, or the one month `choice` names, only once due by `today`. */
+export const skipPaidMonths = async (
+  db: Executor,
+  userId: string,
+  choice: Chosen | { billId: string; month: string },
+  today: string,
+): Promise<void> => {
+  const ofMonth = choice !== null && "billId" in choice;
+  const picked = ofMonth
+    ? sql`recurring_bill_id = ${choice.billId} AND ${paidMonth} = ${choice.month}::date`
+    : chosen(choice);
   await db.execute(sql`
     INSERT INTO bill_months (user_id, bill_id, month, skipped)
-    SELECT user_id, recurring_bill_id, ${paidMonth}, true FROM transactions
-    WHERE user_id = ${userId} AND ${chosen(choice)}
-      AND recurring_bill_id IN (SELECT id FROM recurring_bills WHERE user_id = ${userId} AND closing_day IS NULL)
+    SELECT ${userId}::uuid, bill.id, paid.month, true
+    FROM (SELECT recurring_bill_id, ${paidMonth} AS month FROM transactions
+          WHERE user_id = ${userId} AND recurring_bill_id IS NOT NULL AND ${picked}) paid
+    JOIN recurring_bills bill ON bill.user_id = ${userId} AND bill.id = paid.recurring_bill_id
+    WHERE (bill.closing_day IS NULL AND NOT ${ofMonth})
+       OR LEAST(paid.month + bill.due_day - 1, (paid.month + interval '1 month')::date - 1) <= ${today}::date
     ON CONFLICT (user_id, bill_id, month) DO UPDATE SET skipped = true, updated_at = now()`);
 };
 
@@ -318,26 +330,6 @@ export const linkSeries = async (
     SET recurring_bill_id = ${billId}, series_id = NULL, series_every = NULL, series_open = false,
         series_offset = 0, updated_at = now()
     WHERE user_id = ${userId} AND series_id = ${seriesId}`);
-};
-
-/** D55, D56: a month already paid, another user's bill or a category no longer `bill` writes nothing. */
-export const insertAutoPayments = async (
-  db: Executor,
-  userId: string,
-  billIds: string[],
-  dates: string[],
-): Promise<number> => {
-  const { rowCount } = await db.execute(sql`
-    INSERT INTO transactions (user_id, date, amount, kind, category_id, recurring_bill_id)
-    SELECT b.user_id, d.date, COALESCE(m.amount, b.amount), 'bill', b.category_id, b.id
-    FROM UNNEST(${sql.param(billIds)}::uuid[], ${sql.param(dates)}::date[]) AS d(bill_id, date)
-    JOIN recurring_bills b ON b.user_id = ${userId} AND b.id = d.bill_id
-    JOIN categories c ON c.user_id = b.user_id AND c.id = b.category_id AND c.kind = 'bill'
-    LEFT JOIN bill_months m ON m.user_id = b.user_id AND m.bill_id = b.id
-         AND m.month = date_trunc('month', d.date)::date
-    WHERE NOT COALESCE(m.skipped, false)
-    ON CONFLICT DO NOTHING`);
-  return rowCount ?? 0;
 };
 
 export const deletePayment = async (db: Executor, userId: string, billId: string, month: string): Promise<boolean> => {
