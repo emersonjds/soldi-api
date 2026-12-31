@@ -241,22 +241,31 @@ export const autoPaid = (
 
 const NEXT_DUE_MONTHS = 12;
 
-/** SOL-197: the first owed due date after `today` of a conta fixa, with that month's amount; never a card. */
+/** SOL-197: the first owed, unpaid due date after `today` of a conta fixa, with that month's amount, or an earlier payment dated after `today` (SOL-290); never a card. */
 export const nextDue = (
   bill: MonthBill,
   overrides: BillMonths,
+  payments: Payment[],
   opening: string,
   today: string,
 ): { date: string; amount: string } | null => {
   if (bill.closing_day !== null) return null;
+  const own = payments.filter((payment) => payment.bill_id === bill.id);
+  const paid = new Set(own.map((payment) => payment.month));
+  const [scheduled] = own
+    .filter((payment) => payment.date > today)
+    .map(({ date, amount }) => ({ date, amount }))
+    .sort((left, right) => left.date.localeCompare(right.date));
   const horizon = addMonths(firstOf(today), NEXT_DUE_MONTHS);
   const end = bill.last_month !== null && bill.last_month < horizon ? bill.last_month : horizon;
   for (let month = firstOf(today); month <= end; month = addMonths(month, 1)) {
     const due = dueDate(month, bill.due_day);
     const amount = amountIn(bill, new Map(), overrides, month);
-    if (due > today && owed(bill, amount, due, opening, overrides)) return { date: due, amount: amount.toFixed(2) };
+    if (due > today && !paid.has(month) && owed(bill, amount, due, opening, overrides)) {
+      return scheduled !== undefined && scheduled.date <= due ? scheduled : { date: due, amount: amount.toFixed(2) };
+    }
   }
-  return null;
+  return scheduled ?? null;
 };
 
 /** What `late` took before `from`, and what it takes on each day `from..=to`. */
