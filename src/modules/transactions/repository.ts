@@ -332,28 +332,6 @@ export const linkSeries = async (
     WHERE user_id = ${userId} AND series_id = ${seriesId}`);
 };
 
-/** D55, D56: `amounts` null books the month's own amount, else the bill's; a month already paid, another user's bill or a category no longer `bill` writes nothing. */
-export const insertAutoPayments = async (
-  db: Executor,
-  userId: string,
-  billIds: string[],
-  dates: string[],
-  amounts: (string | null)[],
-): Promise<number> => {
-  const { rowCount } = await db.execute(sql`
-    INSERT INTO transactions (user_id, date, amount, kind, category_id, recurring_bill_id)
-    SELECT b.user_id, d.date, COALESCE(d.amount, m.amount, b.amount), 'bill', b.category_id, b.id
-    FROM UNNEST(${sql.param(billIds)}::uuid[], ${sql.param(dates)}::date[], ${sql.param(amounts)}::numeric[])
-         AS d(bill_id, date, amount)
-    JOIN recurring_bills b ON b.user_id = ${userId} AND b.id = d.bill_id
-    JOIN categories c ON c.user_id = b.user_id AND c.id = b.category_id AND c.kind = 'bill'
-    LEFT JOIN bill_months m ON m.user_id = b.user_id AND m.bill_id = b.id
-         AND m.month = date_trunc('month', d.date)::date
-    WHERE NOT COALESCE(m.skipped, false)
-    ON CONFLICT DO NOTHING`);
-  return rowCount ?? 0;
-};
-
 export const deletePayment = async (db: Executor, userId: string, billId: string, month: string): Promise<boolean> => {
   const { rowCount } = await db.execute(sql`
     DELETE FROM transactions

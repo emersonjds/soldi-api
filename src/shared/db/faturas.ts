@@ -5,6 +5,8 @@ import { addMonths, dueDate, faturaDue, firstOf } from "../calendar/calendar.ts"
 import { Money } from "../money/money.ts";
 import { paidMonth } from "./cards.ts";
 import type { Executor } from "./client.ts";
+import { entryRoom, insertAutoPayments } from "./entries.ts";
+import { lockEntries } from "./locks.ts";
 
 /** D28, D30a, SOL-295. Shared because transactions and bills run it, and months imports transactions. */
 
@@ -81,6 +83,13 @@ export const faturas = (
 
 export type CardLedger = { cards: Card[]; sums: CardSum[]; payments: Payment[]; overrides: BillMonths };
 
+const totalsOf = (
+  { cards, sums, payments, overrides }: CardLedger,
+  opening: string,
+  today: string,
+  full?: (key: string) => boolean,
+): Faturas => faturas(cards, sums, payments, overrides, opening, today, full);
+
 /** The cards in `ids`, or every card, archived too (D28), with what their faturas from `opening` on hold. */
 export const cardLedger = async (
   db: Executor,
@@ -92,6 +101,7 @@ export const cardLedger = async (
     SELECT id, due_day, closing_day FROM recurring_bills
     WHERE user_id = ${userId} AND closing_day IS NOT NULL
       AND (${ids === null} OR id = ANY(${sql.param(ids ?? [])}::uuid[]))`);
+  if (cards.length === 0) return { cards, sums: [], payments: [], overrides: new Map() };
   const cardIds = sql.param(cards.map((card) => card.id));
   const from = firstOf(opening);
   const { rows: sums } = await db.execute<CardSum>(sql`
@@ -111,11 +121,12 @@ export const cardLedger = async (
 
 /** SOL-295 R2: each card's unpaid faturas due in `(after, today]`, `after` by card id. They settle together, so none carries into another. */
 export const settledFaturas = (
-  { cards, sums, payments, overrides }: CardLedger,
+  ledger: CardLedger,
   after: ReadonlyMap<string, string>,
   opening: string,
   today: string,
 ): { cardId: string; date: string; amount: string }[] => {
+  const { cards, payments, overrides } = ledger;
   const paid = new Set(payments.map((payment) => monthKey(payment.bill_id, payment.month)));
   const settling = new Map<string, { cardId: string; date: string }>();
   for (const { id, due_day: dueDay } of cards) {
@@ -130,9 +141,113 @@ export const settledFaturas = (
       }
     }
   }
-  const totals = faturas(cards, sums, payments, overrides, opening, today, (key) => settling.has(key));
+  const totals = totalsOf(ledger, opening, today, (key) => settling.has(key));
   return [...settling].flatMap(([key, { cardId, date }]) => {
     const total = zeroOr(totals, key);
     return total.gt(0) ? [{ cardId, date, amount: total.toFixed(2) }] : [];
   });
+};
+
+type FullMonth = { key: string; cardId: string; date: string; payment: Payment | undefined };
+
+const byKey = (payments: Payment[]): Map<string, Payment> =>
+  new Map(payments.map((payment) => [monthKey(payment.bill_id, payment.month), payment]));
+
+/** SOL-295 R3: the months in full before a write that left their own payment alone. */
+const fullMonths = (before: CardLedger, after: CardLedger, opening: string, today: string): FullMonth[] => {
+  const totals = totalsOf(before, opening, today);
+  const paidBefore = byKey(before.payments);
+  const paidAfter = byKey(after.payments);
+  const keys = [...totals.keys(), ...totalsOf(after, opening, today).keys()];
+  const months = [...new Set(keys.map((key) => key.slice(key.indexOf("|") + 1)))];
+  return after.cards.flatMap(({ id, due_day: dueDay }) =>
+    months.flatMap((month) => {
+      const key = monthKey(id, month);
+      const date = dueDate(month, dueDay);
+      const old = paidBefore.get(key);
+      const payment = paidAfter.get(key);
+      const untouched = old?.transaction_id === payment?.transaction_id && old?.amount === payment?.amount;
+      const settled = opening <= date && date <= today && before.overrides.get(key)?.skipped !== true;
+      const inFull = zeroOr(totals, key).eq(old?.amount ?? 0);
+      return untouched && inFull && (payment !== undefined || settled) ? [{ key, cardId: id, date, payment }] : [];
+    }),
+  );
+};
+
+/** SOL-295 R3: a payment whose fatura is now zero goes. */
+const setPayments = async (db: Executor, userId: string, ids: string[], amounts: string[]): Promise<void> => {
+  await db.execute(sql`
+    DELETE FROM transactions t USING UNNEST(${sql.param(ids)}::uuid[], ${sql.param(amounts)}::numeric[]) AS p(id, amount)
+    WHERE t.user_id = ${userId} AND t.id = p.id AND p.amount = 0`);
+  await db.execute(sql`
+    UPDATE transactions t SET amount = p.amount, updated_at = now()
+    FROM UNNEST(${sql.param(ids)}::uuid[], ${sql.param(amounts)}::numeric[]) AS p(id, amount)
+    WHERE t.user_id = ${userId} AND t.id = p.id AND p.amount > 0`);
+};
+
+const dropSkips = async (db: Executor, userId: string, months: BillMonth[]): Promise<void> => {
+  await db.execute(sql`
+    DELETE FROM bill_months b
+    USING UNNEST(${sql.param(months.map((month) => month.bill_id))}::uuid[],
+                 ${sql.param(months.map((month) => month.month))}::date[]) AS s(bill_id, month)
+    WHERE b.user_id = ${userId} AND b.bill_id = s.bill_id AND b.month = s.month`);
+};
+
+/** D42: past the ceiling the latest months stay unbooked and carry. */
+const follow = async (
+  db: Executor,
+  userId: string,
+  before: CardLedger,
+  after: CardLedger,
+  opening: string,
+  today: string,
+): Promise<void> => {
+  const full = fullMonths(before, after, opening, today);
+  const inFull = new Set(full.map(({ key }) => key));
+  const wanted = totalsOf(after, opening, today, (key) => inFull.has(key));
+  const unbooked = full
+    .filter(({ key, payment }) => payment === undefined && zeroOr(wanted, key).gt(0))
+    .sort((left, right) => left.date.localeCompare(right.date));
+  const booked = unbooked.length === 0 ? [] : unbooked.slice(0, await entryRoom(db, userId));
+  const paid = full.flatMap(({ key, payment }) => (payment === undefined ? [] : [{ key, payment }]));
+  const settled = new Set([...paid, ...booked].map(({ key }) => key));
+  const totals = totalsOf(after, opening, today, (key) => settled.has(key));
+  const moved = paid.filter(({ key, payment }) => !zeroOr(totals, key).eq(payment.amount));
+  if (moved.length > 0) {
+    const ids = moved.map(({ payment }) => payment.transaction_id);
+    const amounts = moved.map(({ key }) => zeroOr(totals, key).toFixed(2));
+    await setPayments(db, userId, ids, amounts);
+  }
+  if (booked.length > 0) {
+    await insertAutoPayments(
+      db,
+      userId,
+      booked.map(({ cardId }) => cardId),
+      booked.map(({ date }) => date),
+      booked.map(({ key }) => zeroOr(totals, key).toFixed(2)),
+    );
+  }
+  const stale = [...after.overrides].flatMap(([key, month]) =>
+    month.skipped && zeroOr(totals, key).isZero() ? [month] : [],
+  );
+  if (stale.length > 0) await dropSkips(db, userId, stale);
+};
+
+/** SOL-295 R3: `write` changes the faturas of the cards in `ids`, or of every card; each payment that equalled its total follows it. The caller holds the settings lock. */
+export const keepPaidInFull = async <Result>(
+  db: Executor,
+  userId: string,
+  ids: (string | null | undefined)[] | null,
+  opening: string,
+  today: string,
+  write: () => Promise<Result>,
+): Promise<Result> => {
+  const cardIds = ids === null ? null : [...new Set(ids.filter((id) => id != null))];
+  if (cardIds?.length === 0) return write();
+  await lockEntries(db, userId);
+  const before = await cardLedger(db, userId, cardIds, opening);
+  if (before.cards.length === 0) return write();
+  const result = await write();
+  await follow(db, userId, before, await cardLedger(db, userId, cardIds, opening), opening, today);
+  return result;
 };

@@ -219,6 +219,24 @@ const entriesFree = async (id: string): Promise<boolean> => {
   return rows[0]?.free === true;
 };
 
+const NOVEMBER = "2026-11-01";
+const DECEMBER = "2026-12-01";
+
+const onDay = (day: string) => {
+  vi.stubEnv("SOLDI_TEST_CLOCK", "1");
+  vi.stubEnv("SOLDI_TODAY", day);
+};
+
+const openedOn = async (opening: string): Promise<Session> => {
+  onDay(opening);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const ana = await anotherUser("ana@example.com");
+  await openAt(ana, "1000", opening);
+  return ana;
+};
+
 /** D55: the user caught up now, so the auth hook's catch-up of a later request takes no lock. */
 const caughtUp = async (user: Session): Promise<string> => {
   const id = await userId(user);
@@ -1171,9 +1189,8 @@ describe("bills", () => {
     expect((await ana.delete(entryUri(conta))).status).toBe(204);
   });
 
-  it("d33_all_refuses_a_paid_fatura_on_an_earlier_member", async () => {
-    const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-10-01");
+  it("sol295_all_moves_a_full_payment_through_an_earlier_member", async () => {
+    const ana = await openedOn(NOVEMBER);
     const card = await create(ana, porto(await categoryId(ana, "Cartão")));
     const first = await entry(ana, {
       date: "2026-11-02",
@@ -1183,18 +1200,22 @@ describe("bills", () => {
       category_id: await categoryId(ana, "Mercado"),
       card_id: card.id,
     });
-    const payment = await ana.post(`${payUri(card)}?month=2026-11`, { date: "2026-11-10", amount: "50" });
-    expect(payment.status, JSON.stringify(payment.body)).toBe(201);
+    await paidMonth(ana, card, NOVEMBER, { date: "2026-11-10", amount: "50" });
     const second = entryUri((await month(ana, "2026-12"))[0] as Row);
-
-    expectRule(await ana.patch(`${second}?scope=all`, { amount: "60" }), "fatura-paid");
-    expectRule(await ana.delete(`${second}?scope=all`), "fatura-paid");
     const spent = async () => (await month(ana, "2026-11")).find((row) => row.id === first.id);
-    expect((await spent())?.amount).toBe("50.00");
 
     expect((await ana.patch(`${second}?scope=all`, { note: "feira" })).status).toBe(200);
-    expect((await ana.patch(`${second}?scope=following`, { amount: "60" })).status).toBe(200);
+    expect((await ana.patch(`${second}?scope=following`, { amount: "70" })).status).toBe(200);
     expect(await spent()).toMatchObject({ amount: "50.00", note: "feira" });
+    expect(await paymentsOf(card)).toEqual([["2026-11-10", "50.00"]]);
+
+    expect((await ana.patch(`${second}?scope=all`, { amount: "60" })).status).toBe(200);
+    expect((await spent())?.amount).toBe("60.00");
+    expect(await paymentsOf(card)).toEqual([["2026-11-10", "60.00"]]);
+
+    expect((await ana.delete(`${second}?scope=all`)).status).toBe(204);
+    expect(await spent()).toBeUndefined();
+    expect(await paymentsOf(card)).toEqual([]);
   });
 
   it("d33_a_yearly_series_member_never_becomes_a_bill_payment", async () => {
@@ -1218,9 +1239,8 @@ describe("bills", () => {
     expect((await ana.get(BILLS)).body).toEqual([]);
   });
 
-  it("d30b_each_reached_member_answers_to_its_own_card", async () => {
-    const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-10-01");
+  it("sol295_each_reached_member_moves_the_payment_of_its_own_card", async () => {
+    const ana = await openedOn(NOVEMBER);
     const cards = await categoryId(ana, "Cartão");
     const card = await create(ana, porto(cards));
     const other = await create(ana, { name: "Nubank", due_day: 10, closing_day: 3, category_id: cards });
@@ -1234,53 +1254,41 @@ describe("bills", () => {
     });
     const first = await seriesMember(ana, "2026-11");
     expect((await ana.patch(`${entryUri(first)}?scope=this`, { card_id: other.id })).status).toBe(200);
-    const payment = await ana.post(`${payUri(other)}?month=2026-11`, { date: "2026-11-10", amount: "50" });
-    expect(payment.status, JSON.stringify(payment.body)).toBe(201);
+    await paidMonth(ana, other, NOVEMBER, { date: "2026-11-10", amount: "50" });
+    await paidMonth(ana, card, DECEMBER, { date: "2026-12-10", amount: "50" });
     const second = entryUri(await seriesMember(ana, "2026-12"));
 
     expect((await ana.patch(`${second}?scope=all`, { note: "feira" })).status).toBe(200);
     expect(await seriesMember(ana, "2026-11")).toMatchObject({ card_id: other.id, note: "feira" });
     expect((await seriesMember(ana, "2026-12")).card_id).toBe(card.id);
 
-    for (const body of [{ amount: "60" }, { card_id: null }]) {
-      expectRule(await ana.patch(`${second}?scope=all`, body), "fatura-paid");
-    }
-    expectRule(await ana.delete(`${second}?scope=all`), "fatura-paid");
-    const third = await seriesMember(ana, "2027-01");
-    expect((await ana.patch(`${entryUri(third)}?scope=this`, { card_id: null })).status).toBe(200);
-    expectRule(await ana.patch(`${entryUri(third)}?scope=all`, { amount: "60" }), "fatura-paid");
+    expect((await ana.patch(`${second}?scope=all`, { amount: "60" })).status).toBe(200);
+    expect(await paymentsOf(other)).toEqual([["2026-11-10", "60.00"]]);
+    expect(await paymentsOf(card)).toEqual([["2026-12-10", "60.00"]]);
 
-    for (const of of ["2026-11", "2026-12", "2027-01", "2027-04"]) {
-      expect((await seriesMember(ana, of)).amount, of).toBe("50.00");
-    }
-    expect((await seriesMember(ana, "2026-11")).card_id).toBe(other.id);
-    expect((await seriesMember(ana, "2027-01")).card_id).toBeNull();
+    expect((await ana.patch(`${second}?scope=all`, { card_id: null })).status).toBe(200);
+    expect(await paymentsOf(other)).toEqual([]);
+    expect(await paymentsOf(card)).toEqual([]);
   });
 
-  it("d30b_a_move_checks_every_moved_member_and_all_takes_a_new_card", async () => {
-    const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-10-01");
+  it("sol295_a_move_into_a_paid_fatura_raises_it_and_all_takes_a_new_card", async () => {
+    const ana = await openedOn(NOVEMBER);
     const card = await create(ana, porto(await categoryId(ana, "Cartão")));
     const mercado = await categoryId(ana, "Mercado");
     await entry(ana, { date: "2026-11-02", amount: "50", kind: "daily", category_id: mercado, card_id: card.id });
-    const plain = await entry(ana, {
-      date: "2026-11-05",
-      amount: "10",
-      kind: "daily",
-      repeat_months: 3,
-      category_id: mercado,
-    });
+    await entry(ana, { date: "2026-11-05", amount: "10", kind: "daily", repeat_months: 3, category_id: mercado });
     const second = entryUri(await seriesMember(ana, "2026-12"));
     const carded = await ana.patch(`${second}?scope=all`, { card_id: card.id });
     expect(carded.status, JSON.stringify(carded.body)).toBe(200);
     for (const of of ["2026-11", "2026-12", "2027-01"]) {
       expect((await seriesMember(ana, of)).card_id, of).toBe(card.id);
     }
-    const payment = await ana.post(`${payUri(card)}?month=2026-11`, { date: "2026-11-10", amount: "50" });
-    expect(payment.status, JSON.stringify(payment.body)).toBe(201);
+    await paidMonth(ana, card, NOVEMBER, { date: "2026-11-10", amount: "50" });
 
-    expectRule(await ana.patch(`${second}?scope=all`, { date: "2026-12-02" }), "fatura-paid");
-    expect((await month(ana, "2026-11")).some((row) => row.id === plain.id && row.date === "2026-11-05")).toBe(true);
+    expect((await ana.patch(`${second}?scope=all`, { date: "2026-12-02" })).status).toBe(200);
+
+    expect((await seriesMember(ana, "2026-11")).date).toBe("2026-11-02");
+    expect(await paymentsOf(card)).toEqual([["2026-11-10", "60.00"]]);
   });
 
   it("sol140_a_card_without_a_category_lands_in_the_card_group", async () => {
@@ -1707,24 +1715,6 @@ describe("bills auto-pay (D55)", () => {
 });
 
 describe("settlement on the due day (SOL-295)", () => {
-  const NOVEMBER = "2026-11-01";
-  const DECEMBER = "2026-12-01";
-
-  const onDay = (day: string) => {
-    vi.stubEnv("SOLDI_TEST_CLOCK", "1");
-    vi.stubEnv("SOLDI_TODAY", day);
-  };
-
-  const openedOn = async (opening: string): Promise<Session> => {
-    onDay(opening);
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
-    const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", opening);
-    return ana;
-  };
-
   const luz = async (user: Session): Promise<Row> =>
     create(user, {
       name: "Luz",
@@ -1913,9 +1903,9 @@ describe("settlement on the due day (SOL-295)", () => {
   });
 
   it("sol295_a_period_delete_skips_a_due_fatura_only", async () => {
-    const ana = await openedOn(NOVEMBER);
+    const ana = await openedOn("2026-10-01");
     const card = await c6(ana);
-    await buy(ana, card, "2026-11-02", "500");
+    await buy(ana, card, "2026-10-20", "500");
     onDay("2026-11-16");
     await paidMonth(ana, card, DECEMBER, { date: "2026-11-16", amount: "20" });
 
@@ -2487,23 +2477,28 @@ describe("the paid month (SOL-290)", () => {
     expect(await storedMonthOf(paid)).toBeNull();
   });
 
-  it("sol290_a_fatura_paid_in_another_month_freezes_its_own_spends", async () => {
-    const ana = await anotherUser("ana@example.com");
-    await openAt(ana, "1000", "2026-11-01");
+  it("sol295_a_payment_follows_the_spends_of_the_month_it_settles", async () => {
+    const ana = await openedOn(NOVEMBER);
     const card = await create(ana, porto(await categoryId(ana, "Cartão")));
     const spend = { amount: "250", kind: "daily", category_id: await categoryId(ana, "Mercado"), card_id: card.id };
     const december = await entry(ana, { ...spend, date: "2026-11-20" });
     const january = await entry(ana, { ...spend, date: "2026-12-20" });
-    const paid = await paidMonth(ana, card, "2026-12-01", { date: "2027-01-04", amount: "100" });
-    const edit = (row: Row, amount: string) => ana.patch(entryUri(row), { amount });
+    const paid = await paidMonth(ana, card, DECEMBER, { date: "2027-01-04", amount: "250" });
+    const edit = async (row: Row, amount: string) => {
+      expect((await ana.patch(entryUri(row), { amount })).status).toBe(200);
+    };
 
-    expectRule(await edit(december, "260"), "fatura-paid");
-    expect((await edit(january, "260")).status).toBe(200);
+    await edit(january, "260");
+    expect(await paymentsOf(card)).toEqual([["2027-01-04", "250.00"]]);
+    await edit(december, "260");
+    expect(await paymentsOf(card)).toEqual([["2027-01-04", "260.00"]]);
 
     expect((await ana.patch(entryUri(paid), { bill_month: "2027-01" })).status).toBe(200);
 
-    expect((await edit(december, "270")).status).toBe(200);
-    expectRule(await edit(january, "270"), "fatura-paid");
+    await edit(december, "270");
+    expect(await paymentsOf(card)).toEqual([["2027-01-04", "260.00"]]);
+    await edit(january, "280");
+    expect(await paymentsOf(card)).toEqual([["2027-01-04", "280.00"]]);
   });
 });
 

@@ -982,28 +982,32 @@ describe("series on cards", () => {
     expect((await member(bia, hers, 12)).card_id).toBeNull();
   });
 
-  it("growth_stops_before_the_first_paid_fatura_in_as_many_queries_however_many_dates_it_drops", async () => {
+  it("sol295_growth_raises_an_early_full_payment_in_as_many_queries_however_many_dates_it_adds", async () => {
     const queriesToGrow = async (email: string, paidMonth: string): Promise<number> => {
       const user = await opened(email);
       const porto = await insertCard(await categoryId(user, "Cartão"), "Porto");
       const weekly = await fixo(user, "daily", "Mercado", { card_id: porto, repeat_every: "week" });
       await trim(weekly);
-      await insertPayment(porto, `${paidMonth}-10`, "30");
+      const closing = `${addDays(`${paidMonth}-01`, -1).slice(0, 7)}-03`;
+      const nextClosing = `${paidMonth}-03`;
+      const category = await categoryId(user, "Mercado");
+      await created(user, { date: closing, amount: "50", kind: "daily", category_id: category, card_id: porto });
+      const payment = await insertPayment(porto, `${paidMonth}-10`, "50");
       const query = vi.spyOn(Client.prototype, "query");
       const { status } = await user.get("/api/forecast");
       const queries = query.mock.calls.length;
       query.mockRestore();
       expect(status).toBe(200);
-      const last = String((await memberDates(weekly)).at(-1));
-      const closing = `${addDays(`${paidMonth}-01`, -1).slice(0, 7)}-03`;
-      expect(last < closing, last).toBe(true);
-      expect(addDays(last, 7) >= closing, last).toBe(true);
+      const inFatura = (await memberDates(weekly)).filter((date) => date >= closing && date < nextClosing);
+      expect(inFatura.length).toBeGreaterThanOrEqual(4);
+      const paid = (await month(user, paidMonth)).find((entry) => entry.id === payment);
+      expect(paid?.amount).toBe(`${50 + 30 * inFatura.length}.00`);
       return queries;
     };
 
-    const droppingFew = await queriesToGrow("ana@example.com", monthsAhead(11));
+    const nearHorizon = await queriesToGrow("ana@example.com", monthsAhead(11));
 
-    expect(await queriesToGrow("bia@example.com", monthsAhead(4))).toBe(droppingFew);
+    expect(await queriesToGrow("bia@example.com", monthsAhead(4))).toBe(nearHorizon);
   });
 });
 

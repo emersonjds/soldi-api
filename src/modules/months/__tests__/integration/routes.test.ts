@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { Session } from "../../../../../test/harness.ts";
 import { addMonths, firstOf, monthEnd, yearOf } from "../../../../shared/calendar/calendar.ts";
@@ -708,6 +708,11 @@ describe("GET /api/months/{month}: cards", () => {
   });
 
   it("d28_a_fatura_paid_before_its_due_date_leaves_the_balance_once", async () => {
+    vi.stubEnv("SOLDI_TEST_CLOCK", "1");
+    vi.stubEnv("SOLDI_TODAY", "2026-11-05");
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
     const ana = await anotherUser("ana@example.com");
     await openAt(ana, "1000", "2026-11-01");
     const porto = await card(ana, "Porto");
@@ -887,32 +892,29 @@ describe("months: open series (D36)", () => {
     expect(await rowsAndMonths("bia@example.com")).toEqual([1, 1]);
   });
 
-  it("d36_parar_a_card_subscription_leaves_a_paid_fatura_as_it_is", async () => {
+  it("sol295_parar_a_card_subscription_removes_a_full_payment_it_empties", async () => {
     const [ana, bia, porto, nubank] = await twoCards();
     const subscribed = await subscription(ana, porto);
     await subscription(bia, nubank);
     await payFatura(ana, porto, 2);
-    const first = `/api/transactions/${String(subscribed.id)}`;
-
-    for (const { status, body: problem } of [
-      await ana.patch(first, { open_ended: false }),
-      await ana.delete(`${first}?scope=following`),
-    ]) {
-      expect(status, JSON.stringify(problem)).toBe(422);
-      expect(slug(problem)).toBe("fatura-paid");
-    }
     const [fifth] = await ana.list(`/api/transactions?month=${monthsAhead(4)}`);
-    const { status, body: stopped } = await ana.patch(`/api/transactions/${String(fifth?.id)}`, {
-      open_ended: false,
-    });
+    const stopAt = async (entry: Row) => {
+      const { status, body } = await ana.patch(`/api/transactions/${String(entry.id)}`, { open_ended: false });
+      expect(status, JSON.stringify(body)).toBe(200);
+    };
 
-    expect(status, JSON.stringify(stopped)).toBe(200);
+    await stopAt(fifth ?? {});
+
     expect(faturas(await view(ana, monthsAhead(2)))).toEqual([row("Porto", "30.00", due(2), true)]);
     expect(await ana.list(`/api/transactions?month=${monthsAhead(8)}`)).toEqual([]);
     expect(await rowsAndMonths("bia@example.com")).toEqual([12, 12]);
+
+    expect((await ana.delete(`/api/transactions/${String(subscribed.id)}?scope=following`)).status).toBe(204);
+
+    expect(await rowsAndMonths("ana@example.com")).toEqual([0, 0]);
   });
 
-  it("d36_a_card_subscription_stops_growing_at_a_paid_fatura", async () => {
+  it("sol295_a_card_subscription_grows_past_a_part_paid_fatura", async () => {
     const [ana, bia, porto, nubank] = await twoCards();
     await subscription(ana, porto);
     await subscription(bia, nubank);
@@ -921,12 +923,12 @@ describe("months: open series (D36)", () => {
     await view(ana, monthsAhead(18));
 
     expect(await cardSpends(ana, 13)).toBe(1);
-    expect(await cardSpends(ana, 15)).toBe(0);
+    expect(await cardSpends(ana, 15)).toBe(1);
     expect(faturas(await view(ana, monthsAhead(15)))).toEqual([row("Porto", "30.00", due(15), true)]);
     expect(await cardSpends(bia, 15)).toBe(1);
   });
 
-  it("d36_tornar_sem_fim_on_a_card_refuses_a_paid_fatura_ahead", async () => {
+  it("sol295_tornar_sem_fim_on_a_card_grows_into_a_fatura_paid_ahead", async () => {
     const [ana, , porto] = await twoCards();
     const entry = await created(ana, {
       date: today(),
@@ -937,11 +939,10 @@ describe("months: open series (D36)", () => {
     });
     await payFatura(ana, porto, 5);
 
-    const { status, body: problem } = await ana.patch(`/api/transactions/${String(entry.id)}`, { open_ended: true });
+    const { status, body } = await ana.patch(`/api/transactions/${String(entry.id)}`, { open_ended: true });
 
-    expect(status, JSON.stringify(problem)).toBe(422);
-    expect(slug(problem)).toBe("fatura-paid");
-    expect(await cardSpends(ana, 5)).toBe(0);
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(await cardSpends(ana, 5)).toBe(1);
   });
 });
 
