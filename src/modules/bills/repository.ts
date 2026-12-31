@@ -189,6 +189,16 @@ export const deleteMonth = async (db: Executor, userId: string, billId: string, 
   );
 };
 
+/** SOL-294: the month is owed again; its own amount stays. */
+export const clearSkip = async (db: Executor, userId: string, billId: string, month: string): Promise<void> => {
+  await db.execute(sql`
+    DELETE FROM bill_months
+    WHERE user_id = ${userId} AND bill_id = ${billId} AND month = ${month}::date AND amount IS NULL`);
+  await db.execute(sql`
+    UPDATE bill_months SET skipped = false, updated_at = now()
+    WHERE user_id = ${userId} AND bill_id = ${billId} AND month = ${month}::date AND skipped`);
+};
+
 /** D55 */
 export const anyBehind = (db: Executor, userId: string, today: string): Promise<boolean> =>
   exists(db, sql`SELECT 1 FROM recurring_bills WHERE user_id = ${userId} AND auto_paid_through < ${today}::date`);

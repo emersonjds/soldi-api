@@ -314,6 +314,7 @@ export const unpayBill = async (db: Database, userId: string, id: string, monthT
     const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
     if (!(await deletePayment(transaction, userId, id, first))) throw AppError.notFound();
+    await repository.clearSkip(transaction, userId, id, first);
     await checkNeverNegative(transaction, userId, opening, today, before);
   });
 };
