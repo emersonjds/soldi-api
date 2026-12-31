@@ -116,10 +116,11 @@ export const transactions = pgTable(
     seriesEvery: text("series_every"),
     seriesOpen: boolean("series_open").default(false).notNull(),
     seriesOffset: smallint("series_offset").default(0).notNull(),
+    billMonth: date("bill_month"),
   },
   (table) => [
-    uniqueIndex("transactions_bill_month_idx")
-      .using("btree", sql`recurring_bill_id`, sql`date_trunc('month'::text, (date)::timestamp without time zone)`)
+    uniqueIndex("transactions_paid_month_idx")
+      .using("btree", sql`recurring_bill_id`, sql`(COALESCE(bill_month, date_trunc('month', date::timestamp)::date))`)
       .where(sql`(recurring_bill_id IS NOT NULL)`),
     index("transactions_card_idx")
       .using(
@@ -179,6 +180,10 @@ export const transactions = pgTable(
       name: "transactions_card_fk",
     }),
     check("transactions_amount_check", sql`amount > (0)::numeric`),
+    check(
+      "transactions_bill_month_check",
+      sql`bill_month IS NULL OR (recurring_bill_id IS NOT NULL AND EXTRACT(day FROM bill_month) = 1)`,
+    ),
     check("transactions_kind_check", sql`kind = ANY (ARRAY['income'::text, 'bill'::text, 'daily'::text])`),
     check("transactions_note_check", sql`length(note) <= 500`),
     check("transactions_card_daily", sql`(card_id IS NULL) OR (kind = 'daily'::text)`),
