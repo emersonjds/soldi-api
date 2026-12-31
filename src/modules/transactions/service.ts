@@ -145,6 +145,7 @@ export const countTransactions = (db: Executor, userId: string, text: string): P
 /** SOL-67: takes the series locks in `series_id` order before any row lock (D19/D20). */
 export const deletePeriod = async (db: Database, userId: string, text: string): Promise<number> => {
   const range = period(text);
+  const announced = await repository.countPeriod(db, userId, range);
   await growPast(db, userId, range, range?.to);
   return db.transaction(async (transaction) => {
     for (const seriesId of await repository.periodSeries(transaction, userId, range)) {
@@ -154,9 +155,9 @@ export const deletePeriod = async (db: Database, userId: string, text: string): 
     const { opening_date: opening } = await lockSettings(transaction, userId);
     const before = await lowestDays(transaction, userId, opening, today);
     await repository.skipPaidMonths(transaction, userId, range);
-    const deleted = await repository.deletePeriod(transaction, userId, range);
+    await repository.deletePeriod(transaction, userId, range);
     await checkNeverNegative(transaction, userId, opening, today, before);
-    return deleted;
+    return announced;
   });
 };
 
