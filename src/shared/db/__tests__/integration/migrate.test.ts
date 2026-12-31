@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { Client } from "pg";
@@ -56,6 +56,20 @@ const expectedMigrations = async () => {
       created_at: String(when),
     })),
   );
+};
+
+/** Applies the first `count` migrations and records them, as an earlier release left the database. */
+const migrateFirst = async (url: string, count: number) => {
+  const names = (await readdir(drizzleFolder)).filter((name) => name.endsWith(".sql")).sort();
+  for (const name of names.slice(0, count)) await query(url, await readFile(join(drizzleFolder, name), "utf8"));
+  await query(url, "CREATE SCHEMA drizzle");
+  await query(
+    url,
+    "CREATE TABLE drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)",
+  );
+  for (const { hash, created_at } of (await expectedMigrations()).slice(0, count)) {
+    await query(url, "INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)", [hash, created_at]);
+  }
 };
 
 const runMigrateCommand = (env: Record<string, string>) =>
@@ -170,23 +184,46 @@ describe("migrateDatabase", () => {
 
   it("adds only the later migrations to a database that already records the baseline", async () => {
     const url = await createEmptyDatabase();
-    await query(url, await readFile(join(drizzleFolder, "0000_baseline.sql"), "utf8"));
-    const [baseline] = await expectedMigrations();
-    await query(url, "CREATE SCHEMA drizzle");
-    await query(
-      url,
-      "CREATE TABLE drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)",
-    );
-    await query(url, "INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)", [
-      baseline?.hash,
-      baseline?.created_at,
-    ]);
+    await migrateFirst(url, 1);
     const before = await publicColumns(url);
 
     await migrateDatabase(url);
 
     expect(await drizzleMigrations(url)).toEqual(await expectedMigrations());
     await query(url, "DROP TABLE consent_events, research_results");
+    await query(url, "ALTER TABLE transactions DROP COLUMN bill_month");
     expect(await publicColumns(url)).toEqual(before);
+  });
+
+  it("sol290_keeps_a_stored_payment_in_its_dates_month_and_lets_one_day_pay_two_months", async () => {
+    const url = await createEmptyDatabase();
+    await migrateFirst(url, 3);
+    const bill = await query<{ id: string }>(
+      url,
+      `WITH owner AS (INSERT INTO users (email, name) VALUES ('ana@soldi.test', 'Ana') RETURNING id),
+            category AS (INSERT INTO categories (user_id, name, kind, icon, color)
+                         SELECT id, 'Luz', 'bill', 'home', 'cat-6' FROM owner RETURNING id, user_id)
+       INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day)
+       SELECT user_id, id, 'Luz', 100, 28 FROM category RETURNING id`,
+    );
+    const pay = (date: string, columns = "", values = "") =>
+      query(
+        url,
+        `INSERT INTO transactions (user_id, date, amount, kind, category_id, recurring_bill_id${columns})
+         SELECT user_id, $2::date, 100, 'bill', category_id, id${values} FROM recurring_bills WHERE id = $1`,
+        [bill[0]?.id, date],
+      );
+    const payments = "SELECT id, date::text, amount, updated_at FROM transactions ORDER BY date";
+    await pay("2026-12-28");
+    const before = await query(url, payments);
+
+    await migrateDatabase(url);
+
+    expect(await query(url, payments)).toEqual(before);
+    await expect(pay("2026-12-30")).rejects.toMatchObject({ code: "23505" });
+    await expect(pay("2027-01-04", ", bill_month", ", '2026-12-01'")).rejects.toMatchObject({ code: "23505" });
+    await expect(pay("2026-12-30", ", bill_month", ", '2027-01-02'")).rejects.toMatchObject({ code: "23514" });
+    await pay("2026-12-28", ", bill_month", ", '2027-01-01'");
+    expect(await query(url, payments)).toHaveLength(2);
   });
 });
