@@ -2471,7 +2471,11 @@ describe("settlement on the due day (SOL-295)", () => {
     await owingSince(twoMonthsBack());
     const folder = join(import.meta.dirname, "../../../../../drizzle");
 
-    await db().execute(sql.raw(await readFile(join(folder, "0004_settle_on_due_day.sql"), "utf8")));
+    const migration = await readFile(join(folder, "0004_settle_on_due_day.sql"), "utf8");
+    const deployDay = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
+    expect(migration).toContain(deployDay);
+
+    await db().execute(sql.raw(migration.replace(deployDay, `'${today()}'::date`)));
 
     const yesterday = addDays(today(), -1);
     expect(await autoPaidThrough(variable)).toBe(yesterday);
