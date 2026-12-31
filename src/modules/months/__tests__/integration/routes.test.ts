@@ -294,6 +294,7 @@ describe("GET /api/months/{month}: bills", () => {
         amount: "2259.56",
         due_date: "2026-11-05",
         paid: false,
+        payment_date: null,
         transaction_id: null,
         overdue,
         lands_on: landsOn,

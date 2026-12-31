@@ -72,6 +72,7 @@ export const withdraw = (db: Database, userId: string, id: string, input: Withdr
       cofrinho_id: cofrinho.id,
       series: null,
       card_id: null,
+      bill_month: null,
     };
   });
 

@@ -62,6 +62,7 @@ const saved = (kind: Transaction["kind"]): Transaction => ({
   cofrinho_id: null,
   series: null,
   card_id: null,
+  bill_month: null,
 });
 
 const problemOf = (run: () => unknown) => {

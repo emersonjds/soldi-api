@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 
+import { paidMonth } from "../../shared/db/cards.ts";
 import type { Executor } from "../../shared/db/client.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import { byName, byText } from "../../shared/text/text.ts";
@@ -35,11 +36,13 @@ export const monthBills = async (db: Executor, userId: string): Promise<MonthBil
   );
 };
 
+/** SOL-290: by paid month. */
 export const payments = async (db: Executor, userId: string, from: string, to: string): Promise<Payment[]> => {
   const { rows } = await db.execute<Payment>(sql`
-    SELECT recurring_bill_id AS bill_id, id AS transaction_id, amount::text AS amount, date::text AS date
+    SELECT recurring_bill_id AS bill_id, id AS transaction_id, amount::text AS amount, date::text AS date,
+           ${paidMonth}::text AS month
     FROM transactions
-    WHERE user_id = ${userId} AND recurring_bill_id IS NOT NULL AND date BETWEEN ${from}::date AND ${to}::date`);
+    WHERE user_id = ${userId} AND recurring_bill_id IS NOT NULL AND ${paidMonth} BETWEEN ${from}::date AND ${to}::date`);
   return rows;
 };
 

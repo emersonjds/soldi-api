@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 
+import { paidMonth } from "../../shared/db/cards.ts";
 import type { Executor } from "../../shared/db/client.ts";
 import { expectRow } from "../../shared/http/problem.ts";
 import { byName, byText } from "../../shared/text/text.ts";
@@ -90,7 +91,7 @@ export const updateBill = async (
 
 export const lastPaid = async (db: Executor, userId: string, billId: string): Promise<string | null> => {
   const { rows } = await db.execute<{ paid: string | null }>(sql`
-    SELECT max(date)::text AS paid FROM transactions WHERE user_id = ${userId} AND recurring_bill_id = ${billId}`);
+    SELECT max(${paidMonth})::text AS paid FROM transactions WHERE user_id = ${userId} AND recurring_bill_id = ${billId}`);
   return expectRow(rows).paid;
 };
 
@@ -127,7 +128,8 @@ export const isSavingsCategory = (db: Executor, userId: string, id: string): Pro
 export const paidSince = (db: Executor, userId: string, id: string, from: string): Promise<boolean> =>
   exists(
     db,
-    sql`SELECT 1 FROM transactions WHERE user_id = ${userId} AND recurring_bill_id = ${id} AND date >= ${from}::date`,
+    sql`SELECT 1 FROM transactions
+      WHERE user_id = ${userId} AND recurring_bill_id = ${id} AND ${paidMonth} >= ${from}::date`,
   );
 
 export const insertAll = async (

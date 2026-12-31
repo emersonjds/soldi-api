@@ -143,9 +143,12 @@ export const deletePeriod = (db: Database, userId: string, text: string): Promis
 /** Under the settings row lock the D58 checks share. */
 export const checkOpening = async (db: Executor, userId: string, date: string): Promise<string> => {
   const { opening_date: opening } = await lockSettings(db, userId);
-  if (date < opening) throw AppError.rule("before-opening-date", "The date is before the opening date.");
+  if (date < opening) throw beforeOpening();
   return opening;
 };
+
+export const beforeOpening = (): AppError =>
+  AppError.rule("before-opening-date", "The date is before the opening date.");
 
 /** D28 */
 const checkCard = async (db: Executor, userId: string, cardId: string): Promise<void> => {

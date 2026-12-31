@@ -82,6 +82,7 @@ const transactionSchema = z.object({
   cofrinho_id: uuid.nullable(),
   series: seriesSchema.nullable(),
   card_id: uuid.nullable(),
+  bill_month: z.string().nullable(),
 });
 
 export const transactionResponse = transactionSchema
@@ -91,6 +92,7 @@ export const transactionResponse = transactionSchema
     cofrinho_id: true,
     series: true,
     card_id: true,
+    bill_month: true,
   })
   .meta({ id: "Transaction" });
 
