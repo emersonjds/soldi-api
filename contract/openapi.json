@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "soldi",
-    "version": "0.27.0"
+    "version": "0.28.0"
   },
   "components": {
     "schemas": {
@@ -616,6 +616,12 @@
                 "type": "null"
               }
             ]
+          },
+          "bill_month": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -724,6 +730,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "bill_month": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -1413,6 +1425,17 @@
           },
           "paid": {
             "type": "boolean"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "transaction_id": {
             "anyOf": [
