@@ -403,6 +403,29 @@ describe("cofrinhos", () => {
     });
   });
 
+  it("sol290_the_next_contribution_skips_a_month_paid_early_and_shows_a_scheduled_payment", async () => {
+    const { user, today, viagem } = await setup();
+    const dueDay = notDueToday(today);
+    const thisMonth = dueDate(firstOf(today), dueDay);
+    const early = thisMonth > today ? thisMonth : dueDate(addMonths(firstOf(today), 1), dueDay);
+    const bill = { name: "Guardar", amount: "200", due_day: dueDay, category_id: viagem };
+    const pay = `/api/bills/${createdId(await user.post("/api/bills", bill))}/pay?month=${early.slice(0, 7)}`;
+    const next = async () => item(await list(user), "Viagem").next_contribution;
+
+    createdId(await user.post(pay, { date: today }));
+    expect(await next()).toMatchObject({ amount: "200.00", date: dueDate(addMonths(firstOf(early), 1), dueDay) });
+
+    expect((await user.delete(pay)).status).toBe(204);
+    createdId(await user.post(pay, { date: addDays(today, 1), amount: "150" }));
+    expect(await next()).toEqual({
+      amount: "150.00",
+      day: dueDay,
+      every: "month",
+      date: addDays(today, 1),
+      until: null,
+    });
+  });
+
   it("next_contributions_holds_only_the_users_cofrinho_series", async () => {
     const { user, reserva } = await setup();
     const first = firstOf(todaySaoPaulo());
@@ -646,6 +669,25 @@ describe("cofrinhos", () => {
     const days = await cofrinhoDays(db(), await userId("ana@example.com"), first, today);
 
     expect(days).toEqual([{ cofrinho: reserva, date: today, amount: "100.00" }]);
+  });
+
+  it("sol290_a_scheduled_cofrinho_payment_can_be_edited_and_never_leaves_a_resgate_uncovered", async () => {
+    const { user, today, viagem } = await setup();
+    const tomorrow = addDays(today, 1);
+    const bill = { name: "Guardar", amount: "200", due_day: 28, variable: true, category_id: viagem };
+    const pay = `/api/bills/${createdId(await user.post("/api/bills", bill))}/pay?month=${today.slice(0, 7)}`;
+    const paid = `${TRANSACTIONS}/${createdId(await user.post(pay, { date: today }))}`;
+    const month = today.slice(0, 7);
+
+    const scheduled = await user.patch(paid, { date: tomorrow, bill_month: month });
+    expect(scheduled.status, JSON.stringify(scheduled.body)).toBe(200);
+    expect(await balanceOf(user, "Viagem")).toBe("0.00");
+    expect((await user.patch(paid, { note: "guardado" })).body).toMatchObject({ date: tomorrow, bill_month: month });
+
+    expect((await user.patch(paid, { date: today, bill_month: month })).status).toBe(200);
+    createdId(await withdraw(user, viagem, { date: today, amount: "200" }));
+    expectSlug(await user.patch(paid, { date: tomorrow, bill_month: month }), "insufficient-cofrinho");
+    expect(await balanceOf(user, "Viagem")).toBe("0.00");
   });
 
   it("solm86_a_guardar_is_dated_today_or_earlier", async () => {
