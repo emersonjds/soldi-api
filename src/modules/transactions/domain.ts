@@ -10,6 +10,7 @@ import {
   monthEnd,
   monthIndex,
   monthOf,
+  parseMonth,
   utcDay,
   yearOf,
 } from "../../shared/calendar/calendar.ts";
@@ -96,6 +97,16 @@ export const checkRepeatable = (entry: Transaction): void => {
   if (entry.cofrinho_id !== null) {
     throw AppError.rule("repeat-not-allowed-on-cofrinho-withdrawal", "A resgate cannot repeat.");
   }
+};
+
+/** SOL-290: the paid month after an edit, as its first day; null on an entry that pays no bill. */
+export const editedMonth = (current: Transaction, date: string, asked: string | null | undefined): string | null => {
+  if (current.bill_month === null) {
+    if (asked != null) throw AppError.invalid("bill_month", "only a conta fixa payment has a month");
+    return null;
+  }
+  if (asked != null) return parseMonth(asked, "bill_month");
+  return firstOf(date) === firstOf(current.date) ? firstOf(current.bill_month) : firstOf(date);
 };
 
 export const quotaReached = (): AppError =>
