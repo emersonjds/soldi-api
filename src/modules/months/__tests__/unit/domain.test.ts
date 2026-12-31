@@ -1465,7 +1465,7 @@ describe("months domain: auto-pay (D55)", () => {
   it("sol197_next_due_is_the_first_owed_due_after_today_with_that_months_amount", () => {
     const rent = fixed("1500", 31);
     const next = (owing: MonthBill, overrides: BillMonth[] = []) =>
-      nextDue(owing, billMonths(overrides), "2026-01-01", "2027-01-31");
+      nextDue(owing, billMonths(overrides), [], "2026-01-01", "2027-01-31");
 
     expect(next(rent)).toEqual({ date: "2027-02-28", amount: "1500.00" });
     expect(next(rent, [skipped(0, "2027-02-01"), adjusted(0, "2027-03-01", "900")])).toEqual({
@@ -1483,6 +1483,24 @@ describe("months domain: auto-pay (D55)", () => {
     });
     expect(next({ ...rent, last_month: "2027-01-01" })).toBeNull();
     expect(next(card(0, "Nubank", 3, 10))).toBeNull();
+  });
+
+  it("sol290_next_due_skips_a_paid_month_and_shows_a_scheduled_payment_on_its_date", () => {
+    const rent = fixed("1500", 28);
+    const next = (payments: Payment[], owing: MonthBill = rent) =>
+      nextDue(owing, billMonths([]), payments, "2026-01-01", "2027-01-31");
+    const early = payment(0, 1, "1400.00", "2027-01-30", "2027-02-01");
+
+    expect(next([early])).toEqual({ date: "2027-03-28", amount: "1500.00" });
+    expect(next([payment(1, 1, "9.00", "2027-02-05")])).toEqual({ date: "2027-02-28", amount: "1500.00" });
+    const later = payment(0, 2, "1300.00", "2027-02-20", "2027-01-01");
+    const sooner = payment(0, 3, "1200.00", "2027-02-04", "2026-12-01");
+    expect(next([later, sooner])).toEqual({ date: "2027-02-04", amount: "1200.00" });
+    expect(next([payment(0, 2, "1300.00", "2027-03-02", "2027-01-01")])).toEqual({
+      date: "2027-02-28",
+      amount: "1500.00",
+    });
+    expect(next([later], { ...rent, last_month: "2027-01-01" })).toEqual({ date: "2027-02-20", amount: "1300.00" });
   });
 
   it("d55_the_watermark_day_itself_is_never_paid_again", () => {

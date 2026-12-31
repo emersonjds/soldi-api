@@ -6,7 +6,7 @@ import { Money } from "../../shared/money/money.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import type { Category } from "../categories/schemas.ts";
 import { findActive, isCofrinhoParent, savings } from "../categories/service.ts";
-import { billMonthRows, billMonths, nextDue, saved } from "../months/service.ts";
+import { billMonthRows, billMonths, nextDue, payments, saved } from "../months/service.ts";
 import { getSettings, lockSettings } from "../settings/service.ts";
 import type { Transaction } from "../transactions/schemas.ts";
 import { checkEntry, checkOpening, checkRoom, insertEntry, movements } from "../transactions/service.ts";
@@ -22,8 +22,9 @@ export const listCofrinhos = async (db: Database, userId: string, month: string 
   const savedThisMonth = await saved(db, userId, latest(first, opening), monthEnd(first));
   const next = await repository.nextContributions(db, userId, today);
   const overrides = billMonths(await billMonthRows(db, userId, firstOf(today), "2100-12-31"));
+  const paid = await payments(db, userId, firstOf(opening), "2100-12-31");
   for (const bill of await repository.savingsBills(db, userId)) {
-    const due = nextDue(bill, overrides, opening, today);
+    const due = nextDue(bill, overrides, paid, opening, today);
     const series = next.get(bill.category_id);
     if (due === null || (series !== undefined && series.date <= due.date)) continue;
     const until = bill.last_month === null ? null : dueDate(bill.last_month, bill.due_day);
