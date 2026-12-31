@@ -207,10 +207,12 @@ export const nameTaken = (db: Executor, userId: string, id: string, kind: Catego
           AND lower(other.name) = lower(this.name) AND other.archived_at IS NULL`,
   );
 
+/** SOL-295: an archived card still settles its faturas. */
 export const hasBills = (db: Executor, userId: string, id: string): Promise<boolean> =>
   exists(
     db,
-    sql`SELECT 1 FROM recurring_bills WHERE user_id = ${userId} AND category_id = ${id} AND archived_at IS NULL`,
+    sql`SELECT 1 FROM recurring_bills WHERE user_id = ${userId} AND category_id = ${id}
+        AND (archived_at IS NULL OR closing_day IS NOT NULL)`,
   );
 
 /** D28 */
