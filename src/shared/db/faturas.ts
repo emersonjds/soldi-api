@@ -148,7 +148,8 @@ export const settledFaturas = (
   });
 };
 
-type FullMonth = { key: string; cardId: string; date: string; payment: Payment | undefined };
+/** `was` is the total before the write. */
+type FullMonth = { key: string; cardId: string; date: string; payment: Payment | undefined; was: Decimal };
 
 const byKey = (payments: Payment[]): Map<string, Payment> =>
   new Map(payments.map((payment) => [monthKey(payment.bill_id, payment.month), payment]));
@@ -170,8 +171,9 @@ const fullMonths = (before: CardLedger, after: CardLedger, opening: string, toda
       const untouched = old?.transaction_id === payment?.transaction_id && old?.amount === payment?.amount;
       const settled = opening <= date && date <= today && before.overrides.get(key)?.skipped !== true;
       const wasPending = old === undefined && dueDate(month, dueDays.get(id) ?? dueDay) > today;
-      const inFull = wasPending || zeroOr(totals, key).eq(old?.amount ?? 0);
-      return untouched && inFull && (payment !== undefined || settled) ? [{ key, cardId: id, date, payment }] : [];
+      const was = zeroOr(totals, key);
+      const inFull = wasPending || was.eq(old?.amount ?? 0);
+      return untouched && inFull && (payment !== undefined || settled) ? [{ key, cardId: id, date, payment, was }] : [];
     }),
   );
 };
@@ -195,8 +197,29 @@ const dropSkips = async (db: Executor, userId: string, months: BillMonth[]): Pro
     WHERE b.user_id = ${userId} AND b.bill_id = s.bill_id AND b.month = s.month`);
 };
 
+const changesDays = (before: CardLedger, after: CardLedger): boolean => {
+  const old = new Map(before.cards.map((card) => [card.id, card]));
+  return after.cards.some(
+    ({ id, due_day: dueDay, closing_day: closingDay }) =>
+      old.get(id)?.due_day !== dueDay || old.get(id)?.closing_day !== closingDay,
+  );
+};
+
+/** SOL-295 R10: what new card days leave on each month due after `today`: the money the months held, less what the due ones take, oldest first. */
+const regrouped = (full: FullMonth[], totals: Faturas, today: string): Faturas => {
+  const amounts: Faturas = new Map(totals);
+  let pool: Decimal = full.reduce((sum, { was }) => sum.plus(was), new Money(0));
+  for (const { key, date } of full.toSorted((left, right) => left.date.localeCompare(right.date))) {
+    const total = zeroOr(totals, key);
+    const amount = date <= today ? total : Decimal.min(total, Decimal.max(pool, 0));
+    amounts.set(key, amount);
+    pool = pool.minus(amount);
+  }
+  return amounts;
+};
+
 /** D42: past the ceiling the latest months stay unbooked and carry. */
-const follow = async (
+export const follow = async (
   db: Executor,
   userId: string,
   before: CardLedger,
@@ -214,10 +237,12 @@ const follow = async (
   const paid = full.flatMap(({ key, payment }) => (payment === undefined ? [] : [{ key, payment }]));
   const settled = new Set([...paid, ...booked].map(({ key }) => key));
   const totals = totalsOf(after, opening, today, (key) => settled.has(key));
-  const moved = paid.filter(({ key, payment }) => !zeroOr(totals, key).eq(payment.amount));
+  const kept = full.filter(({ key }) => settled.has(key));
+  const followed = changesDays(before, after) ? regrouped(kept, totals, today) : totals;
+  const moved = paid.filter(({ key, payment }) => !zeroOr(followed, key).eq(payment.amount));
   if (moved.length > 0) {
     const ids = moved.map(({ payment }) => payment.transaction_id);
-    const amounts = moved.map(({ key }) => zeroOr(totals, key).toFixed(2));
+    const amounts = moved.map(({ key }) => zeroOr(followed, key).toFixed(2));
     await setPayments(db, userId, ids, amounts);
   }
   if (booked.length > 0) {

@@ -3,7 +3,7 @@ import { billEnded, paidIn } from "../../shared/db/cards.ts";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { checkNeverNegative, lowestDays } from "../../shared/db/cofrinhos.ts";
 import { entryRoom, insertAutoPayments } from "../../shared/db/entries.ts";
-import { billMonths, cardLedger, keepPaidInFull, settledFaturas } from "../../shared/db/faturas.ts";
+import { billMonths, cardLedger, follow, keepPaidInFull, settledFaturas } from "../../shared/db/faturas.ts";
 import { lockEntries } from "../../shared/db/locks.ts";
 import { AppError } from "../../shared/http/problem.ts";
 import { byText } from "../../shared/text/text.ts";
@@ -301,12 +301,9 @@ export const autoPay = async (db: Executor, userId: string, today: string): Prom
       }));
     });
     const cards = bills.filter((bill) => bill.closing_day !== null && after.has(bill.id)).map((card) => card.id);
-    if (cards.length > 0) {
-      const ledger = await cardLedger(transaction, userId, cards, opening);
-      for (const { cardId, date, amount } of settledFaturas(ledger, after, opening, today)) {
-        due.push({ billId: cardId, date, amount });
-      }
-    }
+    const ledger = cards.length === 0 ? null : await cardLedger(transaction, userId, cards, opening);
+    const settling = ledger === null ? [] : settledFaturas(ledger, after, opening, today);
+    due.push(...settling.map(({ cardId, date, amount }) => ({ billId: cardId, date, amount })));
     if (due.length > 0) {
       due.sort((left, right) => byText(left.date, right.date) || byText(left.billId, right.billId));
       const room = due.slice(0, await entryRoom(transaction, userId));
@@ -317,6 +314,17 @@ export const autoPay = async (db: Executor, userId: string, today: string): Prom
         room.map(({ date }) => date),
         room.map(({ amount }) => amount),
       );
+      // After a failed catch-up, a later fatura may be paid with the carry these months take back.
+      if (ledger !== null && settling.length > 0) {
+        await follow(
+          transaction,
+          userId,
+          ledger,
+          await cardLedger(transaction, userId, cards, opening),
+          opening,
+          today,
+        );
+      }
     }
     await repository.paidThrough(transaction, userId, read, today);
   });
