@@ -152,10 +152,10 @@ export const insertAll = async (db: Executor, userId: string, bills: CreateBill[
 
 export const updateBill = (db: Database, userId: string, id: string, patch: UpdateBill): Promise<Bill> =>
   db.transaction(async (transaction) => {
-    const current = found(await repository.findBill(transaction, userId, id));
     // D58: settings before entries, as `payBill`; the paid months below then include any payment in flight.
     const { opening_date: opening } = await lockSettings(transaction, userId);
     await lockEntries(transaction, userId);
+    const current = found(await repository.findBill(transaction, userId, id));
     // D28: a conta fixa never turns into a card, so its past payments keep their meaning.
     if (current.closing_day === null && patch.closing_day != null) {
       throw AppError.invalid("closing_day", "only a card has a closing day");

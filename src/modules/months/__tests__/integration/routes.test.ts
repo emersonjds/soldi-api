@@ -1063,6 +1063,34 @@ describe("GET /api/months/{month}/faturas/{card_id}", () => {
     expect(totals((await ana.get(faturaUri(inter, 12))).body)).toEqual(Array(6).fill("30.00"));
   });
 
+  it.each(["the balance", "another card"])(
+    "sol305_a_subscription_moved_from_%s_to_a_deleted_card_does_not_grow_back",
+    async (before) => {
+      const [ana, , porto] = await twoCards();
+      const inter = await card(ana, "Inter");
+      await created(ana, {
+        date: today(),
+        amount: "30",
+        kind: "daily",
+        category_id: await categoryId(ana, "Mercado"),
+        open_ended: true,
+        ...(before === "another card" && { card_id: inter }),
+      });
+      await ana.get(faturaUri(porto, 3));
+      const [next] = await ana.list(`/api/transactions?month=${monthsAhead(1)}`);
+      const moved = await ana.patch(`/api/transactions/${String(next?.id)}?scope=following`, { card_id: porto });
+      expect(moved.status).toBe(200);
+
+      expect((await ana.delete(`/api/bills/${porto}`)).status).toBe(204);
+      await ana.get(faturaUri(inter, 12));
+
+      const entries = await Promise.all(
+        [0, 1, 2, 11].map(async (months) => (await ana.list(`/api/transactions?month=${monthsAhead(months)}`)).length),
+      );
+      expect(entries).toEqual([1, 0, 0, 0]);
+    },
+  );
+
   it("sol119_only_the_callers_card_answers_and_bad_input_is_refused", async () => {
     const [ana, bia, porto, nubank] = await twoCards();
     const rent = await addBill(ana, "Aluguel", "1000", 10, "Aluguel");
