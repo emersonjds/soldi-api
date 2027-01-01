@@ -37,6 +37,7 @@ export const recurringBills = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     activeSince: date("active_since").default(sql`((now() AT TIME ZONE 'America/Sao_Paulo'`).notNull(),
     closingDay: smallint("closing_day"),
+    creditLimit: numeric("credit_limit", { mode: "string", precision: 12, scale: 2 }),
     lastMonth: date("last_month"),
     installments: smallint(),
     variable: boolean().default(false).notNull(),
@@ -61,6 +62,10 @@ export const recurringBills = pgTable(
     check("recurring_bills_amount_check", sql`amount > (0)::numeric`),
     check("recurring_bills_due_day_check", sql`(due_day >= 1) AND (due_day <= 31)`),
     check("recurring_bills_closing_day_check", sql`(closing_day >= 1) AND (closing_day <= 31)`),
+    check(
+      "recurring_bills_credit_limit_check",
+      sql`(credit_limit IS NULL) OR ((credit_limit > (0)::numeric) AND (closing_day IS NOT NULL))`,
+    ),
     check("recurring_bills_card_amount", sql`(closing_day IS NULL) = (amount IS NOT NULL)`),
     check(
       "recurring_bills_last_month_check",
