@@ -191,7 +191,7 @@ describe("migrateDatabase", () => {
 
     expect(await drizzleMigrations(url)).toEqual(await expectedMigrations());
     await query(url, "DROP TABLE consent_events, research_results, feature_changes, owner_account");
-    await query(url, "ALTER TABLE transactions DROP COLUMN bill_month");
+    await query(url, "ALTER TABLE transactions DROP COLUMN bill_month, DROP COLUMN series_grown_through");
     await query(url, "ALTER TABLE recurring_bills DROP COLUMN credit_limit");
     expect(await publicColumns(url)).toEqual(before);
   });
