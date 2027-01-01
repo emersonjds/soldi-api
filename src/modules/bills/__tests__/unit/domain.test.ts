@@ -98,6 +98,25 @@ describe("bills domain", () => {
     }
   });
 
+  it("sol297_only_a_card_has_a_limit_from_one_cent_to_under_ten_billion", () => {
+    for (const limit of ["0.01", "9999999999.99", null]) {
+      expect(check({ ...card(null, 3), credit_limit: limit }, "").credit_limit).toBe(limit);
+    }
+    expect(() => check({ ...bill("Luz", "1", 5), credit_limit: null }, "")).not.toThrow();
+    for (const [input, message] of [
+      [{ ...card(null, 3), credit_limit: "0" }, "must be greater than zero"],
+      [{ ...card(null, 3), credit_limit: "-1" }, "must be greater than zero"],
+      [{ ...card(null, 3), credit_limit: "0.001" }, "must have at most two decimal places and be under 10000000000"],
+      [
+        { ...card(null, 3), credit_limit: "10000000000" },
+        "must have at most two decimal places and be under 10000000000",
+      ],
+      [{ ...bill("Luz", "1", 5), credit_limit: "100" }, "only a card has a limit"],
+    ] as const) {
+      expect(problemOf(() => check(input, "bills[0].")).errors).toEqual([{ field: "bills[0].credit_limit", message }]);
+    }
+  });
+
   it("only_a_card_comes_without_a_category", () => {
     expect(field(() => check({ ...bill("Luz", "1", 5), category_id: null }, "bills[0]."))).toBe("bills[0].category_id");
     const uncategorized = { ...card(null, 3), category_id: null };

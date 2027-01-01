@@ -1085,6 +1085,45 @@ describe("bills", () => {
     expect(moved.body.closing_day).toBe(28);
   });
 
+  it("sol297_a_card_takes_an_optional_limit_that_only_null_clears", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const without = await create(ana, uncategorizedCard());
+    const card = await create(ana, { ...uncategorizedCard(), credit_limit: "5000" });
+    expect([without.credit_limit, card.credit_limit]).toEqual([null, "5000.00"]);
+
+    for (const [body, kept] of [
+      [{ name: "Nubank" }, "5000.00"],
+      [{ credit_limit: "0.01" }, "0.01"],
+      [{ credit_limit: "9999999999.99", closing_day: 4 }, "9999999999.99"],
+      [{ credit_limit: null }, null],
+      [{ due_day: 12 }, null],
+      [{ credit_limit: "800.5" }, "800.50"],
+    ] as const) {
+      const { status, body: changed } = await ana.patch(billUri(card), body);
+      expect([status, changed.credit_limit], JSON.stringify(body)).toEqual([200, kept]);
+    }
+    expect((await bia.patch(billUri(card), { credit_limit: "1" })).status).toBe(404);
+    expect((await ana.list(BILLS)).map((bill) => bill.credit_limit).sort()).toEqual(["800.50", null]);
+  });
+
+  it("sol297_a_limit_out_of_range_or_on_a_conta_fixa_is_refused", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const housing = await categoryId(ana, "Aluguel");
+    const card = await create(ana, { ...uncategorizedCard(), credit_limit: "5000" });
+    const conta = await create(ana, rent(housing));
+
+    for (const limit of ["0", "-1", "10.001", "10000000000"]) {
+      expectInvalid(await ana.post(BILLS, { ...uncategorizedCard(), credit_limit: limit }), "credit_limit", limit);
+      expectInvalid(await ana.patch(billUri(card), { credit_limit: limit }), "credit_limit", limit);
+    }
+    expectInvalid(await ana.post(BILLS, { ...rent(housing), credit_limit: "100" }), "credit_limit");
+    expectInvalid(await ana.patch(billUri(conta), { credit_limit: "100" }), "credit_limit");
+    expect((await ana.patch(billUri(conta), { credit_limit: null })).status).toBe(200);
+    expect(await ana.list(BILLS)).toHaveLength(2);
+    expect((await ana.list(BILLS)).find((bill) => bill.id === card.id)).toEqual(card);
+  });
+
   it("d28_a_card_is_paid_with_an_amount_even_once_archived", async () => {
     const ana = await anotherUser("ana@example.com");
     await openAt(ana, "1000", "2026-11-01");
@@ -1770,6 +1809,31 @@ describe("settlement on the due day (SOL-295)", () => {
     expect(await paymentsOf(empty)).toEqual([]);
     const row = await rowDue(ana, NOVEMBER, "2026-11-15");
     expect([row.paid, row.skipped]).toEqual([true, false]);
+  });
+
+  it("sol297_a_limit_below_the_fatura_changes_no_answer", async () => {
+    const ana = await openedOn(NOVEMBER);
+    const card = await c6(ana);
+    await buy(ana, card, "2026-11-02", "500");
+    await buy(ana, card, "2026-11-08", "70");
+    const answers = async (): Promise<Row[]> => {
+      const uris = [
+        "/api/months/2026-11",
+        "/api/months/2026-12",
+        `/api/months/2026-11/faturas/${String(card.id)}`,
+        "/api/forecast",
+        "/api/reports/year?year=2026",
+      ];
+      const responses = [];
+      for (const uri of uris) responses.push(await ana.get(uri));
+      expect(responses.map(({ status }) => status)).toEqual(uris.map(() => 200));
+      return responses.map(({ body }) => body);
+    };
+    const before = await answers();
+
+    expect((await ana.patch(billUri(card), { credit_limit: "100" })).body.credit_limit).toBe("100.00");
+
+    expect(await answers()).toEqual(before);
   });
 
   it("sol295_an_archived_cards_fatura_settles", async () => {
