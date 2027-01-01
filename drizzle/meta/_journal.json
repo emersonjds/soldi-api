@@ -43,6 +43,13 @@
       "when": 1798781754382,
       "tag": "0005_feature_toggles",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798782510654,
+      "tag": "0006_card_credit_limit",
+      "breakpoints": true
     }
   ]
 }

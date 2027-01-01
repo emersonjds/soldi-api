@@ -1,0 +1,2 @@
+ALTER TABLE "recurring_bills" ADD COLUMN "credit_limit" numeric(12, 2);--> statement-breakpoint
+ALTER TABLE "recurring_bills" ADD CONSTRAINT "recurring_bills_credit_limit_check" CHECK ((credit_limit IS NULL) OR ((credit_limit > (0)::numeric) AND (closing_day IS NOT NULL)));
