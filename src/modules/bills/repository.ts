@@ -120,7 +120,7 @@ export const endCardSeries = async (db: Executor, userId: string, cardId: string
     DELETE FROM transactions
     WHERE user_id = ${userId} AND card_id = ${cardId} AND series_open AND date > ${today}::date`);
   await db.execute(sql`
-    UPDATE transactions SET series_open = false, updated_at = now()
+    UPDATE transactions SET series_open = false, series_grown_through = NULL, updated_at = now()
     WHERE user_id = ${userId} AND series_id = ANY(${sql.param(rows.map((row) => row.series_id))}::uuid[])`);
 };
 

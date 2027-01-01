@@ -927,6 +927,58 @@ describe("bills", () => {
     expect(await monthRows(bill)).toEqual([]);
   });
 
+  it.each([
+    ["this_month", 1],
+    ["a_later_month", 4],
+  ])("sol299_a_payment_of_%s_moved_to_the_month_after_it_stays_owed", async (_when, position) => {
+    const ana = await anotherUser("ana@example.com");
+    const start = previousMonth();
+    await openAt(ana, "5000", start);
+    const light = await categoryId(ana, "Luz");
+    const first = await entry(ana, { date: start, amount: "300", kind: "bill", category_id: light, repeat_months: 12 });
+    const from = addMonths(start, position);
+    const [payment] = await month(ana, monthText(from));
+    const moved = await ana.patch(`${entryUri(payment as Row)}?scope=this`, { date: addDays(addMonths(from, 1), 1) });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+
+    const { status, body: bill } = await ana.post(fromEntry(first), { ...rent(light), due_day: 1 });
+
+    expect(status, JSON.stringify(bill)).toBe(201);
+    expect(await monthRows(bill)).toEqual([]);
+    expect(rowsOf(await monthView(ana, from))[0]).toMatchObject({ paid: false, skipped: false });
+  });
+
+  it("sol299_months_after_a_deleted_cards_subscription_stay_owed_once_it_is_a_conta_fixa", async () => {
+    const ana = await anotherUser("ana@example.com");
+    await openAt(ana, "5000", thisMonth());
+    const card = await create(ana, uncategorizedCard());
+    const market = await categoryId(ana, "Mercado");
+    const body = {
+      date: today(),
+      amount: "30",
+      kind: "daily",
+      category_id: market,
+      card_id: card.id,
+      open_ended: true,
+    };
+    const subscription = await entry(ana, body);
+    const [last] = await month(ana, monthText(addMonths(thisMonth(), 59)));
+    expect((await ana.delete(entryUri(last as Row))).status).toBe(204);
+    expect((await ana.delete(billUri(card))).status).toBe(204);
+    const light = await categoryId(ana, "Luz");
+    const saida = await ana.patch(`${entryUri(subscription)}?scope=all`, {
+      card_id: null,
+      kind: "bill",
+      category_id: light,
+    });
+    expect(saida.status, JSON.stringify(saida.body)).toBe(200);
+
+    const { status, body: bill } = await ana.post(fromEntry(subscription), rent(light));
+
+    expect(status, JSON.stringify(bill)).toBe(201);
+    expect(await monthRows(bill)).toEqual([]);
+  });
+
   it("sol152_a_series_a_bill_cannot_hold_is_refused_and_nothing_changes", async () => {
     const ana = await anotherUser("ana@example.com");
     const bia = await anotherUser("bia@example.com");
