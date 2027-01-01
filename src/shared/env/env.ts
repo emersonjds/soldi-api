@@ -8,6 +8,7 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   SOLDI_MAIL_FROM: z.string().optional(),
   SOLDI_PUBLIC_URL: z.string().optional(),
+  SOLDI_OWNER_EMAIL: z.string().trim().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
