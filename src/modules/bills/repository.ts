@@ -8,8 +8,8 @@ import { todaySaoPaulo } from "../../shared/today/today.ts";
 import type { Bill, CreateBill, SetBillMonth } from "./schemas.ts";
 
 const billColumns = sql`id, category_id, name, amount::text AS amount, due_day,
-  (last_month IS NULL OR installments IS NOT NULL) AS active, closing_day, last_month::text AS last_month,
-  installments, variable`;
+  (last_month IS NULL OR installments IS NOT NULL) AS active, closing_day,
+  credit_limit::text AS credit_limit, last_month::text AS last_month, installments, variable`;
 
 const findWhere = async (db: Executor, condition: ReturnType<typeof sql>): Promise<Bill | undefined> => {
   const { rows } = await db.execute<Bill>(sql`SELECT ${billColumns} FROM recurring_bills WHERE ${condition}`);
@@ -54,11 +54,11 @@ export const insertBill = async (
   const today = todaySaoPaulo();
   const { rows } = await db.execute<Bill>(sql`
     INSERT INTO recurring_bills
-      (user_id, name, amount, due_day, category_id, closing_day, installments, last_month, variable, active_since,
-       auto_paid_through)
+      (user_id, name, amount, due_day, category_id, closing_day, credit_limit, installments, last_month, variable,
+       active_since, auto_paid_through)
     VALUES (${userId}, ${bill.name}, ${bill.amount}::numeric, ${bill.due_day}, ${bill.category_id}::uuid,
-            ${bill.closing_day ?? null}::smallint, ${bill.installments ?? null}::smallint,
-            ${bill.last_month ?? null}::date, ${bill.variable === true}, ${today}::date, ${today}::date - 1)
+            ${bill.closing_day ?? null}::smallint, ${bill.credit_limit ?? null}::numeric,
+            ${bill.installments ?? null}::smallint, ${bill.last_month ?? null}::date, ${bill.variable === true}, ${today}::date, ${today}::date - 1)
     RETURNING ${billColumns}`);
   return expectRow(rows);
 };
@@ -77,6 +77,7 @@ export const updateBill = async (
     UPDATE recurring_bills
     SET name = ${bill.name}, amount = ${bill.amount}::numeric, due_day = ${bill.due_day},
         category_id = ${bill.category_id}::uuid, closing_day = ${bill.closing_day}::smallint,
+        credit_limit = ${bill.credit_limit ?? null}::numeric,
         last_month = ${lastMonth}::date, installments = ${bill.installments ?? null}::smallint, variable = ${bill.variable === true},
         active_since = CASE WHEN ${restart} THEN ${today}::date ELSE active_since END,
         auto_paid_through = CASE WHEN ${restart} THEN LEAST(auto_paid_through, ${today}::date - 1)

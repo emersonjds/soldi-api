@@ -22,13 +22,14 @@ export const createBillBody = z
     due_day: day,
     category_id: uuidInput.nullish(),
     closing_day: day.nullish(),
+    credit_limit: decimal.nullish(),
     installments: parcelas.nullish(),
     last_month: dateInput.nullish(),
     variable: z.boolean().optional(),
   })
   .meta({ id: "CreateBill" });
 
-/** `null` on `installments` and `last_month` together drops the plan (D46). */
+/** `null` on `installments` and `last_month` together drops the plan (D46); on `credit_limit` it clears the limit. */
 export const updateBillBody = z
   .strictObject({
     name: z.string().nullish(),
@@ -36,6 +37,7 @@ export const updateBillBody = z
     due_day: day.nullish(),
     category_id: uuidInput.nullish(),
     closing_day: day.nullish(),
+    credit_limit: decimal.nullish(),
     installments: parcelas.nullish(),
     last_month: dateInput.nullish(),
     active: z.boolean().nullish(),
@@ -74,6 +76,7 @@ const billSchema = z.object({
   due_day: z.int(),
   active: z.boolean(),
   closing_day: z.int().nullable(),
+  credit_limit: z.string().nullable(),
   last_month: calendarDate.nullable(),
   installments: z.int().nullable(),
   variable: z.boolean(),
@@ -83,6 +86,7 @@ export const billResponse = billSchema
   .partial({
     amount: true,
     closing_day: true,
+    credit_limit: true,
     last_month: true,
     installments: true,
   })
