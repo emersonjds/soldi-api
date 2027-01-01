@@ -24,6 +24,7 @@ import {
 } from "./domain.ts";
 import * as repository from "./repository.ts";
 import type {
+  Account,
   ChangePassword,
   ConfirmEmailVerification,
   ConfirmPasswordReset,
@@ -31,12 +32,11 @@ import type {
   SignIn,
   SignUp,
   UpdateMe,
-  User,
 } from "./schemas.ts";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-type SignedIn = { user: User; session: string };
+type SignedIn = { user: Account; session: string };
 
 const sessionEnd = (): Date => new Date(Date.now() + SESSION_DAYS * ONE_DAY_MS);
 
@@ -113,7 +113,7 @@ export const signOutEverywhere = (db: Database, user: CurrentUser): Promise<void
     await repository.deleteTrustedDevices(transaction, user.id);
   });
 
-export const updateMe = (db: Database, user: CurrentUser, input: UpdateMe): Promise<User> =>
+export const updateMe = (db: Database, user: CurrentUser, input: UpdateMe): Promise<Account> =>
   repository.updateName(db, user.id, checkName(input.name));
 
 /** The new token trusts the device that changed it; every other one is forgotten. */
@@ -224,6 +224,6 @@ export const confirmEmailVerification = (db: Database, input: ConfirmEmailVerifi
     await repository.deleteEmailVerifications(transaction, userId);
   });
 
-export const me = (db: Database, user: CurrentUser): Promise<User> => repository.findUser(db, user.id);
+export const me = (db: Database, user: CurrentUser): Promise<Account> => repository.findUser(db, user.id);
 
 export const markTourSeen = (db: Database, user: CurrentUser): Promise<void> => repository.markTourSeen(db, user.id);

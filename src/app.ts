@@ -65,7 +65,7 @@ export const buildApp = async ({
   const zodApp = app.withTypeProvider<ZodTypeProvider>();
   zodApp.register(healthRoutes, { db, version });
   zodApp.register(statsRoutes, { db });
-  zodApp.register(authRoutes, { db, limiter, mailer, publicUrl });
+  zodApp.register(authRoutes, { db, limiter, mailer, publicUrl, ownerId });
   zodApp.register(consentsRoutes, { db, limiter });
   zodApp.register(settingsRoutes, { db, limiter });
   zodApp.register(categoriesRoutes, { db, limiter });
@@ -73,7 +73,7 @@ export const buildApp = async ({
   zodApp.register(billsRoutes, { db, limiter });
   zodApp.register(monthsRoutes, { db, limiter });
   zodApp.register(cofrinhosRoutes, { db, limiter });
-  zodApp.register(onboardingRoutes, { db, limiter });
+  zodApp.register(onboardingRoutes, { db, limiter, ownerId });
   zodApp.register(reportsRoutes, { db, limiter });
   zodApp.register(featuresRoutes, { db, limiter, ownerId });
   return zodApp;

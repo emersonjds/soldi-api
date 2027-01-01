@@ -3,9 +3,9 @@ import { AppError } from "../../shared/http/problem.ts";
 import { insertAll } from "../bills/service.ts";
 import { applySettings } from "../settings/service.ts";
 import * as repository from "./repository.ts";
-import type { Onboarding, User } from "./schemas.ts";
+import type { Account, Onboarding } from "./schemas.ts";
 
-export const completeOnboarding = async (db: Database, userId: string, input: Onboarding): Promise<User> => {
+export const completeOnboarding = async (db: Database, userId: string, input: Onboarding): Promise<Account> => {
   const bills = input.bills ?? [];
   if (bills.length > 50) throw AppError.invalid("bills", "must have at most 50 bills");
   return db.transaction(async (transaction) => {

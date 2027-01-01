@@ -3,7 +3,7 @@ import { z } from "zod";
 import { featureChanges } from "../../shared/db/schema.ts";
 import { FEATURES } from "../../shared/features/features.ts";
 
-const feature = z.enum(FEATURES).meta({ id: "Feature" });
+export const feature = z.enum(FEATURES).meta({ id: "Feature" });
 const featureState = z.enum(featureChanges.state.enumValues).meta({ id: "FeatureState" });
 
 export const featureParams = z.object({ feature });

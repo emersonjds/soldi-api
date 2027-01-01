@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { feature } from "../features/schemas.ts";
+
 export const signUpBody = z
   .strictObject({
     email: z.string(),
@@ -28,19 +30,19 @@ export const confirmEmailVerificationBody = z
   .strictObject({ token: z.string() })
   .meta({ id: "ConfirmEmailVerification" });
 
-export const userResponse = z
-  .object({
-    // The contract states the format without a pattern; `z.uuid()` would add one.
-    id: z.string().meta({ format: "uuid" }),
-    email: z.string(),
-    name: z.string(),
-    onboarded: z.boolean(),
-    tour_seen: z.boolean(),
-    email_verified: z.boolean(),
-  })
-  .meta({ id: "User" });
+const account = z.object({
+  // The contract states the format without a pattern; `z.uuid()` would add one.
+  id: z.string().meta({ format: "uuid" }),
+  email: z.string(),
+  name: z.string(),
+  onboarded: z.boolean(),
+  tour_seen: z.boolean(),
+  email_verified: z.boolean(),
+});
 
-export type User = z.infer<typeof userResponse>;
+export const userResponse = account.extend({ admin: z.boolean(), features: z.array(feature) }).meta({ id: "User" });
+
+export type Account = z.infer<typeof account>;
 
 export const noContent = z.null();
 
