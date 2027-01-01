@@ -30,6 +30,9 @@ const withPatchedQueries = (db: Database, tableName: string): Database =>
         : Reflect.get(target, property, receiver),
   });
 
+// Pushing any other table, pushSchema lists the sequence behind this `bigserial` as one to drop.
+const SERIAL_SEQUENCE_DROP = 'DROP SEQUENCE "public"."feature_changes_id_seq";';
+
 describe("pulled schema", () => {
   let testDatabase: Awaited<ReturnType<typeof createTestDatabase>>;
 
@@ -54,7 +57,7 @@ describe("pulled schema", () => {
         ["public"],
         [tableName],
       );
-      statements.push(...statementsToExecute);
+      statements.push(...statementsToExecute.filter((statement) => statement !== SERIAL_SEQUENCE_DROP));
     }
 
     expect(tables.map((table) => getTableName(table)).sort()).toEqual(databaseTables.rows.map((row) => row.table_name));

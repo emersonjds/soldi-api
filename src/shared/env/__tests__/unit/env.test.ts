@@ -20,4 +20,11 @@ describe("parseEnv", () => {
   it("rejects a non-numeric PORT", () => {
     expect(() => parseEnv({ DATABASE_URL: databaseUrl, PORT: "eighty" })).toThrow();
   });
+
+  it("takes an optional owner address and trims it", () => {
+    expect(parseEnv({ DATABASE_URL: databaseUrl }).SOLDI_OWNER_EMAIL).toBeUndefined();
+    expect(parseEnv({ DATABASE_URL: databaseUrl, SOLDI_OWNER_EMAIL: " owner@example.com " }).SOLDI_OWNER_EMAIL).toBe(
+      "owner@example.com",
+    );
+  });
 });

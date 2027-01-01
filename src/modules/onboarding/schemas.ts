@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createBillBody } from "../bills/schemas.ts";
 import { currency, dateInput, decimal } from "../settings/schemas.ts";
 
-export type { User } from "../auth/schemas.ts";
+export type { Account } from "../auth/schemas.ts";
 
 /** The contract's `maxItems` is documented only: the service refuses more than 50 bills. */
 export const onboardingBody = z
