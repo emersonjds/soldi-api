@@ -136,6 +136,15 @@ describe("auth routes", () => {
     await owned.close();
   });
 
+  it("creates_no_account_when_the_menus_cannot_be_read", async () => {
+    await db.execute(sql`ALTER TABLE feature_changes RENAME TO feature_changes_away`);
+    const failed = await send(signUpRequest("ana@example.com"));
+    await db.execute(sql`ALTER TABLE feature_changes_away RENAME TO feature_changes`);
+
+    expect(failed.statusCode).toBe(500);
+    expect((await send(signUpRequest("ana@example.com"))).statusCode).toBe(201);
+  });
+
   it("sign_up_then_me_then_sign_out_ends_the_session", async () => {
     const response = await send(
       jsonRequest("POST", "/api/auth/sign-up", undefined, { email: " Ana@Example.com ", password: PASSWORD }),

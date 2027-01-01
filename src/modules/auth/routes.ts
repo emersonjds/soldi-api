@@ -89,6 +89,8 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (
     },
     async (request, reply) => {
       limiter.check(signUpKeys(clientIp(request.headers, request.ip)));
+      // Read first: a failure after the sign-up would answer 500 for an account that exists.
+      const access = await accessOf(db, undefined, "");
       const { user, session, verificationToken } = await signUp(db, request.body);
       const task = mailWelcome(limiter, mailer, publicUrl, request.log, user.email, verificationToken).catch(
         reportFailure(request, "welcome email failed"),
@@ -97,7 +99,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (
       return reply
         .code(201)
         .header("set-cookie", sessionCookie(session, isHttps(request.headers)))
-        .send(await withAccess(user));
+        .send({ ...user, ...access });
     },
   );
 
