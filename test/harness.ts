@@ -49,7 +49,7 @@ export const lineOf = async (lines: string[], needle: string): Promise<string> =
   throw new Error(`nothing logged ${needle}`);
 };
 
-const sessionOf = (app: App, cookie: string | undefined) => {
+export const sessionOf = (app: App, cookie: string | undefined) => {
   const call = async (method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, body?: Body) => {
     const response = await app.inject({ ...jsonRequest(url, cookie, body), method });
     return { status: response.statusCode, body: bodyOf(response) as Record<string, unknown> };
@@ -119,6 +119,8 @@ export const useApp = () => {
         mailer,
         logger: { stream: { write: (line: string) => lines.push(line) } },
       }),
+    buildOwned: (ownerId: string | undefined): Promise<App> =>
+      buildApp({ db: testDatabase.db, version: "test", ownerId }),
     anotherUser: async (email: string, using: App = app): Promise<Session> => {
       const response = await send(jsonRequest("/api/auth/sign-up", undefined, { email, password: PASSWORD }), using);
       expect(response.statusCode).toBe(201);
