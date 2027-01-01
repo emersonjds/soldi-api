@@ -107,9 +107,42 @@ describe("auth routes", () => {
   });
 
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE users CASCADE`);
+    await db.execute(sql`TRUNCATE users, feature_changes CASCADE`);
     app = await buildApp({ db, version: "test" });
     return () => app.close();
+  });
+
+  it("every_session_answer_tells_the_account_what_it_sees", async () => {
+    const created = await send(signUpRequest("ana@example.com"));
+    expect(created.json()).toMatchObject({ admin: false, features: [] });
+    const owned = await buildApp({ db, version: "test", ownerId: created.json().id });
+    const answersOf = async (email: string) => {
+      const signedIn = await owned.inject(signInRequest(email, PASSWORD));
+      const session = createSession(owned, sessionCookieOf(signedIn));
+      const me = await session.get("/api/auth/me");
+      const renamed = await session.patch("/api/me", { name: "Renamed" });
+      return [signedIn.json(), me.body, renamed.body].map(({ admin, features }) => ({ admin, features }));
+    };
+
+    await db.execute(sql`INSERT INTO feature_changes (feature, state) VALUES ('cards', 'only-me')`);
+    const other = await owned.inject(signUpRequest("bia@example.com"));
+    expect(other.json()).toMatchObject({ admin: false, features: [] });
+    expect(await answersOf("ana@example.com")).toEqual(Array(3).fill({ admin: true, features: ["cards"] }));
+    expect(await answersOf("bia@example.com")).toEqual(Array(3).fill({ admin: false, features: [] }));
+
+    await db.execute(sql`INSERT INTO feature_changes (feature, state) VALUES ('cards', 'everyone')`);
+    const third = await owned.inject(signUpRequest("caio@example.com"));
+    expect(third.json()).toMatchObject({ admin: false, features: ["cards"] });
+    await owned.close();
+  });
+
+  it("creates_no_account_when_the_menus_cannot_be_read", async () => {
+    await db.execute(sql`ALTER TABLE feature_changes RENAME TO feature_changes_away`);
+    const failed = await send(signUpRequest("ana@example.com"));
+    await db.execute(sql`ALTER TABLE feature_changes_away RENAME TO feature_changes`);
+
+    expect(failed.statusCode).toBe(500);
+    expect((await send(signUpRequest("ana@example.com"))).statusCode).toBe(201);
   });
 
   it("sign_up_then_me_then_sign_out_ends_the_session", async () => {
