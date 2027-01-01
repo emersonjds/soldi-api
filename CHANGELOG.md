@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A deleted entry of a series stays deleted at the 60-month cap and at the entry quota, and its month is not owed when the series becomes a conta fixa. The migration `0007_series_grown_through` adds one nullable column (SOL-299).
+
 ## 0.31.0
 
 - Deleting a card ends the repeated purchases on it: the ones dated after today go, what was bought until today and every parcela stay in its faturas. A subscription moved to another card goes on there (SOL-305).
