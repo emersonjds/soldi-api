@@ -948,6 +948,24 @@ describe("bills", () => {
     expect(rowsOf(await monthView(ana, from))[0]).toMatchObject({ paid: false, skipped: false });
   });
 
+  it("sol299_a_payment_moved_past_the_last_month_of_the_conta_stays_owed", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const start = previousMonth();
+    await openAt(ana, "5000", start);
+    const light = await categoryId(ana, "Luz");
+    const first = await entry(ana, { date: start, amount: "300", kind: "bill", category_id: light, repeat_months: 6 });
+    const from = addMonths(start, 4);
+    const [payment] = await month(ana, monthText(from));
+    const moved = await ana.patch(`${entryUri(payment as Row)}?scope=this`, { date: addMonths(start, 6) });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+
+    const conta = { ...rent(light), due_day: 1, installments: 5, last_month: addMonths(start, 5) };
+    const { status, body: bill } = await ana.post(fromEntry(first), conta);
+
+    expect(status, JSON.stringify(bill)).toBe(201);
+    expect(rowsOf(await monthView(ana, from))[0]).toMatchObject({ paid: false, skipped: false });
+  });
+
   it("sol299_months_after_a_deleted_cards_subscription_stay_owed_once_it_is_a_conta_fixa", async () => {
     const ana = await anotherUser("ana@example.com");
     await openAt(ana, "5000", thisMonth());
