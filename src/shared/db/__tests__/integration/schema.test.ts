@@ -30,7 +30,7 @@ const withPatchedQueries = (db: Database, tableName: string): Database =>
         : Reflect.get(target, property, receiver),
   });
 
-// pushSchema also lists the sequence behind a `bigserial` as one to drop.
+// Pushing any other table, pushSchema lists the sequence behind this `bigserial` as one to drop.
 const SERIAL_SEQUENCE_DROP = 'DROP SEQUENCE "public"."feature_changes_id_seq";';
 
 describe("pulled schema", () => {
