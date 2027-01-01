@@ -57,6 +57,13 @@
       "when": 1798788805871,
       "tag": "0007_series_grown_through",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798837807861,
+      "tag": "0008_card_network",
+      "breakpoints": true
     }
   ]
 }

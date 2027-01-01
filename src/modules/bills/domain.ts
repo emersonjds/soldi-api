@@ -32,6 +32,9 @@ export const check = <Body extends CreateBill>(
     if (new Money(bill.credit_limit).lte(0)) throw AppError.invalid(field("credit_limit"), "must be greater than zero");
     checkMoney(field("credit_limit"), bill.credit_limit);
   }
+  if (bill.network != null && closingDay === null) {
+    throw AppError.invalid(field("network"), "only a card has a network");
+  }
   if (closingDay === null && bill.category_id == null) throw AppError.invalid(field("category_id"), "is required");
   if (!inRange(bill.due_day, 1, 31)) throw AppError.invalid(field("due_day"), "must be 1 to 31");
   const installments = bill.installments ?? null;
