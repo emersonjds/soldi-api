@@ -26,7 +26,7 @@ Running in production at https://getsoldi.app/api (health at `/api/health`). Des
 
 ```sh
 pnpm install
-cp .env.example .env              # DATABASE_URL, PORT, SENTRY_DSN, RESEND_API_KEY, SOLDI_MAIL_FROM, SOLDI_PUBLIC_URL
+cp .env.example .env              # DATABASE_URL, PORT, SENTRY_DSN, RESEND_API_KEY, SOLDI_MAIL_FROM, SOLDI_PUBLIC_URL, SOLDI_OWNER_EMAIL
 docker compose up -d postgres     # PostgreSQL on 127.0.0.1:5442
 pnpm dev
 ```

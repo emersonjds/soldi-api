@@ -53,6 +53,60 @@
         ],
         "additionalProperties": false
       },
+      "Feature": {
+        "type": "string",
+        "enum": [
+          "cards"
+        ]
+      },
+      "FeatureState": {
+        "type": "string",
+        "enum": [
+          "off",
+          "only-me",
+          "everyone"
+        ]
+      },
+      "UpdateFeature": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/FeatureState"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "FeatureSwitch": {
+        "type": "object",
+        "properties": {
+          "feature": {
+            "$ref": "#/components/schemas/Feature"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FeatureState"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "feature",
+          "state",
+          "changed_at"
+        ],
+        "additionalProperties": false
+      },
       "SignUp": {
         "type": "object",
         "properties": {
@@ -192,6 +246,15 @@
           },
           "email_verified": {
             "type": "boolean"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Feature"
+            }
           }
         },
         "required": [
@@ -200,7 +263,9 @@
           "name",
           "onboarded",
           "tour_seen",
-          "email_verified"
+          "email_verified",
+          "admin",
+          "features"
         ],
         "additionalProperties": false
       },
@@ -1280,60 +1345,6 @@
         },
         "required": [
           "research"
-        ],
-        "additionalProperties": false
-      },
-      "Feature": {
-        "type": "string",
-        "enum": [
-          "cards"
-        ]
-      },
-      "FeatureState": {
-        "type": "string",
-        "enum": [
-          "off",
-          "only-me",
-          "everyone"
-        ]
-      },
-      "UpdateFeature": {
-        "type": "object",
-        "properties": {
-          "state": {
-            "$ref": "#/components/schemas/FeatureState"
-          }
-        },
-        "required": [
-          "state"
-        ],
-        "additionalProperties": false
-      },
-      "FeatureSwitch": {
-        "type": "object",
-        "properties": {
-          "feature": {
-            "$ref": "#/components/schemas/Feature"
-          },
-          "state": {
-            "$ref": "#/components/schemas/FeatureState"
-          },
-          "changed_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "feature",
-          "state",
-          "changed_at"
         ],
         "additionalProperties": false
       },
