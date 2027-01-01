@@ -1308,6 +1308,41 @@ describe("open series", () => {
     await expectEmpty(ana, monthsAhead(11), 1);
   });
 
+  it("sol299_a_weekly_series_goes_on_the_day_after_a_deleted_month", async () => {
+    const ana = await opened("ana@example.com");
+    const dayAfter = addDays(horizonEnd(), 1);
+    const start = addDays(dayAfter, -7 * Math.ceil(daysBetween(todaySaoPaulo(), dayAfter) / 7));
+    const weeks = await fixo(ana, "daily", "Mercado", { date: start, repeat_every: "week" });
+    await fillTo(ana, weeks, CEILING);
+
+    await wipe(ana, monthsAhead(11));
+
+    await expectEmpty(ana, monthsAhead(11), 1);
+    await month(ana, monthsAhead(12));
+    const dates = await memberDates(weeks);
+    expect(dates).toContain(dayAfter);
+    expect(dates.filter((date) => date.startsWith(monthsAhead(11)))).toEqual([]);
+  });
+
+  it("sol299_a_year_deleted_from_a_yearly_series_stays_deleted_when_the_year_before_moves", async () => {
+    const ana = await opened("ana@example.com");
+    const bonus = await fixo(ana, "income", "Salário", { repeat_every: "year" });
+    const inYears = async (years: number) =>
+      (await month(ana, monthsAhead(12 * years))).find(({ series }) => series) as Row;
+    const last = await inYears(3);
+    await fillTo(ana, bonus, CEILING);
+    expect((await ana.delete(uri(last))).status).toBe(204);
+    const before = await inYears(2);
+    const december = (years: number) => `${Number(String(before.date).slice(0, 4)) + years}-12`;
+    ok(await ana.patch(uri(before), { date: `${december(0)}-15` }));
+
+    await month(ana, december(1));
+    expect(await members(bonus)).toBe(3);
+
+    await month(ana, december(2));
+    expect((await memberDates(bonus)).at(-1)).toBe(`${december(2)}-15`);
+  });
+
   it("sol299_a_last_member_deleted_before_paid_faturas_stays_deleted", async () => {
     const ana = await opened("ana@example.com");
     const card = await insertCard(await categoryId(ana, "Cartão"), "Porto");

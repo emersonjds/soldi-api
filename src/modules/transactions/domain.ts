@@ -216,7 +216,7 @@ export const growthDates = (every: RepeatEvery, end: string[], count: number): s
 export const openUntil = (today: string, viewed: string): string =>
   earliest(latest(horizonEnd(today), viewed), earliest(horizonEnd(monthsAfter(today, 48, 1)), "2100-12-31"));
 
-/** D36: the members an open series still needs after `end` (its last members, last first) to reach `until`; SOL-299: none in the periods up to `grown`. */
+/** D36: the members an open series still needs after `end` (its last members, last first) to reach `until`; SOL-299: none up to the day `grown`. */
 export const openDates = (every: RepeatEvery, end: string[], until: string, grown: string | null = null): string[] => {
   const [last] = end;
   if (last === undefined) return [];
@@ -226,9 +226,7 @@ export const openDates = (every: RepeatEvery, end: string[], until: string, grow
     day: daysBetween(last, until),
     year: yearOf(until) - yearOf(last),
   }[every];
-  return growthDates(every, end, count).filter(
-    (date) => date <= until && (grown === null || periodStart(every, date) > periodStart(every, grown)),
-  );
+  return growthDates(every, end, count).filter((date) => date <= until && (grown === null || date > grown));
 };
 
 /** M1 (D32): the Monday of the ISO week, the month's first day, or the day itself when the series is daily. */

@@ -277,13 +277,14 @@ export const openEndsIn = async (db: Executor, userId: string, choice: Chosen): 
   return rows.map((row) => row.id);
 };
 
-/** SOL-299: growth never writes again the last members `choice` takes. The caller holds the series locks. */
+/** SOL-299: growth writes nothing up to the end of the week, month or year of the last member `choice` takes, nor of its period. The caller holds the series locks. */
 export const markGrown = async (db: Executor, userId: string, choice: Chosen): Promise<void> => {
-  const through = choice !== null && "to" in choice ? sql`${choice.to}::date` : sql`taken.date`;
+  const periodEnd = choice !== null && "to" in choice ? choice.to : null;
   await db.execute(sql`
     UPDATE transactions member
-    SET series_grown_through = GREATEST(member.series_grown_through, ${through}), updated_at = now()
-    FROM (SELECT series_id, date FROM (${openEnds(userId)}) last WHERE ${chosen(choice)}) taken
+    SET series_grown_through = GREATEST(member.series_grown_through, taken.step_end, ${periodEnd}::date), updated_at = now()
+    FROM (SELECT series_id, (date_trunc(series_every, date::timestamp) + ('1 ' || series_every)::interval)::date - 1 AS step_end
+          FROM (${openEnds(userId)}) last WHERE ${chosen(choice)}) taken
     WHERE member.user_id = ${userId} AND member.series_id = taken.series_id`);
 };
 
@@ -454,13 +455,10 @@ export const deleteFollowing = async (db: Executor, userId: string, seriesId: st
 export const openSeriesBehind = async (db: Executor, userId: string, until: string): Promise<string[]> => {
   const { rows } = await db.execute<{ id: string }>(sql`
     SELECT id FROM (${openEnds(userId)}) last
-    WHERE GREATEST(last.date, CASE last.series_every
-                                WHEN 'week' THEN date_trunc('week', series_grown_through::timestamp)::date
-                                                 + extract(isodow FROM last.date)::int - 1
-                                ELSE series_grown_through END)
-          + CASE last.series_every WHEN 'week' THEN interval '7 days'
-                                             WHEN 'year' THEN interval '1 year'
-                                             ELSE interval '1 month' END <= ${until}::date
+    WHERE GREATEST(last.date + CASE last.series_every WHEN 'week' THEN interval '7 days'
+                                                      WHEN 'year' THEN interval '1 year'
+                                                      ELSE interval '1 month' END,
+                   last.series_grown_through + 1) <= ${until}::date
       AND NOT EXISTS (SELECT 1 FROM recurring_bills card
                       WHERE card.user_id = ${userId} AND card.id = last.card_id AND card.archived_at IS NOT NULL)`);
   return rows.map((row) => row.id);
