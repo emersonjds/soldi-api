@@ -50,6 +50,13 @@
       "when": 1798782510654,
       "tag": "0006_card_credit_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798788805871,
+      "tag": "0007_series_grown_through",
+      "breakpoints": true
     }
   ]
 }
