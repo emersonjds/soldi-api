@@ -1019,6 +1019,78 @@ describe("GET /api/months/{month}/faturas/{card_id}", () => {
     expect(await rowsAndMonths("bia@example.com")).toEqual([12, 12]);
   });
 
+  it("sol305_a_deleted_card_ends_its_subscriptions_after_today_and_keeps_what_was_bought", async () => {
+    const [ana, bia, porto, nubank] = await twoCards();
+    const netflix = await subscription(ana, porto);
+    await subscription(bia, nubank);
+    await created(ana, {
+      date: today(),
+      amount: "150",
+      kind: "daily",
+      category_id: await categoryId(ana, "Mercado"),
+      card_id: porto,
+      installments: 3,
+    });
+    await ana.get(faturaUri(porto, 12));
+    const subscriptions = async (months: number) =>
+      (await ana.list(`/api/transactions?month=${monthsAhead(months)}`)).filter(({ amount }) => amount === "30.00");
+    expect(await subscriptions(5)).toHaveLength(1);
+
+    expect((await ana.delete(`/api/bills/${porto}`)).status).toBe(204);
+
+    expect(await Promise.all([0, 1, 2, 5, 11].map(async (months) => (await subscriptions(months)).length))).toEqual([
+      1, 0, 0, 0, 0,
+    ]);
+    const [kept] = await subscriptions(0);
+    expect([kept?.id, (kept?.series as Row | null)?.open_ended ?? false]).toEqual([netflix.id, false]);
+    expect(await cardSpends(ana, 2)).toBe(1);
+    expect(totals((await bia.get(faturaUri(nubank, 6))).body)).toEqual(Array(6).fill("30.00"));
+  });
+
+  it("sol305_a_subscription_moved_to_another_card_goes_on_when_the_old_card_is_deleted", async () => {
+    const [ana, , porto] = await twoCards();
+    const inter = await card(ana, "Inter");
+    await subscription(ana, porto);
+    await ana.get(faturaUri(porto, 3));
+    const [next] = (await ana.list(`/api/transactions?month=${monthsAhead(1)}`)).filter(
+      ({ card_id }) => card_id === porto,
+    );
+    const moved = await ana.patch(`/api/transactions/${String(next?.id)}?scope=following`, { card_id: inter });
+    expect(moved.status).toBe(200);
+
+    expect((await ana.delete(`/api/bills/${porto}`)).status).toBe(204);
+
+    expect(totals((await ana.get(faturaUri(inter, 12))).body)).toEqual(Array(6).fill("30.00"));
+  });
+
+  it.each(["the balance", "another card"])(
+    "sol305_a_subscription_moved_from_%s_to_a_deleted_card_does_not_grow_back",
+    async (before) => {
+      const [ana, , porto] = await twoCards();
+      const inter = await card(ana, "Inter");
+      await created(ana, {
+        date: today(),
+        amount: "30",
+        kind: "daily",
+        category_id: await categoryId(ana, "Mercado"),
+        open_ended: true,
+        ...(before === "another card" && { card_id: inter }),
+      });
+      await ana.get(faturaUri(porto, 3));
+      const [next] = await ana.list(`/api/transactions?month=${monthsAhead(1)}`);
+      const moved = await ana.patch(`/api/transactions/${String(next?.id)}?scope=following`, { card_id: porto });
+      expect(moved.status).toBe(200);
+
+      expect((await ana.delete(`/api/bills/${porto}`)).status).toBe(204);
+      await ana.get(faturaUri(inter, 12));
+
+      const entries = await Promise.all(
+        [0, 1, 2, 11].map(async (months) => (await ana.list(`/api/transactions?month=${monthsAhead(months)}`)).length),
+      );
+      expect(entries).toEqual([1, 0, 0, 0]);
+    },
+  );
+
   it("sol119_only_the_callers_card_answers_and_bad_input_is_refused", async () => {
     const [ana, bia, porto, nubank] = await twoCards();
     const rent = await addBill(ana, "Aluguel", "1000", 10, "Aluguel");

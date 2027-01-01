@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "soldi",
-    "version": "0.30.0"
+    "version": "0.31.0"
   },
   "components": {
     "schemas": {
@@ -880,6 +880,12 @@
               }
             ]
           },
+          "credit_limit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "installments": {
             "anyOf": [
               {
@@ -961,6 +967,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "credit_limit": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "installments": {
@@ -1076,6 +1088,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "credit_limit": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "last_month": {
