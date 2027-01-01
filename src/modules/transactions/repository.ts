@@ -333,7 +333,7 @@ export const seriesBlockers = async (
   return expectRow(rows);
 };
 
-/** D44: members after `through` go; the rest become `billId`'s payments, out of any series. SOL-299: the months without a member up to its end are skipped. */
+/** D44: members after `through` go; the rest become `billId`'s payments, out of any series. SOL-299: the months without a member up to its end are skipped, unless a month holds two: one may be the missing payment, moved. */
 export const linkSeries = async (
   db: Executor,
   userId: string,
@@ -348,7 +348,8 @@ export const linkSeries = async (
     SELECT ${userId}::uuid, ${billId}::uuid, span.month::date, true
     FROM (SELECT generate_series(min(month), GREATEST(max(month), max(grown)::timestamp), interval '1 month') AS month
           FROM member) span
-    WHERE span.month NOT IN (SELECT month FROM member)`);
+    WHERE span.month NOT IN (SELECT month FROM member)
+      AND (SELECT count(*) = count(DISTINCT month) FROM member)`);
   await db.execute(
     sql`DELETE FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId} AND date > ${through}::date`,
   );
