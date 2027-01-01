@@ -123,6 +123,7 @@ export const transactions = pgTable(
     seriesOpen: boolean("series_open").default(false).notNull(),
     seriesOffset: smallint("series_offset").default(0).notNull(),
     billMonth: date("bill_month"),
+    seriesGrownThrough: date("series_grown_through"),
   },
   (table) => [
     uniqueIndex("transactions_paid_month_idx")
