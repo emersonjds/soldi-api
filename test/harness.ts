@@ -60,7 +60,7 @@ const sessionOf = (app: App, cookie: string | undefined) => {
     post: (url: string, body: Body) => call("POST", url, body),
     patch: (url: string, body: Body) => call("PATCH", url, body),
     put: (url: string, body: Body) => call("PUT", url, body),
-    delete: (url: string) => call("DELETE", url),
+    delete: (url: string, body?: Body) => call("DELETE", url, body),
     list: async (url: string): Promise<Body[]> =>
       (await app.inject({ ...jsonRequest(url, cookie), method: "GET" })).json<Body[]>(),
   };
@@ -95,7 +95,7 @@ export const useApp = () => {
   });
 
   beforeEach(async () => {
-    await testDatabase.db.execute(sql`TRUNCATE users CASCADE`);
+    await testDatabase.db.execute(sql`TRUNCATE users, feature_changes, owner_account CASCADE`);
     mail = recordingMailer();
     app = await buildApp({ db: testDatabase.db, version: "test", mailer: mail });
     // Detached mail tasks still writing would deadlock the next test's TRUNCATE.

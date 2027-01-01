@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigserial,
   boolean,
   char,
   check,
@@ -387,6 +388,26 @@ export const researchResults = pgTable(
     check("research_results_month_check", sql`EXTRACT(day FROM month) = 1`),
     check("research_results_audience_check", sql`audience IN ('public', 'customer-base')`),
   ],
+);
+
+export const featureChanges = pgTable(
+  "feature_changes",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    feature: text().notNull(),
+    state: text({ enum: ["off", "only-me", "everyone"] }).notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true, mode: "date" }).default(sql`clock_timestamp()`).notNull(),
+  },
+  () => [check("feature_changes_state_check", sql`state IN ('off', 'only-me', 'everyone')`)],
+);
+
+export const ownerAccount = pgTable(
+  "owner_account",
+  {
+    singleton: boolean().default(true).primaryKey(),
+    accountId: uuid("account_id").notNull(),
+  },
+  () => [check("owner_account_singleton_check", sql`singleton`)],
 );
 
 export const settings = pgTable(
