@@ -8,6 +8,7 @@ import {
   addDays,
   all,
   amountSum,
+  CEILING,
   daysBetween,
   daysFrom,
   expectRanked,
@@ -37,6 +38,7 @@ const {
   repeat,
   parcelas,
   fixo,
+  fillTo,
   month,
   only,
   run,
@@ -1265,6 +1267,107 @@ describe("open series", () => {
 
     await grow(ana);
     expect(await members(bonus)).toBe(0);
+  });
+
+  const readTwice = async (user: Session, viewed: string) => {
+    const reads = await Promise.all([1, 2].map(() => user.get(`/api/months/${viewed}`)));
+    expect(reads.map(({ status }) => status)).toEqual([200, 200]);
+  };
+
+  it.each([
+    ["alone", (user: Session, last: Row) => user.delete(uri(last))],
+    [
+      "with_its_month",
+      (user: Session, last: Row) => user.delete(`${TRANSACTIONS}?period=${String(last.date).slice(0, 7)}`),
+    ],
+  ])("sol299_last_members_deleted_%s_at_the_60_month_cap_stay_deleted", async (_how, remove) => {
+    const ana = await opened("ana@example.com");
+    const salary = await fixo(ana, "income", "Salário");
+    await readTwice(ana, monthsAhead(59));
+    expect(await members(salary)).toBe(60);
+
+    for (const position of [60, 59]) {
+      expect((await remove(ana, await member(ana, salary, position))).status).toBeLessThan(300);
+      await readTwice(ana, monthsAhead(59));
+      expect(await members(salary)).toBe(position - 1);
+    }
+    expect(await month(ana, monthsAhead(58))).toEqual([]);
+  });
+
+  it("sol299_a_last_member_deleted_at_the_entry_quota_stays_deleted_and_the_series_goes_on", async () => {
+    const ana = await opened("ana@example.com");
+    const salary = await fixo(ana, "income", "Salário");
+    const last = await member(ana, salary, 12);
+    await fillTo(ana, salary, CEILING);
+
+    expect((await ana.delete(uri(last))).status).toBe(204);
+
+    await grow(ana);
+    expect(await members(salary)).toBe(11);
+    expect(await month(ana, monthsAhead(12))).toHaveLength(1);
+    await expectEmpty(ana, monthsAhead(11), 1);
+  });
+
+  it("sol299_a_weekly_series_goes_on_the_day_after_a_deleted_month", async () => {
+    const ana = await opened("ana@example.com");
+    const dayAfter = addDays(horizonEnd(), 1);
+    const start = addDays(dayAfter, -7 * Math.ceil(daysBetween(todaySaoPaulo(), dayAfter) / 7));
+    const weeks = await fixo(ana, "daily", "Mercado", { date: start, repeat_every: "week" });
+    await fillTo(ana, weeks, CEILING);
+
+    await wipe(ana, monthsAhead(11));
+
+    await expectEmpty(ana, monthsAhead(11), 1);
+    await month(ana, monthsAhead(12));
+    const dates = await memberDates(weeks);
+    expect(dates).toContain(dayAfter);
+    expect(dates.filter((date) => date.startsWith(monthsAhead(11)))).toEqual([]);
+  });
+
+  it("sol299_a_year_deleted_from_a_yearly_series_stays_deleted_when_the_year_before_moves", async () => {
+    const ana = await opened("ana@example.com");
+    const bonus = await fixo(ana, "income", "Salário", { repeat_every: "year" });
+    const inYears = async (years: number) =>
+      (await month(ana, monthsAhead(12 * years))).find(({ series }) => series) as Row;
+    const last = await inYears(3);
+    await fillTo(ana, bonus, CEILING);
+    expect((await ana.delete(uri(last))).status).toBe(204);
+    const before = await inYears(2);
+    const december = (years: number) => `${Number(String(before.date).slice(0, 4)) + years}-12`;
+    ok(await ana.patch(uri(before), { date: `${december(0)}-15` }));
+
+    await month(ana, december(1));
+    expect(await members(bonus)).toBe(3);
+
+    await month(ana, december(2));
+    expect((await memberDates(bonus)).at(-1)).toBe(`${december(2)}-15`);
+  });
+
+  it("sol299_a_last_member_deleted_before_paid_faturas_stays_deleted", async () => {
+    const ana = await opened("ana@example.com");
+    const card = await insertCard(await categoryId(ana, "Cartão"), "Porto");
+    const streaming = await fixo(ana, "daily", "Mercado", { card_id: card });
+    for (const ahead of [12, 13]) await insertPayment(card, `${monthsAhead(ahead)}-10`, "30");
+    const last = await member(ana, streaming, 12);
+
+    expect((await ana.delete(uri(last))).status).toBe(204);
+
+    await grow(ana);
+    expect(await memberDates(streaming)).not.toContain(last.date);
+  });
+
+  it("sol299_a_stopped_series_opened_again_grows_from_its_last_member", async () => {
+    const ana = await opened("ana@example.com");
+    const salary = await fixo(ana, "income", "Salário");
+    await readTwice(ana, monthsAhead(59));
+    expect((await ana.delete(uri(await member(ana, salary, 60)))).status).toBe(204);
+    const second = await member(ana, salary, 2);
+    ok(await ana.patch(uri(second), { open_ended: false }));
+
+    ok(await ana.patch(uri(second), { open_ended: true }));
+
+    await grow(ana);
+    expect(await members(salary)).toBe(12);
   });
 
   it("d36_concurrent_reads_grow_an_open_series_once", async () => {

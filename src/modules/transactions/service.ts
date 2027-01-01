@@ -88,7 +88,8 @@ const growSeries = (
     // Re-read under the locks: a concurrent read, Parar série or a cofrinho delete (D57) may have changed it.
     const last = await repository.findEntry(transaction, userId, id);
     if (last?.series?.open_ended !== true) return;
-    const missing = openDates(series.every, end, untilOf(last, series.every));
+    const grown = await repository.grownThrough(transaction, userId, series.id);
+    const missing = openDates(series.every, end, untilOf(last, series.every), grown);
     const dates = missing.slice(0, await entryRoom(transaction, userId));
     if (dates.length === 0) return;
     const amounts = dates.map(() => last.amount);
@@ -103,7 +104,7 @@ export const extendOpenSeries = async (db: Database, userId: string, until: stri
   for (const id of behind) await growSeries(db, userId, id, () => until);
 };
 
-/** SOL-294: writes the member after the deleted ones, so D36's growth never writes them again. */
+/** SOL-294: writes the member after the deleted ones, where one fits; the series goes on with their values. */
 const growPast = async (db: Database, userId: string, choice: repository.Chosen, to?: string): Promise<void> => {
   const today = todaySaoPaulo();
   for (const id of await repository.openEndsIn(db, userId, choice)) {
@@ -148,6 +149,7 @@ export const deletePeriod = async (db: Database, userId: string, text: string): 
     const before = await lowestDays(transaction, userId, opening, today);
     await keepPaidInFull(transaction, userId, null, opening, today, async () => {
       await repository.skipPaidMonths(transaction, userId, range, today);
+      await repository.markGrown(transaction, userId, range);
       await repository.deletePeriod(transaction, userId, range);
     });
     await checkNeverNegative(transaction, userId, opening, today, before);
@@ -446,6 +448,7 @@ export const deleteTransaction = async (db: Database, userId: string, id: string
     await keepPaidInFull(transaction, userId, cards, opening, today, async () => {
       if (reach === null) {
         await repository.skipPaidMonths(transaction, userId, { id }, today);
+        await repository.markGrown(transaction, userId, { id });
         await repository.deleteEntry(transaction, userId, id);
       } else {
         await repository.deleteFollowing(transaction, userId, reach.seriesId, reach.from);

@@ -260,12 +260,14 @@ export const skipPaidMonths = async (
     ON CONFLICT (user_id, bill_id, month) DO UPDATE SET skipped = true, updated_at = now()`);
 };
 
+const openEnds = (userId: string) => sql`
+  SELECT DISTINCT ON (series_id) id, date, series_id, series_every, series_grown_through, card_id FROM transactions
+  WHERE user_id = ${userId} AND series_open ORDER BY series_id, date DESC, id DESC`;
+
 /** SOL-294: the last members `choice` takes from open series that keep others; an archived card stopped growing (D28). */
 export const openEndsIn = async (db: Executor, userId: string, choice: Chosen): Promise<string[]> => {
   const { rows } = await db.execute<{ id: string }>(sql`
-    SELECT id FROM (
-      SELECT DISTINCT ON (series_id) id, date, series_id, card_id FROM transactions
-      WHERE user_id = ${userId} AND series_open ORDER BY series_id, date DESC, id DESC) last
+    SELECT id FROM (${openEnds(userId)}) last
     WHERE ${chosen(choice)}
       AND EXISTS (SELECT 1 FROM transactions
                   WHERE user_id = ${userId} AND series_id = last.series_id AND NOT (${chosen(choice)}))
@@ -273,6 +275,24 @@ export const openEndsIn = async (db: Executor, userId: string, choice: Chosen): 
                       WHERE card.user_id = ${userId} AND card.id = last.card_id AND card.archived_at IS NOT NULL)
     ORDER BY series_id`);
   return rows.map((row) => row.id);
+};
+
+/** SOL-299: growth writes nothing up to the end of the week, month or year of the last member `choice` takes, nor of its period. The caller holds the series locks. */
+export const markGrown = async (db: Executor, userId: string, choice: Chosen): Promise<void> => {
+  const periodEnd = choice !== null && "to" in choice ? choice.to : null;
+  await db.execute(sql`
+    UPDATE transactions member
+    SET series_grown_through = GREATEST(member.series_grown_through, taken.step_end, ${periodEnd}::date), updated_at = now()
+    FROM (SELECT series_id, (date_trunc(series_every, date::timestamp) + ('1 ' || series_every)::interval)::date - 1 AS step_end
+          FROM (${openEnds(userId)}) last WHERE ${chosen(choice)}) taken
+    WHERE member.user_id = ${userId} AND member.series_id = taken.series_id`);
+};
+
+export const grownThrough = async (db: Executor, userId: string, seriesId: string): Promise<string | null> => {
+  const { rows } = await db.execute<{ grown: string | null }>(sql`
+    SELECT max(series_grown_through)::text AS grown FROM transactions
+    WHERE user_id = ${userId} AND series_id = ${seriesId}`);
+  return expectRow(rows).grown;
 };
 
 export const deletePeriod = async (db: Executor, userId: string, period: Period | null): Promise<number> => {
@@ -314,7 +334,7 @@ export const seriesBlockers = async (
   return expectRow(rows);
 };
 
-/** D44: members after `through` go; the rest become `billId`'s payments, out of any series. */
+/** D44: members after `through` go; the rest become `billId`'s payments, out of any series. SOL-299: the months without a member up to its end are skipped, unless a month holds two or lies past the conta's last: that may be the missing payment, moved. */
 export const linkSeries = async (
   db: Executor,
   userId: string,
@@ -322,13 +342,24 @@ export const linkSeries = async (
   billId: string,
   through: string,
 ): Promise<void> => {
+  await db.execute(sql`
+    WITH member AS (SELECT date_trunc('month', date::timestamp) AS month, series_grown_through AS grown
+                    FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId})
+    INSERT INTO bill_months (user_id, bill_id, month, skipped)
+    SELECT ${userId}::uuid, ${billId}::uuid, span.month::date, true
+    FROM (SELECT generate_series(min(month), GREATEST(max(month), max(grown)::timestamp), interval '1 month') AS month
+          FROM member) span
+    WHERE span.month NOT IN (SELECT month FROM member)
+      AND (SELECT count(*) = count(DISTINCT month) FROM member)
+      AND NOT EXISTS (SELECT 1 FROM recurring_bills bill JOIN member ON member.month > bill.last_month
+                      WHERE bill.user_id = ${userId} AND bill.id = ${billId})`);
   await db.execute(
     sql`DELETE FROM transactions WHERE user_id = ${userId} AND series_id = ${seriesId} AND date > ${through}::date`,
   );
   await db.execute(sql`
     UPDATE transactions
     SET recurring_bill_id = ${billId}, series_id = NULL, series_every = NULL, series_open = false,
-        series_offset = 0, updated_at = now()
+        series_offset = 0, series_grown_through = NULL, updated_at = now()
     WHERE user_id = ${userId} AND series_id = ${seriesId}`);
 };
 
@@ -376,11 +407,11 @@ export const setSeries = async (
   return rows.length === 1;
 };
 
-/** D36 */
+/** D36; SOL-299: a series stopped or opened again grows from its last member. */
 export const setOpen = async (db: Executor, userId: string, seriesId: string, open: boolean): Promise<void> => {
   await db
     .update(transactions)
-    .set({ seriesOpen: open, updatedAt: sql`now()` })
+    .set({ seriesOpen: open, seriesGrownThrough: null, updatedAt: sql`now()` })
     .where(
       and(eq(transactions.userId, userId), eq(transactions.seriesId, seriesId), ne(transactions.seriesOpen, open)),
     );
@@ -425,12 +456,11 @@ export const deleteFollowing = async (db: Executor, userId: string, seriesId: st
 /** D36: series whose next member falls by `until`; an archived card stops growth (D28). */
 export const openSeriesBehind = async (db: Executor, userId: string, until: string): Promise<string[]> => {
   const { rows } = await db.execute<{ id: string }>(sql`
-    SELECT id FROM (
-      SELECT DISTINCT ON (series_id) id, date, series_every, card_id FROM transactions
-      WHERE user_id = ${userId} AND series_open ORDER BY series_id, date DESC, id DESC) last
-    WHERE last.date + CASE last.series_every WHEN 'week' THEN interval '7 days'
-                                             WHEN 'year' THEN interval '1 year'
-                                             ELSE interval '1 month' END <= ${until}::date
+    SELECT id FROM (${openEnds(userId)}) last
+    WHERE GREATEST(last.date + CASE last.series_every WHEN 'week' THEN interval '7 days'
+                                                      WHEN 'year' THEN interval '1 year'
+                                                      ELSE interval '1 month' END,
+                   last.series_grown_through + 1) <= ${until}::date
       AND NOT EXISTS (SELECT 1 FROM recurring_bills card
                       WHERE card.user_id = ${userId} AND card.id = last.card_id AND card.archived_at IS NOT NULL)`);
   return rows.map((row) => row.id);
