@@ -100,6 +100,28 @@ export const archiveBill = async (db: Executor, userId: string, id: string): Pro
   return rowCount === 1;
 };
 
+/** The open series with a purchase on the card, in the order their locks are taken. */
+export const openCardSeries = async (db: Executor, userId: string, cardId: string): Promise<string[]> => {
+  const { rows } = await db.execute<{ series_id: string }>(sql`
+    SELECT DISTINCT series_id FROM transactions
+    WHERE user_id = ${userId} AND card_id = ${cardId} AND series_open ORDER BY series_id`);
+  return rows.map((row) => row.series_id);
+};
+
+/** SOL-305: a series that later moved to another card stays open there. */
+export const endCardSeries = async (db: Executor, userId: string, cardId: string, today: string): Promise<void> => {
+  await db.execute(sql`
+    DELETE FROM transactions
+    WHERE user_id = ${userId} AND card_id = ${cardId} AND series_open AND date > ${today}::date`);
+  await db.execute(sql`
+    UPDATE transactions SET series_open = false, updated_at = now()
+    WHERE user_id = ${userId} AND series_id IN (
+      SELECT last.series_id FROM (
+        SELECT DISTINCT ON (series_id) series_id, card_id FROM transactions
+        WHERE user_id = ${userId} AND series_open ORDER BY series_id, date DESC, id DESC) last
+      WHERE last.card_id = ${cardId})`);
+};
+
 export const billCategoryIds = async (db: Executor, userId: string, ids: string[]): Promise<string[]> => {
   const { rows } = await db.execute<{ id: string }>(sql`
     SELECT id FROM categories

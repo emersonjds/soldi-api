@@ -229,9 +229,19 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
     return updated;
   });
 
-export const archiveBill = async (db: Executor, userId: string, id: string): Promise<void> => {
-  if (!(await repository.archiveBill(db, userId, id))) throw AppError.notFound();
-};
+/** SOL-305: a deleted card's subscriptions end today; what was bought, parcelas included, still leaves in its fatura. */
+export const archiveBill = (db: Database, userId: string, id: string): Promise<void> =>
+  db.transaction(async (transaction) => {
+    for (const seriesId of await repository.openCardSeries(transaction, userId, id)) {
+      await lockSeries(transaction, seriesId);
+    }
+    const today = todaySaoPaulo();
+    const { opening_date: opening } = await lockSettings(transaction, userId);
+    await keepPaidInFull(transaction, userId, [id], opening, today, async () => {
+      if (!(await repository.archiveBill(transaction, userId, id))) throw AppError.notFound();
+      await repository.endCardSeries(transaction, userId, id, today);
+    });
+  });
 
 /** Rules 2 to 4 and 12; D35: none after `last_month`; D28: a card's fatura needs its amount and stays payable once archived. */
 export const payBill = (
