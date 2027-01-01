@@ -111,16 +111,17 @@ export const openCardSeries = async (db: Executor, userId: string, cardId: strin
 
 /** SOL-305: a series that later moved to another card stays open there. */
 export const endCardSeries = async (db: Executor, userId: string, cardId: string, today: string): Promise<void> => {
+  const { rows } = await db.execute<{ series_id: string }>(sql`
+    SELECT last.series_id FROM (
+      SELECT DISTINCT ON (series_id) series_id, card_id FROM transactions
+      WHERE user_id = ${userId} AND series_open ORDER BY series_id, date DESC, id DESC) last
+    WHERE last.card_id = ${cardId}`);
   await db.execute(sql`
     DELETE FROM transactions
     WHERE user_id = ${userId} AND card_id = ${cardId} AND series_open AND date > ${today}::date`);
   await db.execute(sql`
     UPDATE transactions SET series_open = false, updated_at = now()
-    WHERE user_id = ${userId} AND series_id IN (
-      SELECT last.series_id FROM (
-        SELECT DISTINCT ON (series_id) series_id, card_id FROM transactions
-        WHERE user_id = ${userId} AND series_open ORDER BY series_id, date DESC, id DESC) last
-      WHERE last.card_id = ${cardId})`);
+    WHERE user_id = ${userId} AND series_id = ANY(${sql.param(rows.map((row) => row.series_id))}::uuid[])`);
 };
 
 export const billCategoryIds = async (db: Executor, userId: string, ids: string[]): Promise<string[]> => {

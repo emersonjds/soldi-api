@@ -17,7 +17,7 @@ import {
   useTransactions,
 } from "../../../transactions/__tests__/integration/helpers.ts";
 import { insertAll } from "../../repository.ts";
-import { autoPay } from "../../service.ts";
+import { autoPay, updateBill } from "../../service.ts";
 
 const {
   db,
@@ -1083,6 +1083,49 @@ describe("bills", () => {
     const moved = await ana.patch(billUri(card), { closing_day: 28 });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
     expect(moved.body.closing_day).toBe(28);
+  });
+
+  it("sol305_a_subscription_written_while_its_card_is_deleted_never_stays_on_it", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const card = await create(ana, uncategorizedCard());
+    const category = await categoryId(ana, "Mercado");
+    const subscription = { date: today(), amount: "30", kind: "daily", category_id: category, open_ended: true };
+    const { body: plain } = await ana.post("/api/transactions", subscription);
+    const lock = await holdSettings(await userId(ana));
+
+    const deleting = ana.delete(billUri(card));
+    const writing = [
+      ana.post("/api/transactions", { ...subscription, card_id: card.id }),
+      ana.patch(`/api/transactions/${String(plain.id)}?scope=following`, { card_id: card.id }),
+    ];
+    const [deleted] = await behind(lock, 3, Promise.all([deleting, ...writing]));
+
+    expect(deleted?.status).toBe(204);
+    const { rows } = await db().execute<{ open: number }>(sql`
+      SELECT count(*)::int AS open FROM transactions
+      WHERE card_id = ${String(card.id)}::uuid AND (series_open OR date > ${today()}::date)`);
+    expect(rows).toEqual([{ open: 0 }]);
+  });
+
+  it("sol297_a_limit_cleared_while_the_name_changes_stays_cleared", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const card = await create(ana, { ...uncategorizedCard(), credit_limit: "5000" });
+    const [id, cardId] = [await userId(ana), String(card.id)];
+    const lock = await holdSettings(id);
+
+    await behind(
+      lock,
+      4,
+      Promise.all([
+        updateBill(db(), id, cardId, { credit_limit: null }),
+        updateBill(db(), id, cardId, { name: "Porto" }),
+        updateBill(db(), id, cardId, { name: "Porto" }),
+        updateBill(db(), id, cardId, { name: "Porto" }),
+      ]),
+    );
+
+    const [saved] = await ana.list(BILLS);
+    expect([saved?.name, saved?.credit_limit]).toEqual(["Porto", null]);
   });
 
   it("sol297_a_card_takes_an_optional_limit_that_only_null_clears", async () => {

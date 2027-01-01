@@ -245,8 +245,8 @@ export const createTransaction = (db: Database, userId: string, body: CreateTran
     const category = await sharedCategory(transaction, userId, input.category_id, true);
     checkKind(input.kind, category);
     checkPlainCategory(category);
-    if (input.card_id != null) await checkCard(transaction, userId, input.card_id);
     const opening = await checkOpening(transaction, userId, input.date);
+    if (input.card_id != null) await checkCard(transaction, userId, input.card_id);
     const skip = (input.first_installment ?? 1) - 1;
     const count = input.repeat_months ?? (input.installments == null ? null : input.installments - skip);
     const every = input.repeat_every ?? "month";
@@ -355,13 +355,13 @@ export const updateTransaction = (
     const cardId = next.card_id ?? null;
     // D28
     const writesCard = cardId !== current.card_id || next.kind !== current.kind;
+    const moves = reach !== null && next.date !== current.date;
+    if (moves) checkMove(every, current.date, next.date);
+    const opening = await checkOpening(transaction, userId, next.date);
     // An entry keeps a since-archived card; a new card, or one written on later members, must be live.
     if (cardId !== null && writesCard && (reach !== null || cardId !== current.card_id)) {
       await checkCard(transaction, userId, cardId);
     }
-    const moves = reach !== null && next.date !== current.date;
-    if (moves) checkMove(every, current.date, next.date);
-    const opening = await checkOpening(transaction, userId, next.date);
     const paidMonth = editedMonth(current, patch.bill_month);
     if (current.recurring_bill_id !== null && paidMonth !== null && paidMonth.slice(0, 7) !== current.bill_month) {
       await checkPaidMonth(transaction, userId, current.recurring_bill_id, paidMonth, opening, today);
