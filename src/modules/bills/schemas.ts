@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { recurringBills } from "../../shared/db/schema.ts";
 import { isDecimal } from "../../shared/money/money.ts";
 import { isCalendarDate } from "../../shared/today/today.ts";
 import { uuid, uuidInput } from "../../shared/uuid/uuid.ts";
@@ -15,6 +16,8 @@ const day = z.int().meta({ minimum: 1, maximum: 31 });
 
 const parcelas = z.int().meta({ minimum: 2, maximum: 60 });
 
+const cardNetwork = z.enum(recurringBills.network.enumValues).meta({ id: "CardNetwork" });
+
 export const createBillBody = z
   .strictObject({
     name: z.string(),
@@ -23,13 +26,14 @@ export const createBillBody = z
     category_id: uuidInput.nullish(),
     closing_day: day.nullish(),
     credit_limit: decimal.nullish(),
+    network: cardNetwork.nullish(),
     installments: parcelas.nullish(),
     last_month: dateInput.nullish(),
     variable: z.boolean().optional(),
   })
   .meta({ id: "CreateBill" });
 
-/** `null` on `installments` and `last_month` together drops the plan (D46); on `credit_limit` it clears the limit. */
+/** `null` on `installments` and `last_month` together drops the plan (D46); on `credit_limit` or `network` it clears the field. */
 export const updateBillBody = z
   .strictObject({
     name: z.string().nullish(),
@@ -38,6 +42,7 @@ export const updateBillBody = z
     category_id: uuidInput.nullish(),
     closing_day: day.nullish(),
     credit_limit: decimal.nullish(),
+    network: cardNetwork.nullish(),
     installments: parcelas.nullish(),
     last_month: dateInput.nullish(),
     active: z.boolean().nullish(),
@@ -77,6 +82,7 @@ const billSchema = z.object({
   active: z.boolean(),
   closing_day: z.int().nullable(),
   credit_limit: z.string().nullable(),
+  network: cardNetwork.nullable(),
   last_month: calendarDate.nullable(),
   installments: z.int().nullable(),
   variable: z.boolean(),
@@ -87,6 +93,7 @@ export const billResponse = billSchema
     amount: true,
     closing_day: true,
     credit_limit: true,
+    network: true,
     last_month: true,
     installments: true,
   })

@@ -117,6 +117,14 @@ describe("bills domain", () => {
     }
   });
 
+  it("sol310_only_a_card_has_a_network", () => {
+    expect(check({ ...card(null, 3), network: "visa" }, "").network).toBe("visa");
+    expect(() => check({ ...bill("Luz", "1", 5), network: null }, "")).not.toThrow();
+    expect(problemOf(() => check({ ...bill("Luz", "1", 5), network: "visa" }, "bills[0].")).errors).toEqual([
+      { field: "bills[0].network", message: "only a card has a network" },
+    ]);
+  });
+
   it("only_a_card_comes_without_a_category", () => {
     expect(field(() => check({ ...bill("Luz", "1", 5), category_id: null }, "bills[0]."))).toBe("bills[0].category_id");
     const uncategorized = { ...card(null, 3), category_id: null };

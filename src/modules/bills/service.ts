@@ -179,6 +179,7 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
         category_id: categoryId,
         closing_day: patch.closing_day ?? current.closing_day,
         credit_limit: patch.credit_limit === undefined ? current.credit_limit : patch.credit_limit,
+        network: patch.network === undefined ? current.network : patch.network,
         installments,
         last_month: set ?? (installments === null ? null : current.last_month),
         variable: patch.variable ?? current.variable,

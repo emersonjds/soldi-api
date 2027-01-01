@@ -52,6 +52,7 @@ describe("openapi", () => {
       "Bill",
       "BillOfMonth",
       "CardFatura",
+      "CardNetwork",
       "Category",
       "CategoryGroup",
       "CategoryKind",
