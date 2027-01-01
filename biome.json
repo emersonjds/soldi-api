@@ -23,7 +23,7 @@
     "includes": [
       "**",
       "!.github",
-      "!.lagune",
+      "!.*",
       "!node_modules",
       "!dist",
       "!coverage",

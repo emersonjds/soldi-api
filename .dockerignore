@@ -1,7 +1,5 @@
 .git
 .github
-.claude
-.lagune
 node_modules
 dist
 coverage
