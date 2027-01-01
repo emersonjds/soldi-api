@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "soldi",
-    "version": "0.31.1"
+    "version": "0.32.0"
   },
   "components": {
     "schemas": {
@@ -840,6 +840,16 @@
         ],
         "additionalProperties": false
       },
+      "CardNetwork": {
+        "type": "string",
+        "enum": [
+          "visa",
+          "mastercard",
+          "elo",
+          "amex",
+          "hipercard"
+        ]
+      },
       "CreateBill": {
         "type": "object",
         "properties": {
@@ -884,6 +894,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "network": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardNetwork"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "installments": {
@@ -973,6 +993,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "network": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardNetwork"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "installments": {
@@ -1094,6 +1124,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "network": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardNetwork"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "last_month": {

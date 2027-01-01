@@ -1277,6 +1277,48 @@ describe("bills", () => {
     expect((await ana.list(BILLS)).find((bill) => bill.id === card.id)).toEqual(card);
   });
 
+  it("sol310_a_card_takes_an_optional_network_that_only_null_clears", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const card = await create(ana, uncategorizedCard());
+    expect(card.network).toBeNull();
+    for (const network of ["visa", "mastercard", "elo", "amex", "hipercard"]) {
+      const created = await create(ana, { ...uncategorizedCard(), network });
+      expect((await ana.list(BILLS)).find((bill) => bill.id === created.id)?.network).toBe(network);
+    }
+
+    for (const [body, kept] of [
+      [{ network: "visa" }, "visa"],
+      [{ name: "Nubank" }, "visa"],
+      [{ network: "elo", closing_day: 4 }, "elo"],
+      [{ network: null }, null],
+      [{ due_day: 12 }, null],
+      [{ network: "amex" }, "amex"],
+    ] as const) {
+      const { status, body: changed } = await ana.patch(billUri(card), body);
+      expect([status, changed.network], JSON.stringify(body)).toEqual([200, kept]);
+    }
+    expect((await bia.patch(billUri(card), { network: "visa" })).status).toBe(404);
+    expect((await ana.list(BILLS)).find((bill) => bill.id === card.id)?.network).toBe("amex");
+  });
+
+  it("sol310_an_unknown_network_or_one_on_a_conta_fixa_is_refused", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const housing = await categoryId(ana, "Aluguel");
+    const card = await create(ana, { ...uncategorizedCard(), network: "visa" });
+    const conta = await create(ana, rent(housing));
+
+    for (const network of ["diners", "Visa", ""]) {
+      expectInvalid(await ana.post(BILLS, { ...uncategorizedCard(), network }), "network", network);
+      expectInvalid(await ana.patch(billUri(card), { network }), "network", network);
+    }
+    expectInvalid(await ana.post(BILLS, { ...rent(housing), network: "visa" }), "network");
+    expectInvalid(await ana.patch(billUri(conta), { network: "visa" }), "network");
+    expect((await ana.patch(billUri(conta), { network: null })).status).toBe(200);
+    expect(await ana.list(BILLS)).toHaveLength(2);
+    expect((await ana.list(BILLS)).find((bill) => bill.id === card.id)).toEqual(card);
+  });
+
   it("d28_a_card_is_paid_with_an_amount_even_once_archived", async () => {
     const ana = await anotherUser("ana@example.com");
     await openAt(ana, "1000", "2026-11-01");
