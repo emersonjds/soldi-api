@@ -1,11 +1,13 @@
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PASSWORD, type Session, useApp } from "../../../../../test/harness.ts";
+import { PASSWORD, type Session, sessionOf, useApp } from "../../../../../test/harness.ts";
+import { signedIn } from "../../../auth/auth.ts";
 import { createDatabase } from "../../../db/client.ts";
-import { bindOwner } from "../../features.ts";
+import { createLimiter } from "../../../limits/limits.ts";
+import { accessOf, bindOwner, requiresFeature } from "../../features.ts";
 
-const { db, anotherUser } = useApp();
+const { db, anotherUser, buildOwned } = useApp();
 
 const OWNER_EMAIL = "owner@example.com";
 
@@ -13,6 +15,9 @@ const idOf = async (user: Session): Promise<string> => String((await user.get("/
 
 const verify = (email: string) =>
   db().execute(sql`UPDATE users SET email_verified_at = now() WHERE email = ${email}::text::citext`);
+
+const switchTo = (state: string, feature = "cards") =>
+  db().execute(sql`INSERT INTO feature_changes (feature, state) VALUES (${feature}, ${state})`);
 
 describe("bindOwner", () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -86,5 +91,67 @@ describe("bindOwner", () => {
     expect(logged).toHaveBeenCalledOnce();
     expect(JSON.stringify(logged.mock.calls)).toContain("owner lookup failed");
     expect(JSON.stringify(logged.mock.calls)).not.toContain(OWNER_EMAIL);
+  });
+});
+
+describe("accessOf", () => {
+  const OWNER = "11111111-1111-4111-8111-111111111111";
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+
+  it("shows_each_account_what_the_state_opens", async () => {
+    const ownerSees: [string | undefined, string[]][] = [
+      [undefined, []],
+      ["only-me", ["cards"]],
+      ["everyone", ["cards"]],
+      ["off", []],
+    ];
+    for (const [state, features] of ownerSees) {
+      if (state !== undefined) await switchTo(state);
+      const forOthers = state === "everyone" ? ["cards"] : [];
+
+      expect(await accessOf(db(), OWNER, OWNER), state).toEqual({ admin: true, features });
+      expect(await accessOf(db(), OWNER, OTHER), state).toEqual({ admin: false, features: forOthers });
+      expect(await accessOf(db(), undefined, OWNER), state).toEqual({ admin: false, features: forOthers });
+    }
+  });
+
+  it("ignores_a_stored_key_the_code_does_not_know", async () => {
+    await switchTo("everyone", "retired");
+
+    expect(await accessOf(db(), OWNER, OWNER)).toEqual({ admin: true, features: [] });
+  });
+});
+
+describe("requiresFeature", () => {
+  const PROBE = "/api/probe";
+
+  it("answers_404_from_the_next_request_to_whoever_the_state_leaves_out", async () => {
+    const ana = await anotherUser(OWNER_EMAIL);
+    const bia = await anotherUser("bia@example.com");
+    const ownerId = await idOf(ana);
+    const app = await buildOwned(ownerId);
+    app.get(
+      PROBE,
+      { onRequest: [signedIn(db(), createLimiter()), requiresFeature(db(), ownerId, "cards")] },
+      async () => ({ open: true }),
+    );
+    const owner = sessionOf(app, ana.cookie);
+    const other = sessionOf(app, bia.cookie);
+    const signedOut = sessionOf(app, undefined);
+    const unknownPath = await owner.get("/api/nothing-here");
+    expect(unknownPath.status).toBe(404);
+    const open = { status: 200, body: { open: true } };
+
+    for (const [state, forOwner, forOther] of [
+      ["off", unknownPath, unknownPath],
+      ["only-me", open, unknownPath],
+      ["everyone", open, open],
+      ["off", unknownPath, unknownPath],
+    ] as const) {
+      await switchTo(state);
+      expect(await owner.get(PROBE), state).toEqual(forOwner);
+      expect(await other.get(PROBE), state).toEqual(forOther);
+      expect((await signedOut.get(PROBE)).status, state).toBe(401);
+    }
   });
 });

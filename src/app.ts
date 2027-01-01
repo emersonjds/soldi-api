@@ -7,6 +7,7 @@ import { billsRoutes } from "./modules/bills/routes.ts";
 import { categoriesRoutes } from "./modules/categories/routes.ts";
 import { cofrinhosRoutes } from "./modules/cofrinhos/routes.ts";
 import { consentsRoutes } from "./modules/consents/routes.ts";
+import { featuresRoutes } from "./modules/features/routes.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
 import { monthsRoutes } from "./modules/months/routes.ts";
 import { onboardingRoutes } from "./modules/onboarding/routes.ts";
@@ -30,6 +31,7 @@ type AppOptions = {
   logger?: FastifyServerOptions["logger"];
   mailer?: Mailer;
   publicUrl?: string;
+  ownerId?: string | undefined;
 };
 
 export const buildApp = async ({
@@ -38,6 +40,7 @@ export const buildApp = async ({
   logger = false,
   mailer = { kind: "log" },
   publicUrl = "http://localhost:8080",
+  ownerId,
 }: AppOptions) => {
   const app = Fastify({
     logger,
@@ -72,5 +75,6 @@ export const buildApp = async ({
   zodApp.register(cofrinhosRoutes, { db, limiter });
   zodApp.register(onboardingRoutes, { db, limiter });
   zodApp.register(reportsRoutes, { db, limiter });
+  zodApp.register(featuresRoutes, { db, limiter, ownerId });
   return zodApp;
 };
