@@ -152,10 +152,10 @@ export const insertAll = async (db: Executor, userId: string, bills: CreateBill[
 
 export const updateBill = (db: Database, userId: string, id: string, patch: UpdateBill): Promise<Bill> =>
   db.transaction(async (transaction) => {
-    const current = found(await repository.findBill(transaction, userId, id));
     // D58: settings before entries, as `payBill`; the paid months below then include any payment in flight.
     const { opening_date: opening } = await lockSettings(transaction, userId);
     await lockEntries(transaction, userId);
+    const current = found(await repository.findBill(transaction, userId, id));
     // D28: a conta fixa never turns into a card, so its past payments keep their meaning.
     if (current.closing_day === null && patch.closing_day != null) {
       throw AppError.invalid("closing_day", "only a card has a closing day");
@@ -178,6 +178,7 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
         due_day: patch.due_day ?? current.due_day,
         category_id: categoryId,
         closing_day: patch.closing_day ?? current.closing_day,
+        credit_limit: patch.credit_limit === undefined ? current.credit_limit : patch.credit_limit,
         installments,
         last_month: set ?? (installments === null ? null : current.last_month),
         variable: patch.variable ?? current.variable,
@@ -229,9 +230,19 @@ export const updateBill = (db: Database, userId: string, id: string, patch: Upda
     return updated;
   });
 
-export const archiveBill = async (db: Executor, userId: string, id: string): Promise<void> => {
-  if (!(await repository.archiveBill(db, userId, id))) throw AppError.notFound();
-};
+/** SOL-305: a deleted card's subscriptions end today; what was bought, parcelas included, still leaves in its fatura. */
+export const archiveBill = (db: Database, userId: string, id: string): Promise<void> =>
+  db.transaction(async (transaction) => {
+    for (const seriesId of await repository.openCardSeries(transaction, userId, id)) {
+      await lockSeries(transaction, seriesId);
+    }
+    const today = todaySaoPaulo();
+    const { opening_date: opening } = await lockSettings(transaction, userId);
+    await keepPaidInFull(transaction, userId, [id], opening, today, async () => {
+      if (!(await repository.archiveBill(transaction, userId, id))) throw AppError.notFound();
+      await repository.endCardSeries(transaction, userId, id, today);
+    });
+  });
 
 /** Rules 2 to 4 and 12; D35: none after `last_month`; D28: a card's fatura needs its amount and stays payable once archived. */
 export const payBill = (

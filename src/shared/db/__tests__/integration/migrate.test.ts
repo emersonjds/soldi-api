@@ -192,6 +192,7 @@ describe("migrateDatabase", () => {
     expect(await drizzleMigrations(url)).toEqual(await expectedMigrations());
     await query(url, "DROP TABLE consent_events, research_results, feature_changes, owner_account");
     await query(url, "ALTER TABLE transactions DROP COLUMN bill_month");
+    await query(url, "ALTER TABLE recurring_bills DROP COLUMN credit_limit");
     expect(await publicColumns(url)).toEqual(before);
   });
 
@@ -225,5 +226,39 @@ describe("migrateDatabase", () => {
     await expect(pay("2026-12-30", ", bill_month", ", '2027-01-02'")).rejects.toMatchObject({ code: "23514" });
     await pay("2026-12-28", ", bill_month", ", '2027-01-01'");
     expect(await query(url, payments)).toHaveLength(2);
+  });
+
+  it("sol297_keeps_stored_cards_takes_the_previous_versions_writes_and_refuses_a_bad_limit", async () => {
+    const url = await createEmptyDatabase();
+    await migrateFirst(url, 6);
+    const category = await query<{ id: string; user_id: string }>(
+      url,
+      `WITH owner AS (INSERT INTO users (email, name) VALUES ('ana@soldi.test', 'Ana') RETURNING id)
+       INSERT INTO categories (user_id, name, kind, icon, color)
+       SELECT id, 'Luz', 'bill', 'home', 'cat-6' FROM owner RETURNING id, user_id`,
+    );
+    const add = (name: string, amount: number | null, closingDay: number | null) =>
+      query(
+        url,
+        `INSERT INTO recurring_bills (user_id, category_id, name, amount, due_day, closing_day)
+         VALUES ($1, $2, $3, $4, 10, $5)`,
+        [category[0]?.user_id, category[0]?.id, name, amount, closingDay],
+      );
+    const limit = (name: string, value: string) =>
+      query(url, "UPDATE recurring_bills SET credit_limit = $2 WHERE name = $1", [name, value]);
+    await add("Porto", null, 3);
+
+    await migrateDatabase(url);
+    await add("C6", null, 5);
+    await add("Luz", 100, null);
+
+    await limit("Porto", "0.01");
+    await expect(limit("C6", "0")).rejects.toMatchObject({ code: "23514" });
+    await expect(limit("Luz", "100")).rejects.toMatchObject({ code: "23514" });
+    expect(await query(url, "SELECT name, credit_limit FROM recurring_bills ORDER BY name")).toEqual([
+      { name: "C6", credit_limit: null },
+      { name: "Luz", credit_limit: null },
+      { name: "Porto", credit_limit: "0.01" },
+    ]);
   });
 });
