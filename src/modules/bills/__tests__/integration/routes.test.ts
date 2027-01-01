@@ -941,7 +941,10 @@ describe("bills", () => {
     const moved = await ana.patch(`${entryUri(payment as Row)}?scope=this`, { date: addDays(addMonths(from, 1), 1) });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
 
-    const { status, body: bill } = await ana.post(fromEntry(first), { ...rent(light), due_day: 1 });
+    const { status, body: bill } = await ana.post(fromEntry(first), {
+      ...rent(light),
+      due_day: Number(today().slice(8, 10)),
+    });
 
     expect(status, JSON.stringify(bill)).toBe(201);
     expect(await monthRows(bill)).toEqual([]);
