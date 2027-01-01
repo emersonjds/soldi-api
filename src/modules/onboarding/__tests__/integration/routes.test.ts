@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import { type Session, useApp } from "../../../../../test/harness.ts";
+import { type Session, sessionOf, useApp } from "../../../../../test/harness.ts";
 
-const { db, send, anotherUser } = useApp();
+const { db, send, anotherUser, buildOwned } = useApp();
 
 const ONBOARDING = "/api/onboarding";
 
@@ -20,6 +20,20 @@ const bill = (name: string, amount: string, dueDay: number, category: string) =>
 });
 
 describe("onboarding", () => {
+  it("onboarding_answers_with_what_the_account_sees", async () => {
+    const ana = await anotherUser("ana@example.com");
+    const bia = await anotherUser("bia@example.com");
+    const app = await buildOwned(String((await ana.get("/api/auth/me")).body.id));
+    await db().execute(sql`INSERT INTO feature_changes (feature, state) VALUES ('cards', 'only-me')`);
+    const body = { opening_balance: "0", opening_date: "2026-11-01" };
+
+    const owner = await sessionOf(app, ana.cookie).post(ONBOARDING, body);
+    const other = await sessionOf(app, bia.cookie).post(ONBOARDING, body);
+
+    expect(owner).toMatchObject({ status: 200, body: { onboarded: true, admin: true, features: ["cards"] } });
+    expect(other).toMatchObject({ status: 200, body: { onboarded: true, admin: false, features: [] } });
+  });
+
   it("onboarding_saves_balance_and_bills_once", async () => {
     const user = await anotherUser("ana@example.com");
     const rent = await categoryId(user, "Aluguel");

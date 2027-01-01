@@ -51,8 +51,8 @@ const fillAccount = async (database: Database, userId: string, email: string) =>
     VALUES (${userId}, 'research', true, '2026-12-23')`);
 };
 
-/** Checked: only published aggregates, no person, amount or count (SOL-283). */
-const WITHOUT_USER_DATA = "research_results";
+/** Checked: published aggregates (SOL-283), menu switches, and the owner's account id alone (SOL-301). */
+const WITHOUT_USER_DATA = ["research_results", "feature_changes", "owner_account"];
 
 const rowsOf = async (database: Database, userId: string): Promise<[string, number][]> => {
   const { rows: withUserId } = await database.execute<{ table_name: string }>(sql`
@@ -61,7 +61,7 @@ const rowsOf = async (database: Database, userId: string): Promise<[string, numb
   const { rows: all } = await database.execute<{ table_name: string }>(sql`
     SELECT table_name::text FROM information_schema.tables
     WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-      AND table_name NOT IN ('users', ${WITHOUT_USER_DATA}) ORDER BY table_name`);
+      AND table_name <> 'users' AND table_name NOT IN ${WITHOUT_USER_DATA} ORDER BY table_name`);
   const tables = withUserId.map((row) => row.table_name);
   expect(
     all.map((row) => row.table_name),

@@ -2,10 +2,10 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 
 import type { Executor } from "../../shared/db/client.ts";
 import { users } from "../../shared/db/schema.ts";
-import type { User } from "./schemas.ts";
+import type { Account } from "./schemas.ts";
 
 /** The row stays locked until the transaction ends, so a concurrent second call waits and then gets `undefined`. */
-export const markOnboarded = async (db: Executor, userId: string): Promise<User | undefined> => {
+export const markOnboarded = async (db: Executor, userId: string): Promise<Account | undefined> => {
   const [user] = await db
     .update(users)
     .set({ onboardedAt: sql`now()`, updatedAt: sql`now()` })
