@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 
 import { ignoreBody, signedIn, userOf } from "../../shared/auth/auth.ts";
 import type { Database } from "../../shared/db/client.ts";
+import { accessOf } from "../../shared/features/features.ts";
 import { problemResponse } from "../../shared/http/openapi.ts";
 import { AppError, logCause, toAppError, trim } from "../../shared/http/problem.ts";
 import {
@@ -25,6 +26,7 @@ import { type Mailer, track } from "../../shared/mail/mail.ts";
 import { reportError } from "../../shared/observability/observability.ts";
 import { deviceCookie, deviceToken, expiredSessionCookie, isHttps, MAX_EMAIL_BYTES, sessionCookie } from "./domain.ts";
 import {
+  type Account,
   accepted,
   changePasswordBody,
   confirmEmailVerificationBody,
@@ -57,15 +59,25 @@ import {
   updateMe,
 } from "./service.ts";
 
-type AuthOptions = { db: Database; limiter: Limiter; mailer: Mailer; publicUrl: string };
+type AuthOptions = {
+  db: Database;
+  limiter: Limiter;
+  mailer: Mailer;
+  publicUrl: string;
+  ownerId: string | undefined;
+};
 
 /** A detached task's failure: the cause at WARN, the fixed text at ERROR and to Sentry, never the address. */
 const reportFailure = (request: FastifyRequest, message: string) => (error: unknown) => {
   reportError(request, `${message} error=${logCause(request.log, toAppError(error))}`);
 };
 
-export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, limiter, mailer, publicUrl }) => {
+export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (
+  app,
+  { db, limiter, mailer, publicUrl, ownerId },
+) => {
   const onRequest = signedIn(db, limiter);
+  const withAccess = async (account: Account) => ({ ...account, ...(await accessOf(db, ownerId, account.id)) });
 
   app.post(
     "/api/auth/sign-up",
@@ -77,6 +89,8 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
     },
     async (request, reply) => {
       limiter.check(signUpKeys(clientIp(request.headers, request.ip)));
+      // Read first: a failure after the sign-up would answer 500 for an account that exists.
+      const access = await accessOf(db, undefined, "");
       const { user, session, verificationToken } = await signUp(db, request.body);
       const task = mailWelcome(limiter, mailer, publicUrl, request.log, user.email, verificationToken).catch(
         reportFailure(request, "welcome email failed"),
@@ -85,7 +99,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
       return reply
         .code(201)
         .header("set-cookie", sessionCookie(session, isHttps(request.headers)))
-        .send(user);
+        .send({ ...user, ...access });
     },
   );
 
@@ -113,7 +127,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
       const https = isHttps(request.headers);
       const cookies = [sessionCookie(session, https)];
       if (!trusted) cookies.push(deviceCookie(await trustDevice(db, user.id), https));
-      return reply.header("set-cookie", cookies).send(user);
+      return reply.header("set-cookie", cookies).send(await withAccess(user));
     },
   );
 
@@ -144,7 +158,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
   app.get(
     "/api/auth/me",
     { onRequest, schema: { response: { 200: userResponse, 401: problemResponse, 429: problemResponse } } },
-    (request) => me(db, userOf(request)),
+    async (request) => withAccess(await me(db, userOf(request))),
   );
 
   app.post(
@@ -169,7 +183,7 @@ export const authRoutes: FastifyPluginAsyncZod<AuthOptions> = async (app, { db, 
         response: { 200: userResponse, 401: problemResponse, 422: problemResponse, 429: problemResponse },
       },
     },
-    (request) => updateMe(db, userOf(request), request.body),
+    async (request) => withAccess(await updateMe(db, userOf(request), request.body)),
   );
 
   app.delete(

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { buildApp } from "./app.ts";
 import { createDatabase } from "./shared/db/client.ts";
 import { parseEnv } from "./shared/env/env.ts";
+import { bindOwner } from "./shared/features/features.ts";
 import { mailerFromEnv, publicUrl } from "./shared/mail/mail.ts";
 import { sentryOptions } from "./shared/observability/observability.ts";
 
@@ -19,7 +20,8 @@ const hosted = process.env.PORT !== undefined || process.env.RAILWAY_ENVIRONMENT
 const url = publicUrl(env.SOLDI_PUBLIC_URL, hosted);
 const mailer = mailerFromEnv(env.RESEND_API_KEY, env.SOLDI_MAIL_FROM, url);
 const { db, pool } = createDatabase(env.DATABASE_URL);
-const app = await buildApp({ db, version, logger: true, mailer, publicUrl: url });
+const ownerId = await bindOwner(db, env.SOLDI_OWNER_EMAIL);
+const app = await buildApp({ db, version, logger: true, mailer, publicUrl: url, ownerId });
 
 process.once("SIGTERM", async () => {
   await app.close();

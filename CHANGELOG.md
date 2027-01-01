@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.0
+
+- The owner opens a new menu to nobody, to himself or to everyone: `GET /api/admin/features` and `PUT /api/admin/features/{feature}`; any other account gets 404. First menu: `cards`, off (SOL-301).
+- `User` carries `admin` and `features`, the menus that account sees now, on all five answers that return it (SOL-301).
+- `SOLDI_OWNER_EMAIL` binds the owner once, by the id of the verified account with that address; without it nobody is the owner (SOL-301).
+- The migration `0005_feature_toggles` adds two tables and changes none (SOL-301).
+
 ## 0.29.0
 
 - Every conta and fatura enters the balance by itself on its due day: contas fixas, variable contas (with the month's amount) and faturas. No month reads late any more: `overdue` is always false (SOL-295).

@@ -14,9 +14,9 @@ import { expectRow } from "../../shared/http/problem.ts";
 import { todaySaoPaulo } from "../../shared/today/today.ts";
 import { defaults, type Seed } from "../categories/domain.ts";
 import { DEVICE_DAYS } from "./domain.ts";
-import type { User } from "./schemas.ts";
+import type { Account } from "./schemas.ts";
 
-export type UserWithHash = { user: User; passwordHash: string | null };
+export type UserWithHash = { user: Account; passwordHash: string | null };
 
 const userColumns = {
   id: users.id,
@@ -27,7 +27,7 @@ const userColumns = {
   email_verified: sql<boolean>`${users.emailVerifiedAt} IS NOT NULL`,
 };
 
-export const insertUser = async (db: Executor, email: string, name: string, passwordHash: string): Promise<User> =>
+export const insertUser = async (db: Executor, email: string, name: string, passwordHash: string): Promise<Account> =>
   expectRow(await db.insert(users).values({ email, name, passwordHash }).returning(userColumns));
 
 export const findUserByEmail = async (db: Executor, email: string): Promise<UserWithHash | undefined> => {
@@ -40,7 +40,7 @@ export const findUserByEmail = async (db: Executor, email: string): Promise<User
   return { user, passwordHash };
 };
 
-export const findUser = async (db: Executor, userId: string): Promise<User> =>
+export const findUser = async (db: Executor, userId: string): Promise<Account> =>
   expectRow(await db.select(userColumns).from(users).where(eq(users.id, userId)));
 
 export const markTourSeen = async (db: Executor, userId: string): Promise<void> => {
@@ -50,7 +50,7 @@ export const markTourSeen = async (db: Executor, userId: string): Promise<void> 
     .where(and(eq(users.id, userId), isNull(users.tourSeenAt)));
 };
 
-export const updateName = async (db: Executor, userId: string, name: string): Promise<User> =>
+export const updateName = async (db: Executor, userId: string, name: string): Promise<Account> =>
   expectRow(
     await db.update(users).set({ name, updatedAt: sql`now()` }).where(eq(users.id, userId)).returning(userColumns),
   );
