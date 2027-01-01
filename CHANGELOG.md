@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.31.0
+
+- Deleting a card ends the repeated purchases on it: the ones dated after today go, what was bought until today and every parcela stay in its faturas. A subscription moved to another card goes on there (SOL-305).
+- A purchase written at the same moment its card is deleted is refused instead of staying on the deleted card (SOL-305).
+- A card may carry `credit_limit`, optional, as a reminder only: no total, balance or projection reads it. Absent on edit keeps it, `null` clears it (SOL-297).
+- Two edits of one conta at the same moment no longer undo each other (SOL-297).
+- The migration `0006_card_credit_limit` adds one nullable column (SOL-297).
+
 ## 0.30.0
 
 - The owner opens a new menu to nobody, to himself or to everyone: `GET /api/admin/features` and `PUT /api/admin/features/{feature}`; any other account gets 404. First menu: `cards`, off (SOL-301).
