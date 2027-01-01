@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.32.0
 
 - A card may carry `network`, optional: `visa`, `mastercard`, `elo`, `amex` or `hipercard`. Absent on edit keeps it, `null` clears it, and stored cards stay without one (SOL-310).
 - The migration `0008_card_network` adds one nullable column (SOL-310).
