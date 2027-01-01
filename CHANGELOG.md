@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.1
 
 - A deleted entry of a series stays deleted at the 60-month cap and at the entry quota, and its month is not owed when the series becomes a conta fixa. The migration `0007_series_grown_through` adds one nullable column (SOL-299).
 
