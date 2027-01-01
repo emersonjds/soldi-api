@@ -394,6 +394,21 @@ describe("series domain", () => {
     expect(openUntil("2099-06-01", "2099-06-30")).toBe("2100-05-31");
   });
 
+  it("sol299_open_dates_start_after_the_day_the_series_has_grown_through", () => {
+    const until = "2027-10-31";
+    expect(openDates("month", ["2027-07-15"], until, "2027-09-30")).toEqual(["2027-10-15"]);
+    expect(openDates("month", ["2027-07-20"], until, "2027-09-30"), "moved to a later day").toEqual(["2027-10-20"]);
+    expect(openDates("week", ["2027-10-10"], until, "2027-10-17"), "moved to a later weekday").toEqual([
+      "2027-10-24",
+      "2027-10-31",
+    ]);
+    expect(openDates("month", ["2027-09-15"], until, "2027-10-31")).toEqual([]);
+    expect(openDates("week", ["2031-11-28"], "2032-01-09", "2031-12-31"), "a month that ends inside a week").toEqual([
+      "2032-01-02",
+      "2032-01-09",
+    ]);
+  });
+
   it("d36_open_dates_fill_up_to_until_by_step", () => {
     const until = "2027-10-31";
     expect(openDates("month", ["2027-08-15"], until)).toEqual(["2027-09-15", "2027-10-15"]);
